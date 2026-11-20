@@ -11,3 +11,4 @@ server/dados/
 server/.env.adm
 .chave-adm-dev
 .emails-dev-adm/
+.chave-ponte-dev

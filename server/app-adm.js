@@ -8,6 +8,7 @@ import { criarEventos } from './adm/eventos.js';
 import { criarNucleo } from './adm/nucleo.js';
 import { criarRotasAuth } from './adm/rotas-auth.js';
 import { criarRotasConta } from './adm/rotas-conta.js';
+import { criarRotasContas } from './adm/rotas-contas.js';
 import { criarRotasRecuperacao } from './adm/rotas-recuperacao.js';
 import { criarSessoesAdm } from './adm/sessoes.js';
 import { CUSTO_PRODUCAO } from './adm/senha.js';
@@ -19,7 +20,7 @@ import { criarVerificacao } from './adm/verificacao.js';
 // Autenticação (usuário + senha + 2FA), recuperação e painel de segurança da conta: veja server/adm/. Nenhuma rota daqui
 // devolve segredo (senha, TOTP, chaves de resgate) depois de criado; as chaves de resgate só saem na hora de gerar.
 export function criarAppAdm({
-  adm, plataforma, cripto, email, logger = criarLogger(), registrarErro = (e) => logger.erro('erro_interno', { erro: e }),
+  adm, plataforma, cripto, email, ponte, logger = criarLogger(), registrarErro = (e) => logger.erro('erro_interno', { erro: e }),
   producao = false, custo = CUSTO_PRODUCAO, origens = ['http://localhost:5173'], admUrl, ipsPermitidos = [], trustProxy,
   relogio = () => new Date(), agendar, limites,
 }) {
@@ -48,6 +49,7 @@ export function criarAppAdm({
   const nucleo = criarNucleo({ adm, cripto, custo, relogio });
   app.use('/api/adm', criarRotasAuth({ adm, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, relogio, limites }));
   app.use('/api/adm', criarRotasRecuperacao({ adm, cripto, nucleo, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, relogio, limites, agendar }));
+  app.use('/api/adm', criarRotasContas({ plataforma, ponte, sessoes, bloqueio, verificacao, eventos, alertas, origens, ipsPermitidos, relogio, limites }));
   app.use('/api/adm', criarRotasConta({ nucleo, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, limites }));
 
   const tratadores = tratadoresDeErro(registrarErro);

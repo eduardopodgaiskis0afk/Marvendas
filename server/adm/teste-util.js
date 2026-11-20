@@ -4,6 +4,8 @@ import { criarAppAdm } from '../app-adm.js';
 import { criarLogger } from '../lib/logger.js';
 import { criarCriptoAdm } from './chave-adm.js';
 import { criarNucleo } from './nucleo.js';
+import { criarPonte } from '../lib/ponte.js';
+import { CHAVE_PONTE_TESTE } from '../test-utils.js';
 import { codigoDoPasso, gerarSegredo, passoDe } from './totp.js';
 
 export const ORIGEM = 'http://localhost:5173';
@@ -15,7 +17,8 @@ export const EMAIL_OFICIAL = 'dono@exemplo.com';
 // Sobe o api-adm em memória com relógio controlável, caixa de e-mail falsa e fila de tarefas em segundo plano.
 export async function subirAdm({ configurar = true, ...extra } = {}) {
   const bancos = abrirBancos({ dir: ':memory:', processo: 'adm' });
-  const { adm, plataforma } = bancos;
+  const { adm } = bancos;
+  const plataforma = extra.plataforma ?? bancos.plataforma;
   const cripto = criarCriptoAdm({ chave: crypto.randomBytes(32).toString('base64') });
   const relogio = { agora: new Date('2026-11-20T12:00:10Z') };
   const agora = () => relogio.agora;
@@ -32,8 +35,9 @@ export async function subirAdm({ configurar = true, ...extra } = {}) {
   }
 
   const logger = criarLogger({ nivel: 'silencioso' });
+  const ponte = extra.ponte ?? criarPonte({ chave: CHAVE_PONTE_TESTE, relogio: agora });
   const modulo = criarAppAdm({
-    adm, plataforma, cripto, email, logger, custo: 4, origens: [ORIGEM], admUrl: ADM_URL, relogio: agora,
+    adm, plataforma, cripto, email, ponte, logger, custo: 4, origens: [ORIGEM], admUrl: ADM_URL, relogio: agora,
     agendar: (t) => { fila.push(t); }, limites: { limit: 1000 }, ...extra,
   });
   const servidor = await new Promise((ok) => { const s = modulo.app.listen(0, () => ok(s)); });
@@ -67,7 +71,7 @@ export async function subirAdm({ configurar = true, ...extra } = {}) {
   };
 
   return {
-    ...modulo, adm, cripto, caixa, relogio, codigo, segredoTotp, chaves, base, novoCliente, entrar,
+    ...modulo, adm, plataforma, ponte, cripto, caixa, relogio, codigo, segredoTotp, chaves, base, novoCliente, entrar,
     // drena até esvaziar: uma tarefa (pedido de código) pode enfileirar outra (envio do e-mail) enquanto roda
     esperar: async () => { while (fila.length) await Promise.all(fila.splice(0).map((t) => t())); },
     avancar: (ms) => { relogio.agora = new Date(relogio.agora.getTime() + ms); },

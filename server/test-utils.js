@@ -2,6 +2,10 @@ import { abrirBanco } from './db.js';
 import { criarApp } from './app.js';
 import { MIGRACOES } from './bancos.js';
 import { abrirBanco as abrirBancoDe } from './db.js';
+import { criarPonte } from './lib/ponte.js';
+
+// Chave FIXA e pública, só para testes (mesma ideia do .env.test)
+export const CHAVE_PONTE_TESTE = Buffer.from('chave-da-ponte-somente-para-testes-0123456789').toString('base64');
 
 export const ORIGEM = 'http://localhost:5173';
 
@@ -10,7 +14,8 @@ export const ORIGEM = 'http://localhost:5173';
 export async function subir(relogio, opcoes = {}) {
   const db = opcoes.db ?? abrirBanco(':memory:');                 // privado.db
   const plataforma = opcoes.plataforma ?? abrirBancoDe(':memory:', MIGRACOES.plataforma); // plataforma.db
-  const { app } = criarApp({ db, plataforma, origens: [ORIGEM], ...(relogio && { relogio }), ...opcoes });
+  const ponte = opcoes.ponte ?? criarPonte({ chave: CHAVE_PONTE_TESTE, relogio: relogio ?? (() => new Date()) });
+  const { app } = criarApp({ db, plataforma, origens: [ORIGEM], ...(relogio && { relogio }), ponte, ...opcoes });
   const servidor = await new Promise((ok) => { const s = app.listen(0, () => ok(s)); });
   const base = `http://127.0.0.1:${servidor.address().port}`;
 
@@ -45,7 +50,7 @@ export async function subir(relogio, opcoes = {}) {
     return chamar;
   };
 
-  return { db, plataforma, app, novoUsuario, entrar, fechar: () => servidor.close(), base };
+  return { db, plataforma, ponte, app, novoUsuario, entrar, fechar: () => servidor.close(), base };
 }
 
 export const novoProduto = async (u, extra = {}) =>

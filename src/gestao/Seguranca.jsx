@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { chamar } from './api.js';
+import { chamar, entrarNoApp } from './api.js';
 import { useAcao } from './acao.js';
+import Contas from './Contas.jsx';
 import { Botao, Campo, Cartao, Codigo, Erro, Moldura, Ok } from './ui.jsx';
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—');
@@ -50,6 +51,23 @@ export default function Seguranca({ usuario, aoSair }) {
 
   const pronto = conf.senha && conf.codigo.length === 6;
 
+  // "Meu ambiente": pede o bilhete (exige identidade confirmada há pouco) e o troca por uma sessão no app.
+  const abrirMeuAmbiente = () => acao.executar(async () => {
+    let r = await chamar('POST', '/meu-ambiente', {});
+    if (r.status === 403 && r.dados.exigeStepUp) {
+      if (!pronto) return { erro: 'Preencha a senha e o código acima e clique de novo (é a confirmação de identidade).' };
+      const s = await chamar('POST', '/step-up', { senha: conf.senha, codigo: conf.codigo });
+      setConf({ senha: '', codigo: '' });
+      if (!s.ok) return { erro: s.dados.erro || 'Confirmação incorreta.' };
+      r = await chamar('POST', '/meu-ambiente', {});
+    }
+    if (!r.ok) return { erro: r.dados.erro || 'Não foi possível abrir.' };
+    const e = await entrarNoApp(r.dados.bilhete);
+    if (!e.ok) return { erro: e.dados.erro || 'O servidor recusou o bilhete.' };
+    window.location.assign('/');
+    return {};
+  });
+
   if (!conta) return <Moldura titulo="Segurança da conta"><p className="text-center text-slate-400 text-sm">Carregando…</p></Moldura>;
 
   return (
@@ -80,6 +98,13 @@ export default function Seguranca({ usuario, aoSair }) {
           </div>
           <div className="mt-3"><Erro texto={acao.erro} /><Ok texto={acao.ok} /></div>
         </Cartao>
+
+        <Cartao titulo="Meu ambiente">
+          <p className="text-xs text-slate-400 mb-3">Abre o seu próprio negócio (a conta de uso próprio) no app dos compradores. Exige a confirmação de identidade acima e vale só para essa conta.</p>
+          <Botao tipo="button" carregando={acao.carregando} onClick={abrirMeuAmbiente}>Abrir meu ambiente</Botao>
+        </Cartao>
+
+        <Contas confirmar={confirmar} pronto={pronto} carregando={acao.carregando} />
 
         <div className="grid md:grid-cols-2 gap-5">
           <Cartao titulo="Usuário">

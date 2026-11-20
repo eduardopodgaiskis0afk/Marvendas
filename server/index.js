@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirBancos, adotarBancoLegado } from './bancos.js';
 import { caminhoLegado, diretorioDeDados, portaDe, verificarAmbiente } from './config-processo.js';
 import { criarApp } from './app.js';
+import { carregarChavePonte, criarPonte } from './lib/ponte.js';
 import { criarCripto } from './lib/cripto.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarLogger } from './lib/logger.js';
@@ -70,6 +71,8 @@ if (PRODUCAO && process.env.TRUST_PROXY === undefined) {
   logger.warn('trust_proxy_nao_configurado', { aviso: 'TRUST_PROXY ausente em produção: se houver proxy/CDN à frente, defina o nº de proxies; se o servidor for exposto direto, ignore.' });
 }
 
+const ponte = criarPonte({ chave: carregarChavePonte({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-ponte-dev'), logger }) });
+
 const { app } = criarApp({
   db,
   plataforma,
@@ -79,6 +82,7 @@ const { app } = criarApp({
   logger,
   email,
   appUrl: APP_URL,
+  ponte,
   cadastro: {
     // CADASTRO_ABERTO=true|false (padrão: aberto em dev, fechado em produção); CODIGO_CONVITE libera por convite
     aberto: process.env.CADASTRO_ABERTO === undefined ? undefined : process.env.CADASTRO_ABERTO === 'true',

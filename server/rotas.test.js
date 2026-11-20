@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PERMISSOES, pode } from './permissoes.js';
 import { subir, novoProduto, criarCliente } from './test-utils.js';
+import { enumerarRotas } from './rotas-util.js';
 
 // ---------------------------------------------------------------------------
 // Matriz de autorização de TODAS as rotas, gerada a partir do app real.
 // Negar por padrão: toda rota precisa ter uma política declarada aqui. Rota nova sem entrada nesta
 // tabela (ou com a proteção esquecida) faz a suíte falhar, em vez de ir para produção aberta.
-//   'publica'  = sem login      'logado' = qualquer usuário logado      'x:y' = exige essa permissão
+//   'publica'  = sem login      'logado' = qualquer usuário logado      'x:y' = exige essa permissão      'bilhete' = autenticada por bilhete assinado
 // ---------------------------------------------------------------------------
 const POLITICA = {
   'GET /api/cadastro/modo': 'publica',
@@ -32,27 +33,12 @@ const POLITICA = {
   'GET /api/clientes/:id/exportar': 'clientes:exportar',
   'POST /api/clientes/:id/anonimizar': 'clientes:anonimizar',
 
+  'POST /api/ponte/entrar': 'bilhete', // autenticada pelo bilhete assinado (lib/ponte.js), não por sessão
+
   'GET /api/equipe': 'equipe:gerenciar',
   'POST /api/equipe': 'equipe:gerenciar',
   'DELETE /api/equipe/:id': 'equipe:gerenciar',
 };
-
-// Percorre a árvore de rotas do Express 5 (routers montados expõem o prefixo em `rawPath`)
-function enumerarRotas(app) {
-  const achadas = [];
-  const andar = (pilha, prefixo = '') => {
-    for (const camada of pilha) {
-      if (camada.route) {
-        const caminho = (prefixo + camada.route.path).replace(/\/$/, '') || '/';
-        for (const metodo of Object.keys(camada.route.methods)) achadas.push(`${metodo.toUpperCase()} ${caminho}`);
-      } else if (camada.handle?.stack) {
-        andar(camada.handle.stack, prefixo + (camada.rawPath && camada.rawPath !== '/' ? camada.rawPath : ''));
-      }
-    }
-  };
-  andar(app.router.stack);
-  return achadas;
-}
 
 const comId = (rota, id) => rota.replace(':id', String(id));
 
@@ -85,7 +71,7 @@ test('toda rota protegida responde 401 SEM login (nunca 200, 403 nem 500)', asyn
   const { s } = await montar();
   try {
     for (const [rota, politica] of Object.entries(POLITICA)) {
-      if (politica === 'publica') continue;
+      if (['publica', 'bilhete'].includes(politica)) continue;
       const [metodo, caminho] = rota.split(' ');
       const r = await fetch(s.base + comId(caminho, 1), {
         method: metodo, headers: { 'Content-Type': 'application/json' }, body: ['POST', 'PUT'].includes(metodo) ? '{}' : undefined,
@@ -112,7 +98,7 @@ test('OPERADOR: 403 exatamente nas rotas cuja permissão ele não tem; nas permi
   const { s, operador, cliente } = await montar();
   try {
     for (const [rota, politica] of Object.entries(POLITICA)) {
-      if (politica === 'publica') continue;
+      if (['publica', 'bilhete'].includes(politica)) continue;
       const [metodo, caminho] = rota.split(' ');
       const r = await operador(metodo, comId(caminho, cliente.id), ['POST', 'PUT'].includes(metodo) ? {} : undefined);
       const permitido = politica === 'logado' || pode('operador', politica);
@@ -126,7 +112,7 @@ test('ADMIN: nunca recebe 401/403 em nenhuma rota da própria conta', async () =
   const { s, admin, cliente } = await montar();
   try {
     for (const [rota, politica] of Object.entries(POLITICA)) {
-      if (politica === 'publica') continue;
+      if (['publica', 'bilhete'].includes(politica)) continue;
       const [metodo, caminho] = rota.split(' ');
       // id inexistente nas rotas de equipe: não remove o operador que as outras checagens usam
       const id = caminho.startsWith('/api/equipe') ? 999999 : cliente.id;
@@ -145,7 +131,7 @@ test('usuário com papel desconhecido (ex.: corrompido no banco) é negado em tu
     s.db.exec("UPDATE usuarios SET papel = 'root' WHERE email = 'caio@b.com'");
     const estranho = await s.entrar('caio@b.com', 'senha-operador-1');
     for (const [rota, politica] of Object.entries(POLITICA)) {
-      if (politica === 'publica' || politica === 'logado') continue;
+      if (['publica', 'bilhete', 'logado'].includes(politica)) continue;
       const [metodo, caminho] = rota.split(' ');
       const r = await estranho(metodo, comId(caminho, 1), ['POST', 'PUT'].includes(metodo) ? {} : undefined);
       assert.equal(r.status, 403, `${rota}: papel "root" deveria ser negado (${r.status})`);

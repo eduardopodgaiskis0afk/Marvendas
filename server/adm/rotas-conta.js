@@ -2,14 +2,13 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import QRCode from 'qrcode';
 import { CHAVE_CONTA, TETO_CONTA_MIN, TETO_IP_MIN, chaveDeIp, mensagemBloqueio } from './bloqueio.js';
-import { redeAproximada, resumoDoNavegador } from './eventos.js';
+import { criarConfirmacao } from './confirmacao.js';
 import { ErroSetup } from './nucleo.js';
 import { protecoesBasicas } from './rotas-auth.js';
 
 // Painel "Segurança da Conta" (API). Exige sessão e, em TODA ação que altera credencial, a senha atual + um código
 // 2FA novo NO CORPO DA PRÓPRIA REQUISIÇÃO (uma sessão roubada, sozinha, não muda nada). Erros de confirmação contam
 // no mesmo bloqueio do login: ninguém usa uma sessão aberta para adivinhar a senha.
-const MSG_CONFIRMACAO = 'Senha ou código incorretos. Se o código já foi usado, aguarde o próximo.';
 
 const mascarar = (email) => {
   const [u = '', d = ''] = String(email).split('@');
@@ -31,35 +30,11 @@ export function criarRotasConta({ nucleo, verificacao, sessoes, bloqueio, evento
   router.use('/conta', limitador);
   router.use('/sessoes', limitador);
 
-  const contexto = (req) => ({ rede: redeAproximada(req.ip), ua: resumoDoNavegador(req.headers['user-agent']) });
-
-  // Confirma senha atual + código 2FA. Devolve true; senão já respondeu (429/401).
-  async function confirmado(req, res) {
-    const b = bloqueio.verificar(chaveDeIp(req.ip), CHAVE_CONTA);
-    if (b.bloqueado) { res.set('Retry-After', String(b.segundos)); res.status(429).json({ erro: mensagemBloqueio(b.segundos) }); return false; }
-    const { senha, codigo } = req.body ?? {};
-    const senhaOk = await verificacao.senhaAtual(senha);
-    const codigoOk = senhaOk && verificacao.codigo(codigo); // só gasta o código se a senha confere
-    if (senhaOk && codigoOk) { bloqueio.registrarSucesso(chaveDeIp(req.ip), CHAVE_CONTA); return true; }
-    const c = contexto(req);
-    const a1 = bloqueio.registrarFalha(chaveDeIp(req.ip), TETO_IP_MIN);
-    const a2 = bloqueio.registrarFalha(CHAVE_CONTA, TETO_CONTA_MIN);
-    eventos.registrar({ tipo: 'confirmacao_falha', rede: c.rede, ua: c.ua });
-    if (a1.bloqueadoPorMin || a2.bloqueadoPorMin) alertas.bloqueio({ rede: c.rede, navegador: c.ua });
-    res.status(401).json({ erro: MSG_CONFIRMACAO });
-    return false;
-  }
-
+  const { executar, contexto } = criarConfirmacao({
+    verificacao, bloqueio, eventos, alertas,
+    tratarErro: (e, res) => (e instanceof ErroSetup ? (res.status(400).json({ erro: e.message }), true) : false),
+  });
   const registrar = (req, tipo, detalhe = '') => { const c = contexto(req); eventos.registrar({ tipo, rede: c.rede, ua: c.ua, detalhe }); return c; };
-  const executar = (fn) => async (req, res, next) => {
-    try {
-      if (!(await confirmado(req, res))) return undefined;
-      return await fn(req, res);
-    } catch (e) {
-      if (e instanceof ErroSetup) return res.status(400).json({ erro: e.message });
-      return next(e);
-    }
-  };
 
   // ---- leitura (sem segredo algum) ----
   router.get('/conta', (_req, res) => {

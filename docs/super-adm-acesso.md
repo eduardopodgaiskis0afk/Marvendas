@@ -59,12 +59,42 @@ novo fica pendente até o 1º código), **gerar novas chaves** (as antigas morre
 lista sessões (navegador e rede aproximados, sem IP completo) e o **histórico** (tabela somente de acréscimo, por gatilho,
 sem senha, código, usuário digitado nem IP completo).
 
+## 4B. Contas dos compradores e "Meu ambiente" (T14)
+
+**Situações da conta** (impostas por *trigger* no `plataforma.db`, não só pelo código; um teste compara o código com o banco nas 16 combinações):
+
+| De | Para |
+|---|---|
+| Pendente | Ativo · Temporário · Desativado |
+| Ativo | Desativado |
+| Temporário | Ativo · Desativado |
+| Desativado | Ativo · Temporário |
+
+*Temporário* exige data de fim (futura, até 1 ano) e só ele a tem; vencida, vira *Desativado* (`expirarTemporarias`, ligada ao worker na T18). Nada é apagado.
+Mudar a situação exige **senha + código novo + motivo** e fica no `audit_log` (somente de acréscimo) e no histórico de segurança.
+
+**Conta de uso próprio** (o seu negócio dentro da plataforma): é sempre *Ativa* e o Super ADM não consegue desativá-la.
+Quem a escolhe é **você, no servidor**, com `npm run conta:uso-proprio` (pede o e-mail da conta). **Não existe rota** para isso
+no Super ADM, de propósito: a designação autoritativa mora no `privado.db` (`ponte_config`), que o processo dele não abre; o
+campo `uso_proprio` do `plataforma.db` é só um espelho de exibição que a reconciliação (a cada 10 min) realinha.
+
+**Ponte de identidade ("Meu ambiente")**: com a identidade confirmada (senha + código) o Super ADM recebe um **bilhete** assinado
+(HMAC, `CHAVE_PONTE` igual nos dois processos), que vale **60 s e uma vez** e **não carrega conta**: o `api-app` o troca por uma
+sessão comum de comprador **só na conta designada**. Mesmo um `api-adm` comprometido, que consegue assinar bilhetes, só entra na sua
+própria conta. A `CHAVE_PONTE` não decifra nenhum dado de comprador.
+
+**Teste de isolamento gerado** (`server/isolamento.test.js`): percorre o esquema e as rotas REAIS (nada escrito à mão) com 2 compradores
+e o Super ADM: toda tabela privada some na conexão dele; toda rota do app dos compradores dá 404 no Super ADM e vice-versa; a
+sessão de um não vale no outro; nenhuma resposta nem byte do Super ADM contém cliente, telefone, plano ou e-mail de comprador;
+um comprador nunca alcança recurso de outro (404, banco inalterado); lista de rotas do Super ADM é **fechada** (rota nova sem política falha).
+
 ## 5. Produção (checklist deste módulo)
 
 - `NODE_ENV=production`, **HTTPS**, `CHAVE_ADM` (obrigatória), `ADM_URL` https, `ADM_ORIGENS`, `SMTP_URL` + `EMAIL_REMETENTE`
   (sem SMTP nada é enviado e a recuperação por e-mail não funciona), `TRUST_PROXY` se houver proxy/CDN.
 - Hospedagem do front com **fallback de SPA** para o caminho restrito e cabeçalho `X-Robots-Tag: noindex` nele.
 - Restrinja por rede (`ADM_IPS` e/ou VPN) se o seu acesso vier de IPs conhecidos.
+- `CHAVE_PONTE` (a mesma no `api-app` e no `api-adm`) é obrigatória; sem ela nenhum dos dois sobe. Depois do primeiro deploy rode `npm run conta:uso-proprio`.
 - Guarde `CHAVE_ADM` e as chaves de resgate **fora** do servidor de dados e do repositório; teste a recuperação antes de lançar.
 - Cada ação sensível pede um código **novo**: depois de usar um, espere o aplicativo trocar (≤ 30 s).
 

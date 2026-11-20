@@ -31,7 +31,9 @@ test('uso_conta e status_servicos: SÓ inteiros; a única coluna de texto é a d
 
 test('contas: status só aceita os 4 valores e origem só os conhecidos', () => {
   const p = novaPlataforma();
-  const ins = (status, origem) => p.prepare('INSERT INTO contas (nome, status, origem, criada_em) VALUES (?, ?, ?, ?)').run('Ana Silva', status, origem, '2026-11-20T12:00:00.000Z');
+  // TEMPORARIO exige data de fim (e só ele a tem): regra imposta por trigger (migração 002)
+  const ins = (status, origem) => p.prepare('INSERT INTO contas (nome, status, origem, criada_em, temporario_ate) VALUES (?, ?, ?, ?, ?)')
+    .run('Ana Silva', status, origem, '2026-11-20T12:00:00.000Z', status === 'TEMPORARIO' ? '2026-12-20T12:00:00.000Z' : null);
   for (const s of ['ATIVO', 'PENDENTE', 'TEMPORARIO', 'DESATIVADO']) ins(s, 'site');
   assert.throws(() => ins('SUSPENSO', 'site'), /CHECK/i);
   assert.throws(() => ins('ATIVO', 'invasao'), /CHECK/i);

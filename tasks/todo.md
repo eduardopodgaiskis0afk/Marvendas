@@ -106,7 +106,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Verificação:* testes por fatia + **mutação** nos controles + sondagem adversarial no `/acesso-restrito`; grep de segredos em log; teste do `adm:resgate`.
   - Dependências: T12 · Arquivos: `server/adm/*`, `server/routes/adm/*`, `server/scripts/adm-setup.js`, `server/scripts/adm-resgate.js`, `src/App.jsx`, `src/pages/adm/*`, `server/migrations/adm/`
 
-- [ ] **T14: `contas` com 4 status, conta de uso próprio e ponte de identidade** (M)
+- [x] **T14: `contas` com 4 status, conta de uso próprio e ponte de identidade** (M) — concluída: 313 testes, 15 mutações pegas; destino da ponte é autoritativo no `privado.db` (designação só por comando no servidor); veja `docs/super-adm-acesso.md` §4B
   - *Aceite:* `contas.status` ∈ ATIVO/PENDENTE/TEMPORARIO/DESATIVADO com transições validadas; conta do Super ADM marcada `uso_proprio`; **ponte**: bilhete assinado, uso único, 60 s, aceito pelo `api-app` **só** para a conta `uso_proprio`; **teste gerado de isolamento** percorre toda tabela e rota com 2 contas + Super ADM (404 e banco inalterado).
   - *Verificação:* `isolamento.test.js`, mutação na ponte (bilhete para outra conta deve falhar).
   - Dependências: T13 · Arquivos: `server/routes/adm/contas.js`, `server/lib/ponte.js`, `server/isolamento.test.js`

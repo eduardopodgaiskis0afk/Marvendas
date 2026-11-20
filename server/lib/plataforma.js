@@ -46,6 +46,21 @@ export function sincronizarContas(plataforma, privado, agora = new Date(), orige
   return criadas;
 }
 
+// O espelho `contas.uso_proprio` (plataforma.db, que o Super ADM escreve) deve refletir a designação autoritativa
+// (`ponte_config`, privado.db). Qualquer divergência (inclusive adulteração) é corrigida aqui. Devolve true se mudou.
+export function realinharUsoProprio(plataforma, privado) {
+  const alvo = privado.prepare('SELECT conta_id FROM ponte_config WHERE id = 1').get()?.conta_id ?? null;
+  const marcadas = plataforma.prepare('SELECT id FROM contas WHERE uso_proprio = 1').all().map((c) => c.id);
+  if (marcadas.length === (alvo === null ? 0 : 1) && (alvo === null || marcadas[0] === alvo)) return false;
+  plataforma.exec('BEGIN IMMEDIATE');
+  try {
+    plataforma.prepare('UPDATE contas SET uso_proprio = 0 WHERE uso_proprio = 1 AND id IS NOT ?').run(alvo);
+    if (alvo !== null) plataforma.prepare("UPDATE contas SET uso_proprio = 1 WHERE id = ? AND status = 'ATIVO'").run(alvo);
+    plataforma.exec('COMMIT');
+  } catch (e) { plataforma.exec('ROLLBACK'); throw e; }
+  return true;
+}
+
 // Job de reconciliação: contas faltantes, contadores divergentes e ÓRFÃOS (conta sem admin). Só devolve números/ids.
 export function reconciliar(plataforma, privado, agora = new Date()) {
   const contasCriadas = sincronizarContas(plataforma, privado, agora);
@@ -60,5 +75,6 @@ export function reconciliar(plataforma, privado, agora = new Date()) {
     if (antes !== depois) usosCorrigidos += 1;
   }
   const contasSemAdmin = contas.filter((id) => !admins.has(id));
-  return { contasCriadas, usosCorrigidos, contasSemAdmin };
+  const usoProprioCorrigido = realinharUsoProprio(plataforma, privado);
+  return { contasCriadas, usosCorrigidos, contasSemAdmin, usoProprioCorrigido };
 }

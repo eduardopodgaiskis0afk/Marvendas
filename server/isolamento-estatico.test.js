@@ -40,7 +40,9 @@ const PERMITIDO_ADM = new Set([
   'lib/logger.js',    // logger mascarado
   'lib/cripto.js',    // AES-GCM genérico (aqui só com a CHAVE_ADM)
   'lib/email.js',     // envio de e-mail (alertas e recuperação)
-  'adm/alertas.js', 'adm/bloqueio.js', 'adm/chave-adm.js', 'adm/chaves-resgate.js', 'adm/eventos.js', 'adm/nucleo.js', 'adm/rotas-recuperacao.js', 'adm/rotas-conta.js',
+  'adm/alertas.js', 'adm/bloqueio.js', 'adm/chave-adm.js', 'adm/chaves-resgate.js', 'adm/eventos.js', 'adm/nucleo.js', 'adm/rotas-recuperacao.js', 'adm/rotas-conta.js', 'adm/rotas-contas.js', 'adm/confirmacao.js',
+  'lib/contas.js',    // ciclo de vida das contas: só plataforma.db
+  'lib/ponte.js',     // bilhete assinado (a chave não decifra dado de comprador)
   'adm/rotas-auth.js', 'adm/senha.js', 'adm/sessoes.js', 'adm/totp.js', 'adm/verificacao.js',
 ]);
 
@@ -55,6 +57,17 @@ test('o Super ADM não alcança nenhum módulo que toque tabela privada', () => 
   const proibidos = ['app.js', 'routes/clientes.js', 'routes/produtos.js', 'routes/equipe.js', 'routes/senha.js',
     'lib/protecao-dados.js', 'lib/chaves.js', 'lib/plataforma.js', 'sessao.js', 'jobs/index.js'];
   for (const m of proibidos) assert.ok(!carregados.has(m), `index-adm.js alcança ${m}`);
+});
+
+test('nenhum módulo do Super ADM ESCREVE a designação de uso próprio (só o servidor, por comando, a define)', () => {
+  const ESCRITA = /(UPDATE\s+\w+\s+SET[^'"`;]*|INSERT\s+(OR\s+\w+\s+)?INTO\s+\w+\s*\([^)]*)uso_proprio/i;
+  for (const m of alcancaveis('index-adm.js')) {
+    const fonte = fs.readFileSync(path.join(RAIZ, m), 'utf8');
+    assert.ok(!ESCRITA.test(fonte), `${m} escreve uso_proprio`);
+    assert.ok(!/ponte_config/.test(fonte), `${m} cita ponte_config (designação autoritativa, só no privado.db)`);
+  }
+  // e o analisador acha o que deveria: o app dos compradores escreve (via designação/reconciliação)
+  assert.ok(ESCRITA.test(fs.readFileSync(path.join(RAIZ, 'lib/uso-proprio.js'), 'utf8')) || /uso_proprio = 1/.test(fs.readFileSync(path.join(RAIZ, 'lib/uso-proprio.js'), 'utf8')));
 });
 
 test('os fontes do Super ADM não citam o banco privado nem tabelas de comprador', () => {

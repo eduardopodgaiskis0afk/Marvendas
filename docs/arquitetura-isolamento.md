@@ -9,7 +9,7 @@ não por boa conduta do código. Este documento descreve o que existe e como con
 | Banco (arquivo) | Conteúdo | Quem abre |
 |---|---|---|
 | `adm.db` | Segurança do Super ADM (senha, TOTP, chaves de resgate, sessões, eventos; entram na T13) | **só** `api-adm` |
-| `plataforma.db` | `contas` (metadados), e **somente números/booleanos**: `uso_conta` (clientes em uso × limite) e `status_servicos` (WhatsApp conectado? pagamento configurado?) | `api-adm`, `api-app`, `worker` |
+| `plataforma.db` | `contas` (metadados e situação), `audit_log` (somente acréscimo) e **somente números/booleanos**: `uso_conta` (clientes em uso × limite) e `status_servicos` (WhatsApp conectado? pagamento configurado?) | `api-adm`, `api-app`, `worker` |
 | `privado.db` | Tudo do comprador: usuários e sessões dele, clientes, produtos, cobranças, recuperação de senha (depois: WhatsApp, cofre) | **só** `api-app` e `worker` |
 
 | Processo | Entrada | Porta | Bancos | Chaves que pode receber |

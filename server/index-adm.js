@@ -4,6 +4,7 @@ import { abrirBancos } from './bancos.js';
 import { diretorioDeDados, portaDe, verificarAmbiente } from './config-processo.js';
 import { criarAppAdm } from './app-adm.js';
 import { criarLogger } from './lib/logger.js';
+import { carregarChavePonte, criarPonte } from './lib/ponte.js';
 import { carregarChaveAdm, criarCriptoAdm } from './adm/chave-adm.js';
 import { CUSTO_PRODUCAO } from './adm/senha.js';
 import { criarEmailArquivo, criarEmailNulo, criarEmailSmtp } from './lib/email.js';
@@ -30,8 +31,10 @@ if (PRODUCAO && process.env.TRUST_PROXY === undefined) {
   logger.warn('trust_proxy_nao_configurado', { aviso: 'TRUST_PROXY ausente em produção: atrás de proxy/CDN todos parecem vir do mesmo IP e o limite por IP vira compartilhado. Defina o nº de proxies (ou ignore se o servidor é exposto direto).' });
 }
 
+const ponte = criarPonte({ chave: carregarChavePonte({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-ponte-dev'), logger }) });
+
 const { app } = criarAppAdm({
-  adm, plataforma, cripto, email, logger, producao: PRODUCAO, admUrl: ADM_URL,
+  adm, plataforma, cripto, email, ponte, logger, producao: PRODUCAO, admUrl: ADM_URL,
   custo: PRODUCAO ? CUSTO_PRODUCAO : Number(process.env.BCRYPT_COST) || CUSTO_PRODUCAO,
   origens: lista(process.env.ADM_ORIGENS, ['http://localhost:5173']),
   ipsPermitidos: lista(process.env.ADM_IPS),
