@@ -68,7 +68,7 @@ Contexto e decisões em `tasks/plan.md`. Comandos de verificação atuais: front
   - Verificação: abrir o `.db` e confirmar que o telefone não está legível; grep nos logs sem dados sensíveis.
   - Dependências: T6 · Arquivos: `server/lib/cripto.js`, `server/lib/logger.js`, rotas de clientes
 
-- [ ] **T11: Recuperação de senha segura** (M)
+- [x] **T11: Recuperação de senha segura** (M) — feito: `POST /api/senha/esqueci|redefinir|alterar` (token 256 bits só como SHA-256, uso único por compare-and-swap, 30 min, e-mail enviado depois de responder, link montado de `APP_URL` e nunca do Host, sessões derrubadas, anti-bombardeio 2 min/5 por hora), provedores de e-mail `lib/email.js` (SMTP via nodemailer, arquivo em dev, nulo), telas `#recuperar`/`#redefinir/<token>` (token apagado da URL) e modal de alterar senha; 177 testes + 11 mutações + sondagem 149/149 + fluxo real no navegador
   - Aceite: token aleatório de uso único, guardado como hash, expira em 30 min; resposta idêntica exista ou não o e-mail; invalida sessões ao trocar a senha; rate limit.
   - Verificação: testes de reuso/expiração; manual com provedor de e-mail em modo log.
   - Dependências: T8 · Arquivos: `server/routes/senha.js`, `src/pages/auth/passaword-reset/password.jsx`
@@ -79,7 +79,7 @@ Contexto e decisões em `tasks/plan.md`. Comandos de verificação atuais: front
 - [x] Revisão de segurança **inline** (não pelo subagente `security-auditor`; oferecer ao usuário): varredura estática + sondagem adversarial contra servidor real em modo produção, **135/135 verificações** (cookie, injeção/tipos, autorização, CSRF/CORS, cabeçalhos/vazamento, enumeração/tempo, força bruta)
 - [x] Achado corrigido: cookie com `%` malformado derrubava em **500** (qualquer visitante, sem login) por `decodeURIComponent` em `sessao.js`; agora → 401, com teste que falha sem a correção
 - [x] Endurecimentos: `tratadoresDeErro` não tem mais `console.error` cru como padrão; aviso `trust_proxy_nao_configurado` em produção
-- [ ] **Fase 2 incompleta: T11 (recuperação de senha) ainda não foi feita.** Também não existe troca de senha logado nem revogação de sessões ao trocar senha
+- [x] Fase 2 completa: T11 feita (recuperação por e-mail, troca de senha logado e revogação de sessões ao trocar)
 - [ ] **Bloqueio:** ler doc do banco e escolher provedor de WhatsApp antes da Fase 3/4
 
 **Riscos aceitos / a decidir antes de produção** (detalhe na resposta do checkpoint): bloqueio de conta pode ser usado para travar o login de outra pessoa por até 15 min; limites por IP ficam em memória (reiniciar zera); CSP do front depende de quem servir o HTML; `TRUST_PROXY` conforme a hospedagem; sem 2FA para admin; sem CI rodando `npm audit`; logs sem trilha de auditoria persistente.

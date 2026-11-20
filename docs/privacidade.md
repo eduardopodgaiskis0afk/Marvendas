@@ -22,6 +22,7 @@ antes de ir para produção.
 | Plano, vencimento, cobranças | `clientes`, `cobrancas` | Executar a cobrança contratada | Sem dado pessoal direto |
 | Nome e e-mail de admin/operador | `usuarios` | Autenticar e atribuir ações | Senha em **bcrypt** (custo 12); e-mail em texto (é o login) |
 | Sessões e tentativas de login | `sessoes`, `tentativas_login` | Segurança de acesso | Token só como SHA-256; e-mail da tentativa só como SHA-256 |
+| Links de redefinição de senha | `senha_resets` | Recuperar o acesso à conta | Token só como SHA-256 (o token em si só existe no e-mail enviado) |
 
 O sistema **não** coleta CPF, endereço, dados de cartão nem dados sensíveis (art. 5º, II). O pagamento
 é feito no ambiente do banco/PSP; aqui só chegam o identificador da cobrança e o status.
@@ -89,12 +90,15 @@ O log de acesso registra só: método, **rota genérica** (`/api/clientes/:id`),
 | Cobranças e comprovantes de pagamento | **5 anos** (sugestão para fins fiscais/defesa; confirmar com o contador) | Ainda **não** há descarte automático: decisão a tomar na Fase 3 |
 | Sessões | 12 h (ou 30 dias com "lembrar-me"); expiradas são apagadas | Limpeza a cada login |
 | Contador de tentativas de login | 24 h sem nova falha | Limpeza automática |
+| Links de redefinição de senha | **30 min** de validade, uso único; registro apagado após 1 dia | Limpeza a cada novo pedido |
 | Logs de aplicação | **30 dias** na hospedagem | Configurar a rotação no provedor (o sistema não grava arquivo de log) |
 | Conta de usuário (admin/operador) | Até a exclusão da conta | Operador é removido pelo admin; **a exclusão da conta do admin ainda não tem rota** |
 
 ## 8. Compartilhamento (subprocessadores)
 
-Quando as fases 3 e 4 forem concluídas, dados serão enviados a: **banco/PSP** (valor e identificador da cobrança)
+**Hoje:** o **provedor de e-mail (SMTP)** que você escolher recebe o endereço de e-mail do usuário e o texto das mensagens de recuperação de senha. Os e-mails não levam dado de cliente final.
+
+Quando as fases 3 e 4 forem concluídas, também serão enviados dados a: **banco/PSP** (valor e identificador da cobrança)
 e **Meta/WhatsApp** (telefone e texto do aviso). Listar e informar ao titular, e assinar os contratos de
 tratamento de dados com cada um.
 
