@@ -1,0 +1,85 @@
+# Acesso do Super ADM (T13)
+
+Só o dono da plataforma entra aqui. A tela e a API ficam **separadas** do login dos compradores (que nunca cita este
+acesso), e o processo `api-adm` só enxerga `adm.db` e `plataforma.db` (veja `arquitetura-isolamento.md`).
+
+## 1. Como criar a conta (uma única vez)
+
+```powershell
+cd server
+npm.cmd run adm:setup
+```
+
+O comando pergunta, **no terminal e sem eco**: usuário, e-mail oficial de recuperação, senha (≥ 14 caracteres; frase
+longa vale; senhas comuns, repetitivas ou derivadas do usuário são recusadas) e mostra um **QR code** para o aplicativo
+autenticador. A conta só é criada depois que você digita o código atual do aplicativo (prova que o 2FA funciona).
+No fim aparecem **10 chaves de resgate, uma única vez**: guarde fora do computador.
+
+- Nada de credencial fica no código, em migração ou em variável de ambiente: o `adm.db` nasce **vazio** (testado).
+- O comando recusa rodar de novo. O banco só admite **uma** linha em `adm_usuario` (`CHECK id = 1`).
+- Senhas e segredos nunca passam por argumento de linha de comando.
+
+## 2. Entrar
+
+Caminho padrão `/acesso-restrito` (troque no build com `VITE_ADM_PATH`). O código dessa tela é um *chunk* separado,
+baixado só nesse caminho: o bundle dos compradores **não contém o caminho nem nenhum texto** dela (verificado no build).
+
+1. Usuário + senha → desafio de 5 min (5 tentativas, uso único).
+2. Código de 6 dígitos do aplicativo (janela ±1, **anti-replay**: cada código vale uma vez, com troca atômica no banco).
+
+Sessão: cookie `__Host-adm` em produção (`Secure`, `HttpOnly`, `SameSite=Strict`, sem `Domain`), de sessão (sem
+"lembrar-me"), **2 h no máximo e 20 min sem uso**, no máximo 5 abertas. Só o **hash** do token fica no banco.
+
+Defesas: bloqueio progressivo por IP (até 60 min) e pela conta (até 15 min), resposta e tempo **idênticos** para usuário
+inexistente, senha errada ou conta nem configurada; `Origin` obrigatório nas requisições que mudam dados; lista de IPs
+opcional (`ADM_IPS`: fora = 404); alerta por e-mail em cada login e em bloqueios, com link **"Não fui eu"** (uso único,
+24 h, token no fragmento da URL): encerra todas as sessões e suspende o acesso por senha até a recuperação.
+
+## 3. Recuperar o acesso
+
+Tela "Recuperar acesso" (3 caminhos). A resposta do pedido é **sempre** *"Se o e-mail estiver autorizado, as instruções
+foram enviadas."*, para qualquer e-mail, e o trabalho (banco e envio) roda depois de responder.
+
+| Situação | O que exige | Resultado |
+|---|---|---|
+| Tenho e-mail e aplicativo | e-mail + **código de 8 dígitos** do e-mail (10 min, 5 tentativas, uso único) **+** código do aplicativo, **na mesma chamada** | nova senha; sessões encerradas |
+| Perdi o aplicativo | chave de resgate **+** código do e-mail → QR novo → 1º código do app novo | 2FA trocado só após confirmar; nova senha |
+| Perdi o e-mail | chave de resgate **+** código do aplicativo + novo e-mail | e-mail trocado; o antigo é avisado |
+| Perdi tudo | `npm run adm:resgate` **no servidor** (acesso à máquina e à `CHAVE_ADM`) | refaz senha, e-mail, 2FA e chaves |
+
+A chave de resgate substitui **só o fator perdido**, nunca os dois. O código do e-mail **não** vale como 2FA no login.
+Cada chave vale uma vez; usar uma marca "refazer chaves" no painel. Tudo o que falha responde igual e conta no bloqueio.
+
+## 4. Painel "Segurança da conta"
+
+Toda alteração exige **senha atual + código novo no corpo da requisição** (uma sessão roubada, sozinha, não muda nada;
+erro de confirmação conta no bloqueio; senha errada **não** queima o código do dono): trocar usuário, senha (derruba as
+outras sessões), e-mail de recuperação (**vale após 24 h**, o atual é avisado e pode cancelar), reconfigurar 2FA (segredo
+novo fica pendente até o 1º código), **gerar novas chaves** (as antigas morrem), **encerrar todas as sessões**. Também
+lista sessões (navegador e rede aproximados, sem IP completo) e o **histórico** (tabela somente de acréscimo, por gatilho,
+sem senha, código, usuário digitado nem IP completo).
+
+## 5. Produção (checklist deste módulo)
+
+- `NODE_ENV=production`, **HTTPS**, `CHAVE_ADM` (obrigatória), `ADM_URL` https, `ADM_ORIGENS`, `SMTP_URL` + `EMAIL_REMETENTE`
+  (sem SMTP nada é enviado e a recuperação por e-mail não funciona), `TRUST_PROXY` se houver proxy/CDN.
+- Hospedagem do front com **fallback de SPA** para o caminho restrito e cabeçalho `X-Robots-Tag: noindex` nele.
+- Restrinja por rede (`ADM_IPS` e/ou VPN) se o seu acesso vier de IPs conhecidos.
+- Guarde `CHAVE_ADM` e as chaves de resgate **fora** do servidor de dados e do repositório; teste a recuperação antes de lançar.
+- Cada ação sensível pede um código **novo**: depois de usar um, espere o aplicativo trocar (≤ 30 s).
+
+## 6. Limites assumidos
+
+- O bloqueio da **conta** pode ser acionado por um atacante (até 15 min). É o preço de impedir adivinhação; o dono ainda
+  tem a recuperação (e-mail + aplicativo), que usa contadores à parte.
+- A lista de senhas comuns é pequena (fecha o óbvio, não substitui uma base de vazamentos como a do HIBP).
+- Quem tem **administrador do servidor** alcança a `CHAVE_ADM` e o `adm.db`; para fechar isso: hosts/volumes separados e KMS (T42).
+- `GET /api/adm/saude` é público e devolve só contagens de migrações (para o monitoramento).
+
+## 7. Como foi verificado
+
+`npm test`: suíte do módulo em `server/adm/*.test.js` (TOTP com os vetores da RFC 6238, senha, chaves, setup, login,
+recuperação, painel, concorrência, separação dos logins), **15 mutações** em pontos críticos (anti-replay, bloqueio,
+expiração, CSRF, cada fator da recuperação, uso único das chaves, CAS) **todas derrubam algum teste**, e uma sondagem
+adversarial contra o **processo real em produção** (cabeçalhos, payloads maliciosos, cookies forjados, força bruta,
+Origin, tempo neutro 817 ms × 817 ms com bcrypt 14, nenhum segredo nos logs nem nos bytes do `adm.db`).

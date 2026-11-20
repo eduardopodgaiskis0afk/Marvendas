@@ -1,8 +1,214 @@
-# Plano de Implementação: Gestor de Mensalidades (Recarga) — Estabilização, Segurança, Pagamentos e WhatsApp
+# Implementation Plan: Plataforma SaaS de mensalidades (Super ADM × ADMs compradores)
 
-Spec de origem: não existe SPEC.md; os requisitos vêm do briefing do usuário (4 pilares: mensalidades, WhatsApp anti-banimento, pagamento Link→QR→baixa automática, vitrine/planos).
+Source spec: briefing do usuário (iterações de 2026-11-20); não há SPEC.md. **Plano v5, aprovado pelo usuário.** Tarefas e critérios em `tasks/todo.md` (T12–T42). Substitui as antigas Fases 3–5.
 
-## 1. Diagnóstico do estado atual (lido do código)
+## Context
+
+Sistema atual (Fases 1–2 prontas, T1–T11, 177 testes, commitado em `minha-branch`): gestor de **uma conta** num único processo e num único banco SQLite. Objetivo: plataforma vendável e auditável com dois níveis autenticados: **Super ADM** (você, único) e **ADM** (cada comprador, ambiente isolado). **Regra central desta versão:** o Super ADM administra **assinaturas e métricas agregadas**, e **não consegue** alcançar clientes finais, serviços, WhatsApp (QR, sessão, mensagens) nem credenciais dos compradores, e isso é **imposto por barreiras técnicas**, não por boa conduta do código.
+
+Decisões já tomadas: substituir as Fases 3–5 antigas por este plano; PSP = **seu banco** (documentação a enviar, então pagamento real fica bloqueado e o resto usa provedor de teste); escopo **Núcleo** primeiro; WhatsApp atrás de interface (Evolution primeiro, API oficial depois).
+
+---
+
+## 1. Resumo direto: o que é bloqueado e o que fica visível para o Super ADM
+
+**Bloqueado (não existe rota, tabela nem chave para o Super ADM):**
+- **Clientes finais** dos compradores: lista, nomes, dados e **números de WhatsApp**.
+- **Serviços e operação** do comprador: planos/produtos, cadastros, cobranças, pagamentos dos clientes finais, despesas, notificações do painel dele, dados de acesso de streaming e **templates personalizados** dele.
+- **WhatsApp do comprador:** **QR de pareamento**, sessão/instância conectada, estado detalhado, fila e **mensagens (ler ou enviar)**; nenhuma interação com a integração dele.
+- **Credenciais:** tokens/chaves da **API de pagamento** e credenciais de WhatsApp/painel do comprador: nem ver, nem decifrar, nem **usar**.
+- **Exportações e cópias** de dados privados de comprador.
+
+**Visível e gerenciável (somente metadados e agregados):**
+- Do **próprio comprador (assinante):** nome, **WhatsApp de contato dele**, e-mail, plano contratado no SaaS, valor, duração, **vencimento** e **status** (*Ativo*, *Pendente*, *Temporário*, *Desativado*).
+- **Contadores e booleanos:** `5 / 10 em uso`; `WhatsApp: Conectado/Desconectado`; `API de Pagamento: Configurada/Pendente`. Nunca token, QR nem lista de destinatários.
+- **Faturamento e assinaturas** da plataforma; **templates gerais do sistema** (criar, ver, editar: régua, `{nome}`, `{plano}`, `{data}`…); e o **seu ambiente de uso próprio** (seus clientes, templates e dados, como qualquer ADM).
+
+---
+
+## 2. Matriz de permissões (RBAC) com as proibições explícitas
+
+Legenda: ✅ permitido · ⛔ **bloqueado em API + banco + chave** · ➖ não se aplica. "Dono" = o próprio ADM na sua conta.
+
+| Recurso | Super ADM | ADM (dono da conta) | Operador | Cliente final |
+|---|---|---|---|---|
+| Dados do comprador como assinante (nome, WhatsApp de contato, plano SaaS, valor, vencimento, status) | ✅ ver/editar (motivo + auditoria) | ✅ ver os seus | ➖ | ➖ |
+| Uso × limite, checklist booleano de serviços | ✅ só leitura | ✅ os seus | ➖ | ➖ |
+| Faturamento e pagamentos da plataforma | ✅ | ⛔ | ⛔ | ⛔ |
+| Planos do sistema e templates gerais | ✅ criar/editar | ✅ só lê o que recebeu por semente | ⛔ | ⛔ |
+| **Clientes finais** (lista, nome, WhatsApp, dados) | ⛔ | ✅ | leitura/renovar | só o próprio link |
+| **Planos/produtos/serviços do comprador**, cobranças, despesas | ⛔ | ✅ | leitura | ⛔ |
+| Templates personalizados do comprador | ⛔ | ✅ | ⛔ | ⛔ |
+| **WhatsApp do comprador:** QR, sessão/instância, mensagens, fila | ⛔ | ✅ (só ele vê o QR) | ⛔ | ⛔ |
+| **Credenciais** (API de pagamento, WhatsApp, painel IPTV) | ⛔ (ver/decifrar/usar) | só **substituir/revogar/testar** (nunca ler) | ⛔ | ⛔ |
+| Seu **ambiente de uso próprio** | ✅ (como ADM, só da conta dele) | ➖ | ➖ | ➖ |
+| Equipe, configurações da conta | ⛔ (de outros) | ✅ | ⛔ | ⛔ |
+
+**Nível de API:** o Super ADM tem uma **lista fechada** de rotas (`/api/adm/*`) num processo próprio: não existe rota para clientes, produtos, cobranças, WhatsApp, credenciais nem templates de comprador. O teste `rotas.test.js` ganha a matriz do Super ADM e **falha** se aparecer rota nova sem política ou qualquer campo proibido numa resposta.
+
+## 3. Barreiras técnicas (6 camadas; cada uma sozinha já bloqueia)
+
+1. **Bancos fisicamente separados.** Três arquivos SQLite:
+   - **`adm.db`**: segurança do Super ADM (senha, TOTP, chaves de resgate, sessões, eventos). Só o processo `api-adm` abre.
+   - **`plataforma.db`**: `contas` (metadados), `assinaturas`, `planos_acesso`, `pedidos_assinatura`, `pagamentos_plataforma`, `templates_sistema`, `uso_conta`, `status_servicos`, `convites`, `audit_log`. `api-adm` lê e escreve; o serviço de cobrança e o publicador de métricas escrevem só o necessário.
+   - **`privado.db`**: tudo do comprador: usuários/sessões dele, clientes, produtos, cobranças, templates, WhatsApp (conexões, outbox, eventos), notificações, despesas, **cofre de credenciais**. **O processo do Super ADM não recebe esse arquivo** (nem caminho, nem permissão de sistema, nem volume montado).
+   *Efeito:* `SELECT * FROM clientes` na conexão do Super ADM responde `no such table`. Consulta administrativa direta **não tem onde bater**. Teste automático abre a conexão do Super ADM e tenta cada tabela privada.
+2. **Processos separados.** `api-adm` (Super ADM) · `api-app` (compradores, vitrine, checkout, webhooks) · `worker` (régua, WhatsApp, reconciliação). Mesmo código, entradas e variáveis de ambiente diferentes.
+3. **Segredos separados.** `CHAVE_COFRE` e `CHAVE_DADOS` (decifram credenciais e contatos) existem **só** em `api-app`/`worker`; `CHAVE_ADM` (TOTP/e-mail do Super ADM) só em `api-adm`. Mesmo vazando bytes do banco ou com falha de injeção no Super ADM, nada de comprador é decifrável ali.
+4. **Cofre sem leitura.** API estreita `usar(conta, tipo, fn)` dentro do `worker`/`api-app`; nenhuma função devolve o segredo; só substituir/revogar/testar.
+5. **Métricas só como números.** O publicador escreve em `plataforma.db` apenas inteiros e booleanos (`clientes_em_uso`, `limite`, `whatsapp_conectado`, `pagamento_configurado`); teste do esquema garante que essas tabelas **não têm coluna de texto livre**. O limite real é imposto no `privado.db` (fonte da verdade); o contador do Super ADM é só exibição, reconciliado por job.
+6. **PostgreSQL no lançamento:** esquemas `plataforma`/`privado`, papéis (`role_adm` **sem nenhum privilégio** no esquema `privado`), RLS por `conta_id`, teste de `permission denied`.
+
+**WhatsApp do comprador, em detalhe.** Cada conta tem credencial **própria da instância** no cofre; o QR de pareamento sai só por rota autenticada **daquela conta**, direto da instância para a tela, sem gravar nem logar, e expira. O processo `api-adm` **não contém** cliente nem chave do Evolution. A chave global do Evolution (se houver servidor gerenciado) fica só no módulo de provisionamento do `worker`, nunca em rota do Super ADM; alternativa que elimina esse acesso: **o comprador traz o próprio Evolution** (URL + chave no cofre, com proteção anti-SSRF). **Envio cruzado impossível:** `mensagens_outbox.conta_id` precisa ser igual ao `conta_id` da conexão (restrição no banco + checagem no worker); avisos de assinatura aos compradores saem pela conexão **do próprio Super ADM**, usando o contato do comprador (dado de plataforma), nunca pela conexão dele.
+
+**Ambiente de uso próprio.** O Super ADM autentica em `api-adm` (2FA) e entra em "Meu ambiente" por uma **ponte de identidade**: bilhete assinado, **uso único, 60 s**, que `api-app` só aceita se `conta_id` for a conta marcada `uso_proprio` (a dele). Esse bilhete **não serve** para nenhuma outra conta.
+
+**Limite honesto:** quem tem acesso de administrador ao servidor/infraestrutura (root, volumes, ambiente) alcança arquivos e chaves de **todos** os processos. A barreira acima vale no nível de **aplicação, banco e chaves**; para fechar também a infraestrutura, usar hosts/volumes separados e KMS/HSM com papéis distintos (tarefa de lançamento).
+
+---
+
+## 3A. Fluxo do cliente final (sem login, sem site, só WhatsApp + link)
+
+**Regra:** o cliente final **não tem conta, login, portal nem navegação**. Não existe rota de login para ele (teste garante). Toda interação é a **mensagem de WhatsApp** e a **página de pagamento** `/p/:token`. (Some, portanto, o "código de acesso" e a "URL de login do cliente" das telas de referência, e a antiga T41.)
+
+**Ponta a ponta**
+1. **Régua (worker, horário de São Paulo):** para cada cliente com `notificações=Sim`, conta ativa, WhatsApp ligado e conectado, calcula a etapa (−3, 0, +2 dias…) e cria, se ainda não existir, a **cobrança** com **snapshot** (valor, plano, `vencimento_ref`) e um **token de 256 bits** (hash para busca + versão cifrada para montar o link) com `expira_em`.
+2. **Enfileira** em `mensagens_outbox` com `UNIQUE(cobranca_id, tipo)` (sem disparo duplicado).
+3. **Escolhe o template:** (plano + finalidade) → (finalidade da conta) → padrão semeado pelo sistema. Renderiza **no envio** com allowlist `{nome} {plano} {data} {valor} {dias_restantes} {link_pagamento} {empresa}`; `{data}` no formato da conta, `{valor}` em R$.
+4. **Sete guardas no instante do envio** e então envia a **imagem do plano com o texto como legenda** (≤ 1024 caracteres) ou só texto (≤ 4096), sempre com o link. Imagem ausente ou recusada pelo provedor → cai para **texto**, registrado (a cobrança nunca deixa de sair por causa da foto).
+5. O cliente toca no link → **`GET /p/:token`**: página isolada com empresa, plano, valor, vencimento e status.
+6. **"Pagar com Pix"** → `POST /p/:token/pix`: o servidor valida token/estado, **reaproveita** a cobrança Pix ativa ou cria uma no banco com a **credencial do ADM (cofre)** e o **valor do snapshot**; devolve QR + Copia e Cola + expiração. A página consulta `GET /p/:token/status` (só o estado) até confirmar; **ela nunca marca nada como pago**.
+7. O banco chama o **webhook** (assinatura/autenticidade, janela de tempo, **confirmação do status na API do banco**, conferência de valor, `txid` e destino).
+8. **Uma única transação** (`privado.db`): evento `UNIQUE(provider,txid,tipo)` → cobrança `PAGA` → **renovação por compare-and-swap** no vencimento → linha em `renovacoes` com `UNIQUE(cobranca_id)` → **notificação estruturada** → **confirmação** enfileirada (`UNIQUE(cobranca_id,'confirmacao')`).
+9. O worker envia ao cliente a **mensagem de confirmação** (se o WhatsApp estiver ligado e passar nas guardas; a notificação do painel sai de qualquer forma).
+10. O painel do **ADM** (ou do **Super ADM**, no uso próprio) mostra **"O cliente renovou"**.
+11. **Falhas:** valor divergente → `REVISAO_MANUAL` + alerta; pagamento duplicado ou sem renovação possível (já renovado) → alerta para o ADM decidir/estornar; pagamento depois de expirar o link → aceito e sinalizado `pago_apos_expirar`; webhook perdido → reconciliação.
+
+**Notificação de renovação (conteúdo obrigatório, gerado a partir de dados estruturados)**
+- **Quem e o quê:** cliente + plano renovado (nome do plano no momento do pagamento).
+- **Quando (exato):** **dia da semana, data e hora** do pagamento, em `America/Sao_Paulo`, a partir do **horário informado pelo banco** (se faltar, o do servidor).
+- **Enquadramento:** compara a **data do pagamento em SP** com o `vencimento_ref` → **ANTECIPADA** (antes), **NO_VENCIMENTO** (mesmo dia) ou **EM_ATRASO** (depois), com `dias_diferenca`.
+- **Novo vencimento** e valor pago. Exemplo: *"O cliente Carlos renovou o plano academia. Pago na sexta-feira, 20/11/2026 às 14:32 (antecipado em 3 dias). Novo vencimento: 20/12/2026."*
+- Regra de cálculo do novo vencimento (como hoje): antecipado/no dia continua do vencimento atual, em atraso recomeça do dia do pagamento (decisão §10).
+
+**Página de pagamento isolada (superfície pública mínima)**
+- **Host dedicado** (ex.: `pague.<domínio>`) com proxy que só encaminha `/p/*` e `/webhooks/*`; **bundle próprio**, sem menus, sem links para painel ou rotas internas, sem scripts nem fontes de terceiros, **sem cookies**.
+- Cabeçalhos: CSP restrita (`default-src 'none'`; só o necessário de `self`), `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Frame-Options: DENY`, `noindex`.
+- Mostra só o mínimo: empresa, plano, valor, vencimento, **primeiro nome** do cliente e estado. Nunca o WhatsApp, o e-mail ou identificadores do cliente.
+- Token desconhecido/expirado → mesma resposta neutra; limite por IP e por token em `/p/*`, `/pix` e `/status`; **no máximo N cobranças Pix por cobrança/hora** (evita inundar o banco).
+- QR gerado no servidor a partir do payload (se o banco não devolver a imagem), sem serviço externo.
+
+**Estruturas e validações (em `privado.db`)**
+- **`arquivos`** (imagem do plano): `conta_id`, mime, bytes, sha256, largura/altura, caminho em disco com nome aleatório. Validação: só PNG/JPEG/WebP por **conteúdo** (não extensão), limite de tamanho e de dimensões, **recodificação** (remove metadados/EXIF e payloads escondidos), nunca servido por URL pública (o worker envia o arquivo ao provedor). `produtos.imagem_arquivo_id`.
+- **`templates_mensagem`**: `conta_id`, `finalidade` (`cobranca_manual`, `vencimento_hoje`, `dias_futuro_N`, `dias_atraso_N`, `pagamento_confirmado`), `produto_id` (nulo = geral), `conteudo`, `variantes`, `com_imagem`, `versao`, `ativo`; **unicidade** por (conta, finalidade, produto). Validação ao salvar: só placeholders permitidos, sem lógica nem HTML, e **comprimento no pior caso** (variáveis no tamanho máximo) ≤ 1024 se houver imagem, ≤ 4096 senão; prévia com dados fictícios.
+- **`cobrancas`** (acrescenta): `token_hash` UNIQUE, `token_cifrado`, `expira_em`, `vencimento_ref`, `valor_centavos` e `produto_id` (snapshot), `pix_txid` UNIQUE, `pix_expira_em`, `pago_em_banco`, `confirmado_em`, `pago_apos_expirar`, estado (`PENDENTE`/`PAGA`/`EXPIRADA`/`CANCELADA`/`REVISAO_MANUAL`).
+- **`eventos_pagamento`** (append-only): `UNIQUE(provider, txid, tipo)` = idempotência do webhook.
+- **`renovacoes`**: `cobranca_id` **UNIQUE** (uma renovação por cobrança, garantido pelo banco), cliente, plano (snapshot de nome e dias), valor, `vencimento_anterior`, `vencimento_novo`, `pago_em` (UTC), `tipo` (`ANTECIPADA`/`NO_VENCIMENTO`/`EM_ATRASO`), `dias_diferenca`, `origem` (`PIX_AUTOMATICO`/`MANUAL`).
+- **`notificacoes_painel`**: `conta_id`, `tipo` (`RENOVACAO`, `PAGAMENTO_DIVERGENTE`, `PAGAMENTO_SEM_RENOVACAO`…), `dados` (JSON estruturado, sem texto livre), `criada_em`, `lida_em`. O texto é montado na exibição (dia da semana por `Intl` pt-BR em SP).
+- **`mensagens_outbox`** (acrescenta): `tipo` (`cobranca`/`aviso`/`confirmacao`), `template_id`, `template_versao`, `hash_texto` (não guarda o texto: menos dado pessoal), `imagem_arquivo_id`, `imagem_enviada`.
+
+**Validações e travas contra fraude/duplicidade:** valor sempre do **snapshot** (nada vem do navegador); webhook autenticado e conferido na API do banco; **três cintos contra renovar duas vezes** (evento único + `renovacoes.cobranca_id` único + CAS no vencimento); baixa manual e webhook simultâneos resultam em uma renovação; datas e classificação em SP com testes de fronteira (23:59/00:00 e UTC); token de 256 bits só em hash no banco; nenhum dado pessoal em log; rate limit em toda rota pública.
+
+**Validar também na doc do banco (efeitos nesta página):** expiração da cobrança/QR, se é possível reabrir a mesma cobrança, e se existe URL de retorno/redirecionamento exigida.
+
+## 4. Modelo de dados por banco (dinheiro em centavos; datas `YYYY-MM-DD` em `America/Sao_Paulo`)
+
+**`adm.db`** (só `api-adm`): `adm_usuario` (usuário único, `senha_hash`), `adm_seguranca` (e-mail oficial cifrado+hash, e-mail pendente com carência 24 h, TOTP cifrado, último passo, `setup_concluido_em`), `adm_chaves_resgate` (hash scrypt, prefixo, uso), `adm_sessoes`, `adm_login_pendente`, `adm_recuperacoes` (OTP em HMAC), `adm_tentativas`, `adm_eventos_seguranca` (**append-only** por trigger).
+
+**`plataforma.db`**: `contas` (`status` ∈ ATIVO/PENDENTE/TEMPORARIO/DESATIVADO, `origem` site/manual, `temporario_ate`, nome e **WhatsApp/e-mail de contato do comprador**, `uso_proprio`), `planos_acesso`, `assinaturas` (snapshot de valor/duração/limite, vencimento), `pedidos_assinatura` (`UNIQUE(provider,txid)`), `pagamentos_plataforma` (PIX/MANUAL, idempotência), `eventos_pagamento` (append-only), `templates_sistema`, `config_global`, `convites` (token em hash; o comprador define a própria senha), **`uso_conta`** e **`status_servicos`** (só números/booleanos), `audit_log`.
+
+**`privado.db`** (nunca no `api-adm`): usuários/sessões/recuperação dos compradores · `clientes` (contato cifrado + hash, vencimento, `notificacoes`, dados de acesso cifrados) · `produtos` (planos do ADM) · `cobrancas` · `templates_mensagem` + `regua_regras` · `config_conta` (empresa, logos, `formato_data`) · `whatsapp_conexoes` (`ativo`, provider) · `whatsapp_ciencia_risco` · `mensagens_outbox` (`UNIQUE(cobranca_id,tipo)`, `conta_id` = o da conexão) · `mensagens_eventos` · `notificacoes_painel` · `despesas` · `servidores` · **`cofre_credenciais`** (segredo cifrado, `configurado_em`, `testado_em`, `revogado_em`).
+
+*Integridade entre arquivos:* `conta_id` é só um número (SQLite não tem chave estrangeira entre arquivos); criação de conta em `plataforma.db` primeiro, depois no `privado.db`; **job de reconciliação** detecta órfãos e divergências de contagem.
+
+## 5. Autenticação do Super ADM (resumo; detalhe das fatias em T13)
+
+Rota própria `/acesso-restrito` (configurável, `noindex`, lista de IPs opcional) fora do `/login` dos compradores, que nunca a cita; `/api/login` recusa o Super ADM como credencial errada. **Setup único por comando** (`npm run adm:setup`: usuário, senha ≥ 14, e-mail oficial, **TOTP** confirmado, **10 chaves de resgate** exibidas uma vez e guardadas só como hash), sem credencial no código. Login em 2 etapas (senha → TOTP com anti-replay), cookie `__Host-adm` `SameSite=Strict`, 2 h + 20 min ocioso, bloqueio progressivo, respostas e tempos neutros, **alertas** por e-mail com link "Não fui eu". **Recuperação sem tocar em banco/código:** e-mail oficial + **OTP de 8 dígitos (10 min, 5 tentativas)** **+ TOTP** na mesma chamada, resposta sempre neutra ("Se o e-mail estiver autorizado, as instruções foram enviadas"); **chave de resgate substitui só o fator perdido** (perdeu o app: chave + OTP do e-mail; perdeu o e-mail: chave + código do app); perda total: `npm run adm:resgate` no servidor. **Painel "Segurança da Conta"** (senha atual + 2FA em cada ação): trocar usuário/senha/e-mail (e-mail novo vale para recuperação só após 24 h, aviso ao antigo), reconfigurar 2FA, **regenerar chaves** (as antigas morrem), ver e revogar sessões, **encerrar todas**, histórico. O código por e-mail **não** vale como 2FA (senão a recuperação vira um fator só).
+
+## 6. Estados e regras de negócio
+
+`PENDENTE` (checkout sem pagamento; sem login) → `ATIVO` (pago ou **ativado manualmente** pelo Super ADM na venda direta, com pagamento manual registrado, idempotente, e e-mail para o **comprador definir a própria senha**) · `TEMPORARIO` (provisório até uma data e limite definidos, vira `DESATIVADO` sozinho) · `DESATIVADO` (login só para renovar; sem WhatsApp/automações; **nada é apagado**). Tolerância configurável antes de desativar. Pedido com **snapshot**; limite contado **na mesma transação** do cadastro de cliente (no `privado.db`). Mudanças manuais exigem motivo, senha + 2FA e geram `audit_log`.
+
+## 7. Plano de implementação (fatias verticais; checkpoints com mutação, sondagem adversarial e revisão independente)
+
+Fases 1–2 concluídas; antigas T12–T21 absorvidas.
+
+**Fase 3: Isolamento, Super ADM e fundação** *(desbloqueada)*
+- **T12 Isolamento físico dos dados e processos** (pré-requisito de tudo): três bancos, processos `api-adm`/`api-app`/`worker`, variáveis de ambiente separadas, migração dos dados atuais para `privado.db` (tabelas sem chave estrangeira para fora do arquivo), adaptação da suíte. *Aceite:* conexão do `api-adm` não vê nenhuma tabela privada (`no such table`); sem `CHAVE_COFRE`/`CHAVE_DADOS` no ambiente dele; 177 testes verdes; app atual funciona igual.
+- **T13 Autenticação do Super ADM** (`adm.db`): **T13a** rotas por caminho (`/login` sem menção ao Super ADM; `/acesso-restrito`); **T13b** setup por comando; **T13c** login 2 etapas, sessões, bloqueios, alertas, step-up; **T13d** recuperação (e-mail+OTP+TOTP, chaves de resgate, `adm:resgate`); **T13e** painel Segurança da Conta. *Aceite:* sem credencial no código; setup roda uma vez; 2FA anti-replay; respostas neutras; recuperação exige os dois fatores; chave de resgate só com o fator restante; encerrar sessões derruba na hora.
+- **T14** `contas` (4 status) + conta de **uso próprio** + **ponte de identidade** + teste gerado de isolamento (todas as tabelas/rotas; 2 contas + Super ADM).
+- **T15** Planos do sistema (1/2/3 meses e/ou por limite) + **vitrine pública**.
+- **T16** **Cofre write-only** (substituir, revogar, testar, status) + `audit_log`. *Aceite:* nenhuma rota/log/exportação devolve segredo; `api-adm` não tem a chave.
+- **T17** Checkout → `PENDENTE` → webhook de teste → `ATIVO` (`FakeBankProvider`); convite para o comprador definir a senha.
+- **T18** Limite atômico + `uso_conta`/`status_servicos` (só números/booleanos) + `TEMPORARIO`/`DESATIVADO` + expiração. *Aceite:* 20 criações simultâneas no limite−1 → 1 sucesso; teste de esquema sem texto livre.
+- **T19** **Painel Super ADM:** compradores, filtros por status, `5 / 10 em uso`, checklist booleano, edição auditada. *Aceite:* teste de matriz e de resposta provam que nada privado aparece.
+- **T20** **Ativação/edição manual (venda direta)** + pagamento manual no faturamento + convite por e-mail.
+- **T21** **Templates gerais do sistema** + configurações globais (semeiam contas novas; formato de data configurável).
+- **T22** Renovação logado + histórico + aviso de expiração. **Checkpoint C.**
+
+**Fase 4: Painel do ADM:** **T23** layout/menu/tema claro-escuro · **T24** dashboard (`metricas` único + Despesas mínimas) · **T25** clientes (WhatsApp, vencimento, `notificações`, limite, filtros, CSV seguro; **sem** código de acesso nem URL de login do cliente) · **T26** planos do ADM **com imagem por plano** (upload seguro, recodificação, `arquivos`) · **T27** templates do ADM **por plano e por régua** (resolução plano → conta → padrão; `com_imagem`; limite de caracteres no pior caso; `{nome} {plano} {data} {valor} {dias_restantes} {link_pagamento}`; formatos de data) · **T28** configurações (empresa, logos, pagamento via cofre, URL de webhook) · **T29** notificações no painel (estruturadas, com dia da semana/data/hora e tipo antecipada/no vencimento/em atraso). **Checkpoint D.**
+
+**Fase 5: Pagamentos reais** *(bloqueada até a doc do banco)*: **T30** `BankProvider` real (sandbox) · **T31** webhook assinado + idempotência + reconciliação (roteia assinatura × cliente final por `txid`) · **T32** cobrança do cliente final: **página `/p/:token` isolada** (host dedicado, sem cookies, CSP estrita), **Pix sob demanda idempotente**, polling só de estado, **transação única de baixa** (evento único + `renovacoes` único + compare-and-swap), notificação estruturada, mensagem de confirmação, divergência e pagamento duplicado sinalizados · **T33** testes de fraude. **Checkpoint E.**
+
+**Fase 6: WhatsApp:** **T34** conexões por conta (credencial própria da instância, **QR só para o dono**), interruptor, **aviso de risco condicional com ciência registrada** (só quando o provedor tem risco de banimento), Mock · **T35** outbox + worker + régua + **envio de imagem com legenda (fallback para texto)** + **sete guardas** no envio (interruptor, conexão, ciência vigente, `notificações=Sim`, opt-out, assinatura ativa, cadência/janela; `conta_id` da mensagem = o da conexão) · **T36** throttling, janela, rampa, circuit breaker, saúde, opt-out · **T37** Evolution real · **T38** Cloud API (depois). **Checkpoint F.**
+
+**Fase 7: Painel IPTV** *(bloqueada até a doc do FPanel/Qpanel)*: **T39** servidores + anti-SSRF · **T40** preencher/sincronizar.
+
+**Fase 8: Lançamento:** **T41** PostgreSQL com esquemas, papéis e RLS · **T42** checklist de produção (HTTPS, `TRUST_PROXY`, CSP, backup/restore, hosts/volumes separados, KMS) + **auditoria final independente**.
+
+**Grafo:** T12 → T13 → T14 → T15/T16 → T17 → T18 → T19 → T20/T21 → T22 → T23 → T24–T29 → T30–T33 → T34–T38 → T39–T40 → T41–T42. A Fase 6 depende de T18/T27/T28/T29 e roda em paralelo à 5.
+
+## 8. Validar na documentação da API de pagamento (quando você enviar)
+
+**Autenticação** (OAuth/chave/mTLS, validade do token, sandbox × produção, limites, **como cada comprador obtém credencial própria** e se há "conectar conta" por OAuth) · **Cobrança Pix** (imediata ou com vencimento, regras do `txid` e idempotência, expiração, referência externa, limites) · **QR/Copia e Cola** (vem pronto ou geramos a partir do payload) · **Consulta e conciliação** (por `txid`, por período, devolução, parcial/duplicado/a maior) · **Webhook** (cadastro por conta ou por cobrança, **autenticação** por assinatura/mTLS/segredo/IP, payload com **valor e destino**, política de reenvio, resposta e prazo, simulação no sandbox) · **Multi-conta** (o mesmo banco serve a você e a cada comprador? um webhook por conta recebe tudo?) · **Operacional** (taxas, liquidação, PF/MEI, credenciais de teste).
+
+## 9. Reaproveitamento e verificação
+
+Reaproveita `server/lib/datas.js`, o compare-and-swap de `routes/clientes.js`, `lib/cripto.js` e `lib/protecao-dados.js` (base do cofre), `permissoes.js` + `rotas.test.js`, `seguranca.js`, `sessao.js`, `lib/logger.js`, `lib/email.js`, `routes/senha.js`, `test-utils.js` e a sondagem adversarial.
+**Verificação:** por tarefa, testes + lint + build + `npm audit` + fluxo no navegador; por checkpoint, mutação, sondagem adversarial em modo produção, grep de dados sensíveis em logs e bytes dos bancos e revisão do `security-auditor`. Específicos: **barreira do Super ADM** (conexão sem tabelas privadas; ambiente sem chaves; nenhuma resposta com campo proibido; esquema de métricas sem texto livre), isolamento (2 contas + Super ADM), dinheiro (concorrência, replay, valor adulterado, fuso), WhatsApp (QR só do dono; envio cruzado impossível; interruptor/ciência/opt-out ⇒ zero chamadas), venda direta idempotente, templates × formatos de data.
+
+## 10. Decisões em aberto (padrão assumido)
+
+1. **Isolamento:** separação física (3 bancos + 3 processos) **agora**, PostgreSQL com papéis no lançamento. Custo: refatoração e suíte adaptada (T12). Alternativa mais fraca: um banco com fronteira só no código (não impede consulta direta).
+2. **Evolution:** padrão = credencial por instância no cofre, com a chave global só no provisionamento do `worker`; alternativa mais privada = **o comprador traz o próprio Evolution**. Qual prefere?
+3. 2FA = TOTP obrigatório; formato de data por presets (`20/11/2026`, `20/NOV/2026`, `20 nov 2026`, `20 de novembro de 2026`); limite conta clientes não excluídos; **Temporário** com data de fim e limite definidos por você; Desativado após tolerância de 3 dias; downgrade bloqueia só novos cadastros; **pagamento em atraso**: o novo vencimento conta a partir do dia do pagamento (antecipado ou no dia continua do vencimento atual), com opção futura por plano de "manter o ciclo"; **página de pagamento** em host dedicado; troca de e-mail de comprador pelo Super ADM só com step-up, motivo, auditoria e aviso aos dois e-mails.
+
+## 11. O que preciso que você envie
+
+1. **Documentação da API do banco** (checklist da seção 8): desbloqueia a Fase 5. 2. Documentação do FPanel/Qpanel (Fase 7; pode ficar para depois). 3. Evolution: versão e onde roda (e a decisão 2); hospedagem, domínio e HTTPS. 4. Marca própria, planos/preços, textos da vitrine, do aviso de risco e dos templates padrão. 5. Confirmação da seção 10 e de que os serviços revendidos são **licenciados** (gateways e Meta bloqueiam contas ligadas a conteúdo não licenciado).
+
+---
+
+## Apêndice A: Estratégia anti-bloqueio do WhatsApp (mantida; base das T35–T37)
+
+**Decisão central (a validar com você — ver Perguntas Abertas):** qualquer biblioteca não oficial (Baileys/whatsapp-web.js, "QR de celular") **viola os Termos do WhatsApp e tem risco real de banimento permanente**, que não se elimina com técnicas de cadência. A única abordagem que reduz o risco "drasticamente" é a **WhatsApp Business Platform (Cloud API oficial da Meta, direto ou via BSP)** com templates aprovados.
+
+**Arquitetura (independente do provedor):**
+- **Camada `MessageProvider`** (interface: `send(template, destino, vars)`); implementações: `CloudApiProvider` (recomendado) e `MockProvider` (dev/testes). Trocar de provedor não toca no domínio.
+- **Outbox + fila**: o domínio só insere linhas em `mensagens_outbox` (`status`, `tentativas`, `agendada_para`, `UNIQUE(cobranca_id, tipo)`); um **worker separado** consome. Nunca enviar direto do handler HTTP.
+- **Rate limit/throttling**: token bucket global (ex.: ≤ 1 msg/3–8 s, com jitter aleatório) e por destinatário (máx. 1 aviso/dia, 3 por ciclo). Janela de envio apenas 09h–19h (fuso do cliente), sem domingo/feriado.
+- **Rampa (warm-up)**: se o número for novo, começar com ≤ 20–30 msgs/dia e subir ~30% ao dia só se a taxa de falha/denúncia ficar baixa.
+- **Cadência de cobrança**: D-3 (lembrete), D0 (vencimento), D+2 (atraso), D+7 (último aviso) — depois **parar** e marcar para contato manual. Nunca insistir indefinidamente.
+- **Opt-in/opt-out**: guardar consentimento (`consentimento_whatsapp_em`, origem). Respeitar "PARAR/SAIR" (webhook de mensagem recebida) → `opt_out=true`, bloqueio imediato e permanente no worker.
+- **Templates e variação**: com a Cloud API, usar templates aprovados (categoria *utility*) com 3–5 variantes de redação alternadas; variáveis (nome, valor, data, link) mudam o conteúdo naturalmente. Sem links encurtados genéricos (bit.ly) — usar domínio próprio.
+- **Circuit breaker + alertas de risco**: se taxa de erro/`undelivered` > limite (ex. 5% em 50 envios) ou qualidade do número cair ("Medium/Low" na API), **pausar a fila automaticamente** e avisar o admin no painel. Backoff exponencial em 429/erros transitórios; erros permanentes (número inválido/sem WhatsApp) marcam o cliente, não reenviam.
+- **Contingência**: fallback para e-mail (campo já existe) / aviso no painel para contato manual; número reserva apenas como processo manual, nunca rotação automática de números (isso é padrão de spam).
+- **Painel de saúde**: enviadas, entregues, lidas, falhas, opt-outs, status da fila (pausada/ativa).
+
+## Apêndice B: Pontos clássicos de bug/race condition (continuam valendo nas Fases 3–8)
+
+1. **Baixa duplicada**: webhook do banco reenviado (at-least-once) + usuário clicando "renovar" → renovação em dobro. *Mitigação:* tabela `pagamentos` com `UNIQUE(provider_txid)` e transição de estado numa única transação SQLite (`BEGIN IMMEDIATE`).
+2. **Webhook antes do registro local**: banco notifica antes de gravarmos a cobrança. *Mitigação:* criar a cobrança local **antes** de chamar a API do banco; webhook desconhecido → 200 + log/alerta, reconciliar depois.
+3. **Webhook perdido**: *Mitigação:* job de reconciliação que consulta o banco (GET da cobrança) para cobranças `PENDENTE` com mais de N minutos.
+4. **Estado inválido**: máquina de estados explícita `PENDENTE → PAGA | EXPIRADA | CANCELADA`; `PAGA` é terminal; transições ilegais rejeitadas no servidor.
+5. **Valor divergente**: o valor pago pode diferir do esperado (pagamento parcial/alterado). Comparar `valor_pago == valor_cobrado` em centavos; divergente → `REVISAO_MANUAL`, nunca baixa automática.
+6. **Mudança de produto/preço durante cobrança aberta**: congelar `valor_centavos` e `vencimento_ref` na cobrança (snapshot).
+7. **Virada de mês/fuso**: vencimento dia 31, fevereiro, horário de verão. Guardar datas como `DATE` (YYYY-MM-DD, fuso America/Sao_Paulo) calculadas no servidor.
+8. **Envio duplicado de WhatsApp** por reinício do worker: chave de idempotência `(cobranca_id, tipo_aviso)` com `UNIQUE`.
+9. **Clock skew em replay**: validar timestamp do webhook (janela ±5 min) + nonce/idempotência.
+10. **SQLite concorrente**: ativar `journal_mode=WAL`, `busy_timeout`, `foreign_keys=ON`. Escritas curtas; um único processo de servidor (ou migrar para Postgres antes de escalar).
+
+## Apêndice C: Diagnóstico inicial (histórico; resolvido nas Fases 0–2)
 
 **Stack:** React 19 + Vite + Tailwind (front, `src/`), Express + node:sqlite (embutido; better-sqlite3 não compila no Node 26) + bcryptjs (`server/index.js`, 88 linhas). Um commit só.
 
@@ -22,154 +228,6 @@ Spec de origem: não existe SPEC.md; os requisitos vêm do briefing do usuário 
 | D12 | `Home.jsx` tem 973 linhas misturando menu, regras de negócio e UI; lógica de vencimento duplicada em 3 lugares (`aVencer`, `proximosVencimentos`, `clientesAtivos`). | Médio (manutenção) |
 | D13 | `recarga.db` é criado relativo ao CWD do processo (muda conforme onde roda `node index.js`); `.gitignore` já cobre `*.db` (ok), mas não há backup nem migrações versionadas. | Médio |
 
-## 2. Pontos clássicos de bug/race condition para este tipo de sistema
+## Apêndice D: Histórico das Fases 0–2 (concluídas)
 
-1. **Baixa duplicada**: webhook do banco reenviado (at-least-once) + usuário clicando "renovar" → renovação em dobro. *Mitigação:* tabela `pagamentos` com `UNIQUE(provider_txid)` e transição de estado numa única transação SQLite (`BEGIN IMMEDIATE`).
-2. **Webhook antes do registro local**: banco notifica antes de gravarmos a cobrança. *Mitigação:* criar a cobrança local **antes** de chamar a API do banco; webhook desconhecido → 200 + log/alerta, reconciliar depois.
-3. **Webhook perdido**: *Mitigação:* job de reconciliação que consulta o banco (GET da cobrança) para cobranças `PENDENTE` com mais de N minutos.
-4. **Estado inválido**: máquina de estados explícita `PENDENTE → PAGA | EXPIRADA | CANCELADA`; `PAGA` é terminal; transições ilegais rejeitadas no servidor.
-5. **Valor divergente**: o valor pago pode diferir do esperado (pagamento parcial/alterado). Comparar `valor_pago == valor_cobrado` em centavos; divergente → `REVISAO_MANUAL`, nunca baixa automática.
-6. **Mudança de produto/preço durante cobrança aberta**: congelar `valor_centavos` e `vencimento_ref` na cobrança (snapshot).
-7. **Virada de mês/fuso**: vencimento dia 31, fevereiro, horário de verão. Guardar datas como `DATE` (YYYY-MM-DD, fuso America/Sao_Paulo) calculadas no servidor.
-8. **Envio duplicado de WhatsApp** por reinício do worker: chave de idempotência `(cobranca_id, tipo_aviso)` com `UNIQUE`.
-9. **Clock skew em replay**: validar timestamp do webhook (janela ±5 min) + nonce/idempotência.
-10. **SQLite concorrente**: ativar `journal_mode=WAL`, `busy_timeout`, `foreign_keys=ON`. Escritas curtas; um único processo de servidor (ou migrar para Postgres antes de escalar).
-
-## 3. Estratégia anti-bloqueio do WhatsApp
-
-**Decisão central (a validar com você — ver Perguntas Abertas):** qualquer biblioteca não oficial (Baileys/whatsapp-web.js, "QR de celular") **viola os Termos do WhatsApp e tem risco real de banimento permanente**, que não se elimina com técnicas de cadência. A única abordagem que reduz o risco "drasticamente" é a **WhatsApp Business Platform (Cloud API oficial da Meta, direto ou via BSP)** com templates aprovados.
-
-**Arquitetura (independente do provedor):**
-- **Camada `MessageProvider`** (interface: `send(template, destino, vars)`); implementações: `CloudApiProvider` (recomendado) e `MockProvider` (dev/testes). Trocar de provedor não toca no domínio.
-- **Outbox + fila**: o domínio só insere linhas em `mensagens_outbox` (`status`, `tentativas`, `agendada_para`, `UNIQUE(cobranca_id, tipo)`); um **worker separado** consome. Nunca enviar direto do handler HTTP.
-- **Rate limit/throttling**: token bucket global (ex.: ≤ 1 msg/3–8 s, com jitter aleatório) e por destinatário (máx. 1 aviso/dia, 3 por ciclo). Janela de envio apenas 09h–19h (fuso do cliente), sem domingo/feriado.
-- **Rampa (warm-up)**: se o número for novo, começar com ≤ 20–30 msgs/dia e subir ~30% ao dia só se a taxa de falha/denúncia ficar baixa.
-- **Cadência de cobrança**: D-3 (lembrete), D0 (vencimento), D+2 (atraso), D+7 (último aviso) — depois **parar** e marcar para contato manual. Nunca insistir indefinidamente.
-- **Opt-in/opt-out**: guardar consentimento (`consentimento_whatsapp_em`, origem). Respeitar "PARAR/SAIR" (webhook de mensagem recebida) → `opt_out=true`, bloqueio imediato e permanente no worker.
-- **Templates e variação**: com a Cloud API, usar templates aprovados (categoria *utility*) com 3–5 variantes de redação alternadas; variáveis (nome, valor, data, link) mudam o conteúdo naturalmente. Sem links encurtados genéricos (bit.ly) — usar domínio próprio.
-- **Circuit breaker + alertas de risco**: se taxa de erro/`undelivered` > limite (ex. 5% em 50 envios) ou qualidade do número cair ("Medium/Low" na API), **pausar a fila automaticamente** e avisar o admin no painel. Backoff exponencial em 429/erros transitórios; erros permanentes (número inválido/sem WhatsApp) marcam o cliente, não reenviam.
-- **Contingência**: fallback para e-mail (campo já existe) / aviso no painel para contato manual; número reserva apenas como processo manual, nunca rotação automática de números (isso é padrão de spam).
-- **Painel de saúde**: enviadas, entregues, lidas, falhas, opt-outs, status da fila (pausada/ativa).
-
-## 4. Segurança (anti-fraude e proteção de dados)
-
-**Dados pessoais / LGPD**
-- Base legal e finalidade documentadas (execução de contrato / legítimo interesse); política de privacidade; endpoint de exportação e exclusão/anonimização do titular; retenção definida.
-- Telefone normalizado E.164; **criptografia em repouso** do campo telefone (AES-256-GCM, chave fora do banco, em variável de ambiente/secret manager) + `telefone_hash` (HMAC-SHA256) para busca/deduplicação; criptografar disco/backup.
-- **Mascaramento em logs** (`+55 11 9****-1234`), nunca logar body completo, tokens, assinatura ou QR/“copia e cola”.
-- **RBAC**: papéis `admin`, `operador` (somente leitura/cobrança), com checagem **no servidor** por rota; toda query escopada por `owner_id` (multi-tenant lógico) → evita IDOR.
-- TLS obrigatório, HSTS, cookies `Secure`.
-
-**Pagamento (anti-burla)**
-- Baixa **somente** por: (a) webhook com assinatura/mTLS válidos, ou (b) reconciliação server-to-server consultando o banco. **Nunca** por "já paguei" do front.
-- Validar: assinatura (HMAC/mTLS conforme o banco — **a confirmar na doc**), timestamp, `txid` conhecido, valor == cobrado, status == pago na consulta de confirmação (não confiar só no corpo do webhook), conta/chave de destino == a nossa.
-- Idempotência por `provider_txid` UNIQUE; comparação de assinatura em tempo constante (`crypto.timingSafeEqual`); corpo bruto (raw body) para verificar assinatura.
-- **Link de pagamento**: token opaco aleatório (≥128 bits, `crypto.randomBytes`), armazenado como hash, com expiração e uso vinculado a **uma** cobrança; sem IDs sequenciais na URL; rate limit por IP/token; página mostra o mínimo (primeiro nome, valor, vencimento); o servidor decide valor e vencimento — o cliente não envia nenhum valor.
-- Reconciliação diária, trilha de auditoria imutável (`eventos_pagamento` append-only) e alerta em divergência.
-
-**Hardening geral**
-- Injeção: queries parametrizadas (já usadas — manter), validação de schema (zod) em toda entrada.
-- XSS: React escapa por padrão; proibir `dangerouslySetInnerHTML`; CSP restritiva via `helmet`.
-- CSRF: sessão em cookie `HttpOnly; Secure; SameSite=Lax/Strict` + token CSRF (ou header customizado + checagem de Origin) nas rotas mutantes.
-- Brute force: `express-rate-limit` + lockout progressivo por conta/IP no login; resposta uniforme (já existe `HASH_FALSO`, bom); fechar/gatear `/api/cadastro` (convite ou desativar em produção); cadastro sem enumeração de e-mail.
-- Senhas: bcrypt custo ≥ 12 (hoje 10) ou argon2id; recuperação por token de uso único com expiração curta.
-- Segredos: `.env` fora do git (já ignorado), `.env.example`, rotação de chaves, nunca no bundle do front (só `VITE_` público).
-- `npm audit` e lockfile no CI; limite de body (`express.json({limit:'10kb'})`); CORS por allowlist via env.
-
-## 5. Decisões de arquitetura
-
-- **Manter** Express + SQLite por ora; schema versionado com migrações (`server/migrations/*.sql`) para trocar por Postgres depois sem reescrever domínio.
-- **Servidor é a fonte da verdade** para datas, valores, status e baixa. Front só exibe e solicita.
-- **Dinheiro em centavos inteiros**; datas de vencimento como `YYYY-MM-DD`.
-- **Camadas** no server: `routes → services (regras) → repositories (SQL)`; provedores externos (`BankProvider`, `MessageProvider`) atrás de interfaces para testar com mocks.
-- **Worker separado** (`server/worker.js`) para fila WhatsApp e reconciliação.
-- **Testes**: Vitest/node:test no server (regras de vencimento, máquina de estados, webhook). Front: testar apenas utilitários extraídos.
-- Dependências do banco/WhatsApp **ainda indefinidas**: ver Perguntas Abertas.
-
-## 6. Grafo de dependências
-
-```
-D3 (restaurar auth) ─► D4 (deps server) ─► Schema+migrações
-                                              │
-              ┌───────────────────────────────┤
-              ▼                               ▼
-     Sessão/RBAC/owner_id            Clientes/Produtos persistidos (API)
-              │                               │
-              └──────────────┬────────────────┘
-                             ▼
-              Cobranças (mensalidade, estados, vencimento no servidor)
-                             │
-         ┌───────────────────┼───────────────────────┐
-         ▼                                           ▼
- Pagamento: link→QR→webhook→baixa            Outbox + worker WhatsApp
- (depende da doc do banco)                   (depende da escolha do provedor)
-         │                                           │
-         └───────────────┬───────────────────────────┘
-                         ▼
-        Link de pagamento enviado na mensagem
-                         ▼
-              Vitrine / planos (independente; pode ir em paralelo na Fase 5)
-```
-
-## 7. Lista de tarefas
-
-Detalhe completo (critérios de aceite e verificação) em `tasks/todo.md`.
-
-### Fase 0 — Destravar (bloqueantes)
-- [ ] T1: Restaurar/confirmar telas de auth e fazer o build passar
-- [ ] T2: Corrigir dependências do server e padronizar configuração (.env, porta, caminho do DB)
-
-### Fase 1 — Estabilização (persistência e correção de regras)
-- [ ] T3: Schema versionado + migrações (usuarios, clientes, produtos, cobrancas)
-- [ ] T4: Sessão segura + proteção de rotas (cookie HttpOnly, logout, F5 mantém login)
-- [ ] T5: Produtos persistidos (CRUD API + UI) com valor em centavos
-- [ ] T6: Clientes persistidos (CRUD API + UI) com telefone normalizado
-- [ ] T7: Vencimento e renovação calculados no servidor (corrige D7/D8), com testes
-
-### Checkpoint A — Estabilização
-### Fase 2 — Segurança base
-- [ ] T8: Rate limit, lockout, helmet, CORS por env, limite de body, fechar cadastro aberto
-- [ ] T9: RBAC + escopo por `owner_id` em todas as queries (teste anti-IDOR)
-- [ ] T10: Criptografia do telefone, mascaramento de logs, endpoints LGPD (exportar/excluir)
-- [ ] T11: Recuperação de senha segura (token único com expiração)
-
-### Checkpoint B — Segurança base
-### Fase 3 — Pagamentos (bloqueada pela doc do banco)
-- [ ] T12: Cobrança com máquina de estados + link seguro com token
-- [ ] T13: Geração de QR/Pix via `BankProvider` (mock primeiro, depois real)
-- [ ] T14: Webhook assinado, idempotente, com baixa transacional
-- [ ] T15: Job de reconciliação + trilha de auditoria + revisão manual de divergência
-
-### Checkpoint C — Pagamentos
-### Fase 4 — WhatsApp confiável (bloqueada pela escolha do provedor)
-- [ ] T16: Outbox + worker + `MockProvider` + cadência de avisos
-- [ ] T17: Throttling, janela de envio, opt-out, circuit breaker e painel de saúde
-- [ ] T18: `CloudApiProvider` real + webhook de status/respostas
-
-### Checkpoint D — WhatsApp
-### Fase 5 — Vitrine e experiência
-- [ ] T19: Página pública (como funciona + funcionalidades)
-- [ ] T20: Comparativo de planos (a partir das referências do usuário)
-- [ ] T21: Refatorar `Home.jsx` em componentes/hooks e remover lógica duplicada
-
-### Checkpoint E — Release (revisão de segurança final, checklist de lançamento)
-
-## 8. Riscos e mitigações
-
-| Risco | Impacto | Mitigação |
-|-------|---------|-----------|
-| Usar WhatsApp não oficial e ter número banido | Alto | Cloud API oficial; se o usuário insistir em não oficial, aceitar risco por escrito e isolar atrás de `MessageProvider` |
-| Doc do banco diferir das suposições (mTLS vs HMAC, Pix imediato vs cobrança com vencimento) | Alto | Fase 3 só inicia após ler a doc; `BankProvider` + mock desacoplam |
-| Migrar dados de memória → banco (não há dados a migrar, estado atual é volátil) | Baixo | Sem migração necessária |
-| SQLite sob concorrência de webhook + worker | Médio | WAL, transações curtas; plano de migrar para Postgres |
-| Alterar auth quebrar o login existente | Médio | Manter contrato de `/api/login`; adicionar cookie sem remover o corpo até o front migrar |
-| Mudança em `Home.jsx` grande causar regressão | Médio | Refatorar só na Fase 5, após testes das regras no servidor |
-
-## 9. Perguntas abertas (precisam de resposta antes das fases 3 e 4)
-
-1. As telas de auth foram apagadas de propósito, ou restauro com `git restore`?
-2. Qual banco/PSP e qual modalidade (Pix cobrança imediata `cob`, com vencimento `cobv`, boleto)? A doc define assinatura do webhook, ambiente sandbox e formato do `txid`.
-3. WhatsApp: aceita usar a **API oficial da Meta** (templates + custo por conversa) ou pretende QR/Baileys (risco de banimento)? Número já existe?
-4. Sistema é de **um só dono** (você cobra seus clientes) ou **multi-tenant** (vários lojistas, vitrine vende o SaaS)? Define `owner_id`, planos e RBAC.
-5. Onde vai hospedar (VPS/Render/etc.) e qual domínio? Afeta HTTPS, cookies e webhook público.
-6. Recorrência: mensalidade gera cobrança automaticamente todo ciclo, ou só quando você renova?
+T1–T11 entregues e commitados em `minha-branch`: restauração do build, API com persistência (SQLite, migrações), sessão segura, produtos e clientes persistidos, renovação idempotente, endurecimento (limites, bloqueio progressivo, helmet), RBAC admin/operador, contato cifrado + logger mascarado + LGPD, recuperação e troca de senha por e-mail. Checkpoints A e B aprovados (152→177 testes; sondagem adversarial 149/149). Detalhes no `tasks/todo.md` (Fases 0–2) e em `docs/privacidade.md`.

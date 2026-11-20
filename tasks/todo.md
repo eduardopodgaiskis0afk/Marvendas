@@ -1,6 +1,6 @@
 # Tarefas — Gestor de Mensalidades (Recarga)
 
-Contexto e decisões em `tasks/plan.md`. Comandos de verificação atuais: front `npm run build` e `npm run lint` (raiz); server `node server/index.js`. Testes do server serão adicionados na T7 (`node --test`).
+Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T1–T11) concluídas e commitadas. As **Fases 3–8 abaixo substituem as antigas Fases 3–5** (T12–T42). Verificação: `npm test` (em `server/`), `npm run lint` e `npm run build` (raiz), `npm audit`.
 
 ## Fase 0 — Destravar
 
@@ -15,7 +15,7 @@ Contexto e decisões em `tasks/plan.md`. Comandos de verificação atuais: front
   - Dependências: T1 · Arquivos: `server/package.json`, `server/index.js`, `server/.env.example`
 
 ### Checkpoint 0
-- [ ] Build do front ok, API sobe do zero, git com commit limpo
+- [x] Build do front ok, API sobe do zero, git com commit limpo
 
 ## Fase 1 — Estabilização
 
@@ -47,7 +47,7 @@ Contexto e decisões em `tasks/plan.md`. Comandos de verificação atuais: front
 ### Checkpoint A — Estabilização
 - [x] Testes passam (69/69), lint e build limpos, `npm audit` sem vulnerabilidades (front e server)
 - [x] Dados persistem após reiniciar: instalação limpa (`npm ci`) + fluxo real pela rede com reinício do processo (10/10 verificações: sessão, produto, cliente, 8 renovações simultâneas = 1, novo ciclo, logout revoga)
-- [ ] Revisão com o usuário antes da Fase 2 (aguardando aprovação)
+- [x] Revisão com o usuário antes da Fase 2 (aprovada)
 
 **Achados do checkpoint (entram na T8):** (1) JSON malformado devolve página HTML com stack trace e caminho do disco; (2) 12 logins errados seguidos sem nenhum 429; (3) rota inexistente responde HTML, não JSON.
 
@@ -80,60 +80,176 @@ Contexto e decisões em `tasks/plan.md`. Comandos de verificação atuais: front
 - [x] Achado corrigido: cookie com `%` malformado derrubava em **500** (qualquer visitante, sem login) por `decodeURIComponent` em `sessao.js`; agora → 401, com teste que falha sem a correção
 - [x] Endurecimentos: `tratadoresDeErro` não tem mais `console.error` cru como padrão; aviso `trust_proxy_nao_configurado` em produção
 - [x] Fase 2 completa: T11 feita (recuperação por e-mail, troca de senha logado e revogação de sessões ao trocar)
-- [ ] **Bloqueio:** ler doc do banco e escolher provedor de WhatsApp antes da Fase 3/4
+- [x] Decisões tomadas no plano v5: WhatsApp atrás de interface (Evolution primeiro, API oficial depois); PSP = banco do usuário. **Bloqueio que resta:** documentação da API do banco (Fase 5) e do FPanel/Qpanel (Fase 7)
 
 **Riscos aceitos / a decidir antes de produção** (detalhe na resposta do checkpoint): bloqueio de conta pode ser usado para travar o login de outra pessoa por até 15 min; limites por IP ficam em memória (reiniciar zera); CSP do front depende de quem servir o HTML; `TRUST_PROXY` conforme a hospedagem; sem 2FA para admin; sem CI rodando `npm audit`; logs sem trilha de auditoria persistente.
 
-## Fase 3 — Pagamentos (requer doc do banco)
+## Fase 3 — Isolamento, Super ADM e fundação SaaS *(desbloqueada; usa provedor de pagamento de teste)*
 
-- [ ] **T12: Cobrança com máquina de estados e link seguro** (M)
-  - Aceite: estados `PENDENTE→PAGA|EXPIRADA|CANCELADA|REVISAO_MANUAL`, `PAGA` terminal; valor/vencimento congelados na cobrança; link `/pagar/:token` com token ≥128 bits armazenado como hash, expira, rate limit; página mostra só dados mínimos; transição ilegal → erro.
-  - Verificação: testes da máquina de estados; token inválido/expirado → 404 uniforme.
-  - Dependências: T7, T9 · Arquivos: `server/services/cobranca.js`, `server/routes/pagar.js`, `src/pages/pagar/**`
+> Ordem de execução: **T12 → T13 → T14 → …**. T12 é pré-requisito de tudo (barreiras técnicas do Super ADM).
 
-- [ ] **T13: QR/Pix via `BankProvider`** (M)
-  - Aceite: interface `BankProvider` com `MockProvider` e implementação real conforme a doc (sandbox); cobrança local criada **antes** de chamar o banco; `txid` salvo; QR exibido na página; falha do banco → estado coerente e retry.
-  - Verificação: fluxo no mock e no sandbox; teste de falha de rede.
-  - Dependências: T12 + doc do banco · Arquivos: `server/providers/bank/*.js`, página de pagamento
+- [x] **T12: Isolamento físico dos dados e processos** (L → 4 fatias) — feito: `server/bancos.js` (3 bancos, cada processo abre só os seus), `config-processo.js` (chaves por processo; o ADM recusa subir com chave de dados), `app-adm.js`/`index-adm.js`/`worker.js`/`jobs/`, `lib/plataforma.js` (contas + uso só em números + reconciliação), bloqueio de `ATTACH`; 209 testes (eram 177) + 7 mutações + verificado com 3 processos reais e nos bytes dos bancos; `docs/arquitetura-isolamento.md`. A adoção do `recarga.db` legado só ocorre no local padrão
+  - **T12a** Camada de conexões com 3 bancos (`adm.db`, `plataforma.db`, `privado.db`), configuração por processo e entradas separadas (`index-adm.js`, `index-app.js`, `worker.js`), variáveis de ambiente por processo (`CHAVE_COFRE`/`CHAVE_DADOS` só em app/worker; `CHAVE_ADM` só em adm).
+  - **T12b** Migrar as tabelas atuais para `privado.db` (usuários, sessões, recuperação, clientes, produtos, cobranças) **sem chaves estrangeiras para fora do arquivo** (recriar tabelas), criar `contas` em `plataforma.db` a partir dos admins existentes preservando os ids (`owner_id`), adaptar `test-utils.js` e a suíte.
+  - **T12c** Barreira e testes: a conexão do `api-adm` responde `no such table` para **toda** tabela privada; ambiente do `api-adm` sem as chaves; teste estático que falha se código do Super ADM importar o módulo do `privado.db`; teste de esquema: `uso_conta`/`status_servicos` sem coluna de texto livre.
+  - **T12d** Publicador de métricas (só inteiros/booleanos) e **job de reconciliação** entre arquivos (órfãos, contagens divergentes).
+  - *Aceite:* as 177+ asserções atuais passam com o app dividido; nenhuma rota do Super ADM alcança dado privado; app atual (login, produtos, clientes, renovação, senha) funciona igual.
+  - *Verificação:* `npm test`, `npm run lint`, subir os 3 processos e rodar a sondagem existente; abrir `adm.db`/`plataforma.db` e confirmar ausência de dado privado.
+  - Dependências: nenhuma (Fases 1–2) · Arquivos: `server/db.js`, `server/app.js` (dividir), `server/index-*.js`, `server/worker.js`, `server/migrations/{adm,plataforma,privado}/`, `server/test-utils.js`, `docs/arquitetura-isolamento.md`
 
-- [ ] **T14: Webhook assinado, idempotente e baixa transacional** (M)
-  - Aceite: verifica assinatura/mTLS sobre o corpo bruto com `timingSafeEqual`; janela de timestamp; confirma status na API do banco; confere valor, txid e chave de destino; `UNIQUE(provider_txid)`; baixa e renovação na mesma transação; reenvio do mesmo webhook = sem efeito; valor divergente → `REVISAO_MANUAL`; front nunca marca como pago.
-  - Verificação: testes: assinatura inválida (401), replay (idempotente), valor errado (revisão), webhook duplicado simultâneo (1 baixa).
-  - Dependências: T13 · Arquivos: `server/routes/webhook.js`, `server/services/baixa.js`
+- [x] **T13: Autenticação do Super ADM** (L → 5 fatias; **revisão de segurança própria ao fim**) — concluída: 275 testes, 15 mutações pegas, sondagem adversarial em produção limpa; veja `docs/super-adm-acesso.md`
+  - **T13a** Rotas por caminho: `/login` dos compradores **sem qualquer menção** ao Super ADM; `/acesso-restrito` (configurável por `VITE_ADM_PATH`, `noindex`, **chunk sob demanda**: o bundle dos compradores não contém o caminho nem o texto); `POST /api/login` recusa o Super ADM como credencial errada. *Aceite:* bundle e tela pública sem link/texto de acesso ADM; Super ADM não entra por `/api/login`.
+  - **T13b** `npm run adm:setup` (prompt oculto): usuário, senha ≥ 14 (aceita frase, rejeita senhas comuns), e-mail oficial, **TOTP** confirmado com o 1º código, **10 chaves de resgate** exibidas uma vez (só hash scrypt no banco), trava definitiva, índice único. *Aceite:* varredura prova que não há credencial no código; setup roda uma vez; 2º superadmin impossível.
+  - **T13c** Login em 2 etapas (senha → TOTP com janela ±1 e **anti-replay**), `adm_sessoes` (cookie `__Host-adm`, `SameSite=Strict`, 2 h + 20 min ocioso), bloqueio progressivo por usuário e IP, respostas e tempos neutros, **alertas** por e-mail com link "Não fui eu", **step-up** (senha + 2FA) para ações críticas, lista de IPs opcional.
+  - **T13d** Recuperação: e-mail oficial + **OTP de 8 dígitos** (10 min, 5 tentativas, uso único) **+ TOTP** na mesma chamada, resposta sempre neutra; **chave de resgate substitui só o fator perdido**; `npm run adm:resgate` no servidor para perda total.
+  - **T13e** Painel **Segurança da Conta**: trocar usuário/senha/e-mail (carência de 24 h + aviso ao antigo), reconfigurar 2FA, **regenerar chaves** (as antigas morrem), sessões ativas (revogar uma), **encerrar todas**, histórico (`adm_eventos_seguranca` append-only por trigger).
+  - *Verificação:* testes por fatia + **mutação** nos controles + sondagem adversarial no `/acesso-restrito`; grep de segredos em log; teste do `adm:resgate`.
+  - Dependências: T12 · Arquivos: `server/adm/*`, `server/routes/adm/*`, `server/scripts/adm-setup.js`, `server/scripts/adm-resgate.js`, `src/App.jsx`, `src/pages/adm/*`, `server/migrations/adm/`
 
-- [ ] **T15: Reconciliação e auditoria** (S)
-  - Aceite: job consulta cobranças `PENDENTE` antigas no banco e baixa as pagas; tabela `eventos_pagamento` só de inserção; alerta de divergência no painel.
-  - Verificação: simular webhook perdido → job baixa em ≤ 1 ciclo.
-  - Dependências: T14 · Arquivos: `server/jobs/reconciliar.js`
+- [ ] **T14: `contas` com 4 status, conta de uso próprio e ponte de identidade** (M)
+  - *Aceite:* `contas.status` ∈ ATIVO/PENDENTE/TEMPORARIO/DESATIVADO com transições validadas; conta do Super ADM marcada `uso_proprio`; **ponte**: bilhete assinado, uso único, 60 s, aceito pelo `api-app` **só** para a conta `uso_proprio`; **teste gerado de isolamento** percorre toda tabela e rota com 2 contas + Super ADM (404 e banco inalterado).
+  - *Verificação:* `isolamento.test.js`, mutação na ponte (bilhete para outra conta deve falhar).
+  - Dependências: T13 · Arquivos: `server/routes/adm/contas.js`, `server/lib/ponte.js`, `server/isolamento.test.js`
 
-### Checkpoint C — Pagamentos
-- [ ] Ponta a ponta no sandbox: cobrar → pagar → baixa automática → renovação; testes de fraude (replay, valor adulterado, token adivinhado) passam; revisão de segurança
+- [ ] **T15: Planos do sistema + vitrine pública** (M) — absorve as antigas T19/T20
+  - *Aceite:* Super ADM cria/edita plano (nome, preço em centavos, duração em meses/dias, limite de clientes, ativo, vitrine); vitrine pública lista só planos ativos, mostra "como funciona" e funcionalidades; plano inativo some.
+  - *Verificação:* testes de API + navegador (criar plano no ADM → aparece na vitrine).
+  - Dependências: T14 · Arquivos: `server/routes/adm/planos.js`, `server/routes/publico/vitrine.js`, `src/pages/vitrine/*`
 
-## Fase 4 — WhatsApp confiável (requer decisão de provedor)
+- [ ] **T16: Cofre de credenciais write-only + `audit_log`** (M)
+  - *Aceite:* AES-256-GCM, AAD `cofre:{conta}:{campo}`, chave própria; só **substituir/revogar/testar conexão**; a API devolve "configurado em …"; **nenhuma** rota, log ou exportação devolve segredo; `api-adm` não tem a chave; cada uso do segredo gera `cofre_uso` sem valor; `logger` remove `key/apikey/access_token`.
+  - *Verificação:* testes + grep de segredos em logs e bytes do banco + mutação (função que devolve segredo deve quebrar teste).
+  - Dependências: T12 · Arquivos: `server/lib/cofre.js`, `server/routes/app/integracoes.js`, `server/lib/logger.js`
 
-- [ ] **T16: Outbox, worker e cadência** (M)
-  - Aceite: `mensagens_outbox` com `UNIQUE(cobranca_id, tipo)`; `server/worker.js` separado; `MessageProvider` + `MockProvider`; cadência D-3/D0/D+2/D+7 e depois para; reiniciar o worker não duplica envios.
-  - Verificação: teste com relógio simulado; matar/reiniciar worker no meio → sem duplicatas.
-  - Dependências: T12 · Arquivos: `server/worker.js`, `server/services/avisos.js`, `server/providers/message/*.js`
+- [ ] **T17: Checkout → `PENDENTE` → webhook de teste → `ATIVO`** (M)
+  - *Aceite:* visitante informa nome, e-mail e WhatsApp; **pedido com snapshot** (preço/duração/limite do servidor); `FakeBankProvider` + webhook de teste assinado; webhook repetido = 1 ativação; valor divergente → `REVISAO_MANUAL`; e-mail já existente não é revelado; comprador recebe **convite** para definir a própria senha; pendentes sem pagamento são limpos após prazo.
+  - *Verificação:* testes de concorrência/idempotência + fluxo no navegador.
+  - Dependências: T15, T16 · Arquivos: `server/routes/publico/checkout.js`, `server/lib/bank/{provider,fake}.js`, `server/routes/publico/convite.js`
 
-- [ ] **T17: Throttling, opt-out, circuit breaker e painel de saúde** (M)
-  - Aceite: token bucket com jitter (global e por destinatário); janela 09–19h e sem domingo; rampa para número novo; "PARAR" → opt-out permanente; circuit breaker pausa a fila se falhas > limite; painel mostra enviadas/entregues/falhas/opt-outs e status da fila.
-  - Verificação: testes de taxa com relógio falso; simular 10 falhas → fila pausa e alerta aparece.
-  - Dependências: T16 · Arquivos: `server/services/throttle.js`, `Home.jsx` (aba Lembretes)
+- [ ] **T18: Limite atômico, `uso_conta`/`status_servicos`, `TEMPORARIO`/`DESATIVADO` e expiração** (M)
+  - *Aceite:* criar/importar/restaurar cliente confere `assinatura ativa` e `contagem < limite` **na mesma transação** (no `privado.db`); 20 criações simultâneas no limite−1 resultam em exatamente 1 sucesso; `TEMPORARIO` vira `DESATIVADO` sozinho; desativado: login só para renovar, sem WhatsApp/automações, **nada apagado**; contadores só números/booleanos.
+  - Dependências: T12, T17 · Arquivos: `server/services/limite.js`, `server/jobs/expiracao.js`, `server/routes/clientes.js`
 
-- [ ] **T18: `CloudApiProvider` real** (M)
-  - Aceite: envio por templates aprovados com variantes; webhook de status (sent/delivered/read/failed) e mensagens recebidas com verificação de assinatura; link de pagamento no template.
-  - Verificação: envio de teste para número do próprio usuário; status chegam e atualizam a outbox.
-  - Dependências: T17 + credenciais Meta · Arquivos: `server/providers/message/cloudapi.js`, `server/routes/whatsapp-webhook.js`
+- [ ] **T19: Painel Super ADM — compradores** (M)
+  - *Aceite:* lista com nome, WhatsApp de contato, e-mail, plano, valor, vencimento, status, **`5 / 10 em uso`** e checklist booleano; filtros por status; edição de vencimento/preço/duração/limite/status **com motivo + step-up + auditoria**; **teste de matriz e de resposta provam que nada privado aparece** (cliente final, produtos, mensagens, QR, credenciais).
+  - Dependências: T14, T18 · Arquivos: `server/routes/adm/compradores.js`, `src/pages/adm/Compradores.jsx`, `server/rotas-adm.test.js`
 
-### Checkpoint D — WhatsApp
-- [ ] Mensagem de teste ponta a ponta com link de pagamento; limites de taxa respeitados; opt-out funcionando
+- [ ] **T20: Ativação/edição manual (venda direta)** (M)
+  - *Aceite:* Super ADM cadastra comprador, escolhe plano/duração/valor/vencimento e marca **Ativo**; cria **pagamento manual** no faturamento; **idempotente** (chave de idempotência); envia **convite** para o comprador definir a própria senha (o Super ADM nunca vê nem define a senha); troca de e-mail do comprador só com step-up + motivo + aviso aos dois e-mails.
+  - Dependências: T19 · Arquivos: `server/routes/adm/ativacao-manual.js`, `server/lib/email.js`
 
-## Fase 5 — Vitrine e experiência
+- [ ] **T21: Templates gerais do sistema + configurações globais + renderizador** (M)
+  - *Aceite:* Super ADM cria/edita templates padrão (régua: dias antes, vencimento hoje, atraso, confirmação) que **semeiam** contas novas sem sobrescrever personalizações; **renderizador por allowlist** (`{nome} {plano} {data} {valor} {dias_restantes} {link_pagamento} {empresa}`), placeholder desconhecido rejeitado ao salvar; **formato de data** por presets (`20/11/2026`, `20/NOV/2026`, `20 nov 2026`, `20 de novembro de 2026`) aplicado à string `YYYY-MM-DD` sem passar por fuso; exemplo "Carlos / academia" sai preenchido.
+  - *Verificação:* todos os presets × datas de borda (fim de mês/ano, bissexto).
+  - Dependências: T14 · Arquivos: `server/lib/templates.js`, `server/routes/adm/templates.js`, `server/lib/formato-data.js`
 
-- [ ] **T19: Página pública "como funciona"** (M) — Aceite: rota pública responsiva e acessível com passos e funcionalidades; sem dados sensíveis; Lighthouse ≥ 90 em acessibilidade. Dependências: T1 · Verificação: build + revisão visual mobile/desktop.
-- [ ] **T20: Comparativo de planos** (S) — Aceite: tabela de planos a partir das referências do usuário (conteúdo vindo de arquivo de dados, não hardcoded no JSX). Dependências: T19 + referências do usuário.
-- [ ] **T21: Refatorar `Home.jsx`** (M) — Aceite: separar em componentes/hooks (menu, clientes, produtos, painel); regra de vencimento em um único lugar; comportamento idêntico. Dependências: T7 · Verificação: lint + build + fluxo manual completo.
+- [ ] **T22: Renovação logado + histórico + aviso de expiração** (S)
+  - *Aceite:* comprador renova a própria assinatura (a partir do vencimento se vigente; de hoje se vencida); duplo clique = 1 renovação; banner de expiração no painel; histórico de pedidos.
+  - Dependências: T17, T18 · Arquivos: `server/routes/app/assinatura.js`, `src/pages/main/Assinatura.jsx`
 
-### Checkpoint E — Release
-- [ ] Todos os aceites cumpridos, `npm audit` limpo, backup do banco configurado, checklist de lançamento, revisão final do `security-auditor`
+### Checkpoint C — Super ADM e fundação
+- [ ] Todos os testes verdes; mutação nos controles novos; **sondagem adversarial** estendida (`/acesso-restrito`, recuperação, ponte, vitrine/checkout) em modo produção; grep de dados sensíveis em logs e **bytes dos três bancos**; revisão do `security-auditor`; `npm audit` zerado.
+- [ ] Revisão com o usuário antes da Fase 4.
+
+## Fase 4 — Painel do ADM (comprador)
+
+- [ ] **T23: Layout, menu lateral, rotas e tema claro/escuro** (M) — absorve a antiga T21 (desmembrar `Home.jsx`)
+  - *Aceite:* comportamento atual idêntico; menu das telas de referência (Dashboard, Clientes, Planos, Templates, WhatsApp, Notificações, Configurações); tema por variáveis CSS; lint/build limpos.
+  - Dependências: T14 · Arquivos: `src/pages/main/Home/*` (desmembrar), `src/layout/*`, `tailwind.config.js`
+
+- [ ] **T24: Dashboard com módulo `metricas` + Despesas mínimas** (M)
+  - *Aceite:* cards (Total, Inadimplentes, Ativos, Expiram hoje), Resumo Financeiro (Recebido, Despesas, Lucro Real, A Receber), gráficos; **uma só definição de cada métrica** no servidor, fuso SP; base semeada com valores conhecidos bate com o esperado; estado vazio **sem `Infinity`/NaN**; Despesas = lançamento mínimo (descrição, valor, data, categoria).
+  - Dependências: T23 · Arquivos: `server/services/metricas.js`, `server/routes/dashboard.js`, `server/routes/despesas.js`, `src/pages/main/Dashboard.jsx`
+
+- [ ] **T25: Clientes completo** (M)
+  - *Aceite:* campos (WhatsApp, vencimento, `notificações` Sim/Não, plano, nº de telas, notas, dados de acesso **cifrados**), filtros por vencimento, busca, **import/export CSV seguro** (lotes ≤ 500, proteção a fórmula, mesma regra de limite, pré-visualização); **sem** código de acesso nem "URL de login do cliente"; teste de que **não existe rota de login do cliente final**.
+  - Dependências: T18, T23 · Arquivos: `server/routes/clientes.js`, `server/lib/csv.js`, `src/pages/main/Clientes.jsx`
+
+- [ ] **T26: Planos do ADM com imagem por plano** (M)
+  - *Aceite:* CRUD de planos (valor fixo, duração, vencimento) com clientes por plano e receita gerada; **upload de imagem**: só PNG/JPEG/WebP por conteúdo, limites de tamanho e dimensões, **recodificação** (remove EXIF e payloads), nome aleatório, nunca por URL pública; `produtos.imagem_arquivo_id`.
+  - Dependências: T23 · Arquivos: `server/routes/produtos.js`, `server/lib/imagem.js`, `server/migrations/privado/*_arquivos.sql`
+
+- [ ] **T27: Templates do ADM por plano e por régua** (M)
+  - *Aceite:* resolução **plano + finalidade → finalidade da conta → padrão do sistema**; `com_imagem`; validação ao salvar: placeholders permitidos, sem lógica/HTML, **comprimento no pior caso** ≤ 1024 com imagem e ≤ 4096 sem; prévia com dados fictícios; formato de data da conta.
+  - Dependências: T21, T26 · Arquivos: `server/routes/templates.js`, `server/lib/templates.js`
+
+- [ ] **T28: Configurações** (M)
+  - *Aceite:* dados da empresa, logos claro/escuro e favicon (mesmo upload seguro), formato de data, pagamento via **cofre** (campo em branco = manter; nunca devolvido), chave PIX manual, URL de webhook com segredo por conta, status das integrações.
+  - Dependências: T16, T26 · Arquivos: `server/routes/config.js`, `src/pages/main/Configuracoes.jsx`
+
+- [ ] **T29: Notificações no painel (estruturadas)** (M)
+  - *Aceite:* tabela `notificacoes_painel` com `dados` JSON (sem texto livre), sino com não lidas, tela e marcar como lida; renderização com **dia da semana, data e hora em `America/Sao_Paulo`** e tipo antecipada/no vencimento/em atraso; disponível também no ambiente de uso próprio do Super ADM.
+  - Dependências: T23 · Arquivos: `server/routes/notificacoes.js`, `server/lib/notificacoes.js`, `src/components/Notificacoes.jsx`
+
+### Checkpoint D — Painel do ADM
+- [ ] Testes, lint, build, `npm audit` verdes; dashboard confere com dados semeados; upload malicioso (SVG, polyglot, arquivo gigante) rejeitado; nenhum segredo em resposta; sondagem adversarial; revisão do `security-auditor`.
+
+## Fase 5 — Pagamentos reais *(BLOQUEADA até a documentação do banco)*
+
+- [ ] **T30: `BankProvider` real (sandbox)** (M)
+  - *Aceite:* autenticação, criar cobrança Pix, obter QR/Copia e Cola, consultar por `txid`, conforme a doc; interface idêntica à do `FakeBankProvider`; credenciais por conta via cofre. *Verificação:* checklist da seção 8 do plano preenchido + testes contra o sandbox.
+  - Dependências: doc do banco, T16, T17 · Arquivos: `server/lib/bank/<banco>.js`
+
+- [ ] **T31: Webhook assinado, idempotente e reconciliação** (M)
+  - *Aceite:* corpo bruto, assinatura/autenticidade conforme a doc, janela de tempo, **confirmação do status na API do banco**, conferência de valor/txid/destino, `UNIQUE(provider,txid,tipo)`, ack só após gravação durável, roteia **assinatura × cliente final** por `txid`, job de reconciliação para pendências antigas, `eventos_pagamento` append-only, divergência → `REVISAO_MANUAL`.
+  - Dependências: T30 · Arquivos: `server/routes/publico/webhook.js`, `server/jobs/reconciliar.js`
+
+- [ ] **T32: Cobrança do cliente final** (L → 3 fatias)
+  - **T32a** Página **`/p/:token`** isolada (host dedicado, bundle próprio, sem cookies, CSP estrita, `no-referrer`, `no-store`, `noindex`, `X-Frame-Options: DENY`, sem links para o painel) + **Pix sob demanda idempotente** (reaproveita cobrança ativa; valor do snapshot; limite de cobranças/hora) + polling só de estado + QR gerado no servidor. *Aceite:* token desconhecido/expirado → resposta neutra; página mostra só empresa, plano, valor, vencimento, primeiro nome e estado.
+  - **T32b** **Transação única de baixa:** evento único → cobrança `PAGA` → **renovação por compare-and-swap** → `renovacoes` com `UNIQUE(cobranca_id)` → notificação estruturada (cliente, plano, dia da semana/data/hora SP, **ANTECIPADA/NO_VENCIMENTO/EM_ATRASO**, `dias_diferenca`, novo vencimento) → confirmação enfileirada. *Aceite:* webhook duplicado, baixa manual simultânea e retry resultam em **uma** renovação; testes de fronteira (23:59/00:00 SP e UTC); pagamento após expirar sinalizado; divergência e pagamento sem renovação possível geram alerta.
+  - **T32c** Mensagem de **confirmação** ao cliente (template `pagamento_confirmado`, sujeita às guardas) e baixa manual do Pix manual com registro.
+  - Dependências: T31, T27, T29 · Arquivos: `server/routes/publico/pagamento.js`, `server/services/baixa.js`, `src/pagamento/*` (bundle próprio)
+
+- [ ] **T33: Testes de fraude** (S)
+  - *Aceite:* replay, valor adulterado, token adivinhado, webhook forjado, corrida de baixa, cobrança duplicada no PSP: todos barrados e registrados.
+  - Dependências: T32 · Arquivos: `server/fraude.test.js`
+
+### Checkpoint E — Pagamentos
+- [ ] Ponta a ponta no sandbox (cobrar → pagar → baixa → renovação → notificação); testes de fraude verdes; sondagem adversarial nas rotas públicas; revisão do `security-auditor`.
+
+## Fase 6 — WhatsApp confiável *(pode andar em paralelo à Fase 5)*
+
+- [ ] **T34: Conexões, interruptor, aviso de risco condicional e Mock** (M)
+  - *Aceite:* `whatsapp_conexoes` por conta com credencial própria da instância no cofre; **QR de pareamento só por rota daquela conta** (direto da instância, sem gravar nem logar, expira); `api-adm` sem cliente/chave do Evolution; **chave liga/desliga** (desligado ou desconectado = zero envios; fila pendente → `CANCELADA_INTERRUPTOR`); **aviso de risco só quando o provedor declara `riscoBanimento`**, com **ciência explícita registrada** (versão e hash do texto, usuário, data) para Super ADM e ADM; API recusa ativar sem ciência vigente; `MessageProvider` + `MockProvider`.
+  - Dependências: T16, T18 · Arquivos: `server/lib/whatsapp/{provider,mock}.js`, `server/routes/whatsapp.js`, `src/pages/main/Whatsapp.jsx`
+
+- [ ] **T35: Outbox, worker, régua e as sete guardas** (M)
+  - *Aceite:* régua cria cobrança (snapshot, token) e enfileira com `UNIQUE(cobranca_id,tipo)`; **no instante do envio** confere: interruptor, conexão, ciência vigente, `notificações=Sim`, opt-out, assinatura ativa, cadência/janela; `conta_id` da mensagem = o da conexão (restrição no banco); **destino sempre derivado do cliente cadastrado** (nenhuma rota recebe número livre); **envio de imagem com legenda e fallback para texto**; guarda `hash_texto`, não o texto.
+  - Dependências: T27, T34, T18 · Arquivos: `server/worker.js`, `server/services/regua.js`, `server/services/envio.js`
+
+- [ ] **T36: Throttling, janela, rampa, circuit breaker, saúde e opt-out** (M)
+  - *Aceite:* token bucket com jitter (global e por destinatário), janela 09–19h, rampa para número novo, circuit breaker que pausa a fila e alerta, backoff, resposta "PARAR" → opt-out permanente, painel de saúde. Estratégia detalhada: Apêndice A do plano.
+  - Dependências: T35 · Arquivos: `server/services/throttle.js`, `server/routes/whatsapp-saude.js`
+
+- [ ] **T37: `EvolutionProvider` real + webhook de status** (M)
+  - *Aceite:* envio de texto e de imagem, estado da instância, webhook de status autenticado; credencial por instância no cofre; chave global só no provisionamento do `worker` (ou Evolution do próprio comprador com **anti-SSRF**). *Verificação:* contra instância real de teste.
+  - Dependências: T36, versão/hospedagem do Evolution · Arquivos: `server/lib/whatsapp/evolution.js`
+
+- [ ] **T38: `CloudApiProvider` (API oficial da Meta)** (M) — *depois*
+  - *Aceite:* mesma interface; templates aprovados; `riscoBanimento=false` (sem aviso). Dependências: T37 · Arquivos: `server/lib/whatsapp/cloudapi.js`
+
+### Checkpoint F — WhatsApp
+- [ ] Mensagem de teste ponta a ponta com imagem + link; com interruptor desligado, desconectado, sem ciência, `notificações=Não`, opt-out ou assinatura vencida ⇒ **zero chamadas ao provedor**; QR visível só para o dono; envio cruzado impossível; revisão do `security-auditor`.
+
+## Fase 7 — Painel IPTV *(BLOQUEADA até a documentação do FPanel/Qpanel)*
+
+- [ ] **T39: Servidores + proteção anti-SSRF** (M)
+  - *Aceite:* CRUD de servidores (tipo, URL, API key no cofre); **só https, bloqueio de IP privado/loopback/link-local, DNS resolvido e fixado, sem redirects, timeout e limite de tamanho**; chave nunca devolvida.
+  - Dependências: T16 · Arquivos: `server/lib/ssrf.js`, `server/routes/servidores.js`
+
+- [ ] **T40: Preencher/Sincronizar com o painel** (M)
+  - *Aceite:* `PanelProvider` (Fake primeiro, depois FPanel/Qpanel); "Preencher IPTV" e coluna "Sinc. Painel"; **falha de sync nunca bloqueia o cadastro do cliente**.
+  - Dependências: T39, doc do painel · Arquivos: `server/lib/panel/*`
+
+## Fase 8 — Lançamento e auditoria final
+
+- [ ] **T41: Migração para PostgreSQL com esquemas, papéis e RLS** (L → fatiar na execução)
+  - *Aceite:* esquemas `plataforma`/`privado`; **`role_adm` sem nenhum privilégio no `privado`** (`permission denied` testado); RLS por `conta_id`; transações com `FOR UPDATE` onde houver limite/saldo; suíte verde nos dois motores até o corte. Antes de dinheiro real.
+  - Dependências: Checkpoint E · Arquivos: `server/db/*`, `server/migrations/pg/*`
+
+- [ ] **T42: Checklist de produção e auditoria final independente** (M)
+  - *Aceite:* HTTPS, `TRUST_PROXY`, CSP do front, hosts/volumes separados, **backup e restauração testados**, alertas, KMS/HSM para o cofre, segredos só em ambiente, `npm audit` zerado, documentação de privacidade atualizada, revisão final do `security-auditor` e sondagem adversarial completa.
+  - Dependências: T41
+
+### Checkpoint G — Release
+- [ ] Todos os critérios acima atendidos, ponta a ponta em produção de teste, e aprovação do usuário.
