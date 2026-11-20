@@ -2,3 +2,7 @@ node_modules
 dist
 .env
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
+.chave-dev

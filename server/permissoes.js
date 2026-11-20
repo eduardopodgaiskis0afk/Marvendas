@@ -1,0 +1,25 @@
+// Matriz de permissões (RBAC). Regra de ouro: NEGAR POR PADRÃO. Papel desconhecido, permissão
+// desconhecida ou usuário ausente = sem acesso. A checagem é sempre no servidor; esconder botão
+// no front é só conforto.
+export const PERMISSOES = Object.freeze({
+  admin: new Set([
+    'produtos:ler', 'produtos:escrever',
+    'clientes:ler', 'clientes:escrever', 'clientes:renovar', 'clientes:excluir',
+    'clientes:exportar', 'clientes:anonimizar', // LGPD: só o admin atende pedidos de titulares
+    'equipe:gerenciar',
+  ]),
+  // Operador: consulta e cobrança (renovar). Não cadastra/edita/exclui nada nem gerencia a equipe.
+  operador: new Set(['produtos:ler', 'clientes:ler', 'clientes:renovar']),
+});
+
+export function pode(papel, permissao) {
+  return Object.hasOwn(PERMISSOES, papel) && PERMISSOES[papel].has(permissao);
+}
+
+// Middleware: use depois de exigirLogin (sem sessão → 401 lá; sem permissão → 403 aqui).
+export function exigirPermissao(permissao) {
+  return (req, res, next) => {
+    if (pode(req.usuario?.papel, permissao)) return next();
+    return res.status(403).json({ erro: 'Você não tem permissão para esta ação.' });
+  };
+}

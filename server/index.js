@@ -1,89 +1,63 @@
-import express from 'express';
-import cors from 'cors';
-import bcrypt from 'bcryptjs';
-import Database from 'better-sqlite3';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { abrirBanco } from './db.js';
+import { criarApp } from './app.js';
+import { criarCripto } from './lib/cripto.js';
+import { carregarChaves } from './lib/chaves.js';
+import { criarLogger } from './lib/logger.js';
+import { anonimizarExcluidosAntigos, protegerContatos } from './lib/protecao-dados.js';
 
-const app = express();
-app.use(cors({ origin: 'http://localhost:5173' })); // endereço do seu Vite
-app.use(express.json());
+// Configuração vem do ambiente (veja .env.example); valores padrão servem para dev
+const PORTA = Number(process.env.PORT) || 3001;
+const PRODUCAO = process.env.NODE_ENV === 'production';
+const ORIGENS = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+const PASTA = path.dirname(fileURLToPath(import.meta.url));
+// Caminho absoluto: não depende de onde o processo foi iniciado
+const CAMINHO_DB = path.resolve(PASTA, process.env.DB_PATH || 'recarga.db');
+// Política de retenção: cliente excluído é anonimizado depois deste prazo (veja docs/privacidade.md)
+const RETENCAO_EXCLUIDOS_DIAS = Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30;
 
-// Cria (ou abre) o arquivo do banco e a tabela de usuários
-const db = new Database('recarga.db');
-db.exec(`
-  CREATE TABLE IF NOT EXISTS usuarios (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    nome       TEXT NOT NULL,
-    email      TEXT NOT NULL UNIQUE,
-    senha_hash TEXT NOT NULL,
-    criado_em  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )
-`);
+const logger = criarLogger();
 
-const buscarPorEmail = db.prepare('SELECT id FROM usuarios WHERE email = ?');
-const buscarUsuarioCompleto = db.prepare(
-  'SELECT id, nome, email, senha_hash FROM usuarios WHERE email = ?'
-);
+// Chave dos dados pessoais: sem ela em produção o servidor não sobe
+const cripto = criarCripto(carregarChaves({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-dev'), logger }));
 
-// Hash falso: usado quando o e-mail não existe, para o tempo de resposta
-// ser parecido e ninguém descobrir quais e-mails estão cadastrados
-const HASH_FALSO = bcrypt.hashSync('senha-falsa', 10);
-const inserirUsuario = db.prepare(
-  'INSERT INTO usuarios (nome, email, senha_hash) VALUES (?, ?, ?)'
-);
+// Abre o banco e aplica as migrações pendentes (server/migrations/*.sql)
+const db = abrirBanco(CAMINHO_DB);
 
-app.post('/api/cadastro', async (req, res) => {
-  const { nome, email, senha } = req.body ?? {};
+// Antes de atender qualquer requisição: contatos antigos em claro são cifrados (e recifrados se a chave girou)
+const protecao = protegerContatos(db, cripto);
+if (protecao.cifrados || protecao.recifrados) logger.info('contatos_protegidos', protecao);
 
-  // O servidor valida de novo: nunca confie só na validação do navegador
-  if (typeof nome !== 'string' || nome.trim().split(/\s+/).length < 2) {
-    return res.status(400).json({ erro: 'Informe seu nome e sobrenome.' });
-  }
-  if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-    return res.status(400).json({ erro: 'Digite um e-mail válido.' });
-  }
-  if (typeof senha !== 'string' || senha.length < 8) {
-    return res.status(400).json({ erro: 'A senha precisa ter 8 ou mais caracteres.' });
-  }
+// Retenção: roda agora e uma vez por dia
+const aplicarRetencao = () => {
+  const n = anonimizarExcluidosAntigos(db, { dias: RETENCAO_EXCLUIDOS_DIAS });
+  if (n) logger.info('retencao_anonimizacao', { clientes: n, dias: RETENCAO_EXCLUIDOS_DIAS });
+};
+aplicarRetencao();
+setInterval(aplicarRetencao, 24 * 60 * 60 * 1000).unref();
 
-  const emailNormalizado = email.trim().toLowerCase();
+// Atrás de proxy/hospedagem sem TRUST_PROXY, todo mundo parece vir do mesmo IP: o limite de tentativas de login
+// seria compartilhado e um atacante poderia esgotá-lo para TODOS. Em produção, avise para não passar em silêncio.
+if (PRODUCAO && process.env.TRUST_PROXY === undefined) {
+  logger.warn('trust_proxy_nao_configurado', { aviso: 'TRUST_PROXY ausente em produção: se houver proxy/CDN à frente, defina o nº de proxies; se o servidor for exposto direto, ignore.' });
+}
 
-  if (buscarPorEmail.get(emailNormalizado)) {
-    return res.status(409).json({ erro: 'Este e-mail já está cadastrado.' });
-  }
-
-  try {
-    // A senha NUNCA vai para o banco em texto puro, só o hash
-    const senhaHash = await bcrypt.hash(senha, 10);
-    const info = inserirUsuario.run(nome.trim(), emailNormalizado, senhaHash);
-    return res.status(201).json({ id: info.lastInsertRowid, nome: nome.trim(), email: emailNormalizado });
-  } catch (erro) {
-    if (erro.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      return res.status(409).json({ erro: 'Este e-mail já está cadastrado.' });
-    }
-    console.error(erro);
-    return res.status(500).json({ erro: 'Erro interno. Tente novamente.' });
-  }
+const { app } = criarApp({
+  db,
+  origens: ORIGENS,
+  producao: PRODUCAO,
+  cripto,
+  logger,
+  cadastro: {
+    // CADASTRO_ABERTO=true|false (padrão: aberto em dev, fechado em produção); CODIGO_CONVITE libera por convite
+    aberto: process.env.CADASTRO_ABERTO === undefined ? undefined : process.env.CADASTRO_ABERTO === 'true',
+    codigoConvite: process.env.CODIGO_CONVITE || undefined,
+  },
+  trustProxy: process.env.TRUST_PROXY === undefined ? undefined : Number(process.env.TRUST_PROXY),
 });
 
-app.post('/api/login', async (req, res) => {
-  const { email, senha } = req.body ?? {};
-
-  if (typeof email !== 'string' || typeof senha !== 'string' || !email || !senha) {
-    return res.status(400).json({ erro: 'Preencha e-mail e senha para continuar.' });
-  }
-
-  const usuario = buscarUsuarioCompleto.get(email.trim().toLowerCase());
-
-  // Sempre compara, mesmo se o usuário não existir (veja HASH_FALSO)
-  const senhaConfere = await bcrypt.compare(senha, usuario ? usuario.senha_hash : HASH_FALSO);
-
-  if (!usuario || !senhaConfere) {
-    // Mensagem igual nos dois casos, de propósito
-    return res.status(401).json({ erro: 'E-mail ou senha incorretos.' });
-  }
-
-  return res.json({ id: usuario.id, nome: usuario.nome, email: usuario.email });
-});
-
-const PORTA = 3001;
 app.listen(PORTA, () => console.log(`API rodando em http://localhost:${PORTA}`));

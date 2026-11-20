@@ -1,0 +1,177 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import bcrypt from 'bcryptjs';
+import { criarSessoes } from './sessao.js';
+import { rotasProdutos } from './routes/produtos.js';
+import { rotasClientes } from './routes/clientes.js';
+import { rotasEquipe } from './routes/equipe.js';
+import { validarNovaConta, EMAIL_MAX, SENHA_MAX_BYTES } from './lib/conta.js';
+import { criarCripto, chavesDoAmbiente } from './lib/cripto.js';
+import { criarLogger } from './lib/logger.js';
+import {
+  criarBloqueioConta, criarLimitadores, conviteConfere, mensagemBloqueio, modoCadastro, tratadoresDeErro,
+} from './seguranca.js';
+
+const CUSTO_BCRYPT_PRODUCAO = 12;
+// Monta o app Express. Recebe o banco e a config para poder ser testado sem subir porta.
+// `relogio` é injetável para testar virada de dia/bloqueio sem esperar.
+export function criarApp({
+  db,
+  origens,
+  producao = false,
+  relogio = () => new Date(),
+  cadastro = {},          // { aberto, codigoConvite } — veja modoCadastro()
+  limites,                // sobrescreve os limites por IP (testes)
+  custoBcrypt,            // só para testes; em produção é sempre >= 12
+  trustProxy,             // nº de proxies à frente (para o IP real nos limites)
+  cripto = criarCripto(chavesDoAmbiente()), // chave mestra vem do ambiente (CHAVE_MESTRA)
+  logger = criarLogger(), // loga SEMPRE mascarado (LOG_NIVEL=silencioso desliga)
+  registrarErro = (e) => logger.erro('erro_interno', { erro: e }),
+}) {
+  const custo = custoBcrypt ?? (producao ? CUSTO_BCRYPT_PRODUCAO : Number(process.env.BCRYPT_COST) || CUSTO_BCRYPT_PRODUCAO);
+  if (producao && custo < CUSTO_BCRYPT_PRODUCAO) {
+    throw new Error(`Em produção o custo do bcrypt precisa ser >= ${CUSTO_BCRYPT_PRODUCAO}.`);
+  }
+  const { modo, codigoConvite } = modoCadastro({ producao, ...cadastro });
+
+  const app = express();
+  const sessoes = criarSessoes(db, { producao, origens });
+  const bloqueio = criarBloqueioConta(db, relogio);
+  const limitadores = criarLimitadores(limites);
+  const tratadores = tratadoresDeErro(registrarErro);
+
+  if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
+
+  // API só devolve JSON: a CSP mais restritiva possível (nada pode ser carregado/embutido a partir dela)
+  // Log de acesso: só método, rota GENÉRICA (/api/clientes/:id), status, tempo e id do usuário.
+  // Nunca corpo, query string, cabeçalhos, cookies nem IP.
+  app.use((req, res, next) => {
+    const inicio = process.hrtime.bigint();
+    res.on('finish', () => {
+      logger.info('requisicao', {
+        metodo: req.method,
+        rota: req.route ? `${req.baseUrl}${req.route.path}` : '(sem rota)',
+        status: res.statusCode,
+        ms: Number((process.hrtime.bigint() - inicio) / 1_000_000n),
+        usuario: req.usuario?.id ?? null,
+      });
+    });
+    next();
+  });
+
+  app.use(helmet({
+    contentSecurityPolicy: {
+      useDefaults: false, // sem isso o helmet mescla as diretivas dele (script-src, style-src 'unsafe-inline'...)
+      directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] },
+    },
+    crossOriginResourcePolicy: { policy: 'same-site' },
+  }));
+  app.use(cors({ origin: origens, credentials: true }));
+  // Dados de clientes e de sessão nunca devem ficar em cache de navegador/proxy
+  app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  app.use(express.json({ limit: '10kb' }));
+  app.use(sessoes.verificarOrigem);
+  app.use(sessoes.carregarSessao);
+
+  const buscarUsuarioCompleto = db.prepare('SELECT id, nome, email, senha_hash, papel FROM usuarios WHERE email = ?');
+  const inserirUsuario = db.prepare('INSERT INTO usuarios (nome, email, senha_hash) VALUES (?, ?, ?)');
+  const atualizarHash = db.prepare('UPDATE usuarios SET senha_hash = ? WHERE id = ?');
+
+  // Hash falso: usado quando o e-mail não existe, para o tempo de resposta
+  // ser parecido e ninguém descobrir quais e-mails estão cadastrados
+  const HASH_FALSO = bcrypt.hashSync('senha-falsa', custo);
+  const hashSenha = (senha) => bcrypt.hash(senha, custo);
+
+  // O front pergunta para saber se mostra o campo de convite ou o aviso de cadastro fechado
+  app.get('/api/cadastro/modo', (_req, res) => res.json({ modo }));
+
+  app.post('/api/cadastro', limitadores.cadastro, async (req, res) => {
+    // 1) Permissão ANTES de qualquer outra coisa: sem convite/abertura, ninguém consegue sondar a base
+    if (modo === 'fechado') {
+      return res.status(403).json({ erro: 'O cadastro de novas contas está desativado.' });
+    }
+    const { convite } = req.body ?? {};
+    if (modo === 'convite' && !conviteConfere(convite, codigoConvite)) {
+      return res.status(403).json({ erro: 'Código de convite inválido.' });
+    }
+
+    // 2) O servidor valida de novo: nunca confie só na validação do navegador.
+    //    Só nome, e-mail e senha são lidos: papel/conta enviados no corpo são ignorados (quem se
+    //    cadastra vira admin da PRÓPRIA conta, por trigger no banco).
+    const { dados, erro: erroValidacao } = validarNovaConta(req.body);
+    if (erroValidacao) return res.status(400).json({ erro: erroValidacao });
+
+    // 3) Sempre faz o hash (mesmo se o e-mail já existir) e responde igual nos dois casos:
+    //    nem a resposta nem o tempo revelam se o e-mail já está cadastrado.
+    const senhaHash = await hashSenha(dados.senha);
+    try {
+      inserirUsuario.run(dados.nome, dados.email, senhaHash);
+    } catch (erro) {
+      if (erro.errcode !== 2067 /* SQLITE_CONSTRAINT_UNIQUE */) throw erro;
+      // e-mail já existe: segue como se tivesse criado. A conta existente fica intacta.
+    }
+    return res.status(201).json({ nome: dados.nome, email: dados.email });
+  });
+
+  app.post('/api/login', limitadores.login, async (req, res) => {
+    const { email, senha, lembrar } = req.body ?? {};
+
+    if (typeof email !== 'string' || typeof senha !== 'string' || !email || !senha) {
+      return res.status(400).json({ erro: 'Preencha e-mail e senha para continuar.' });
+    }
+    const emailNormalizado = email.trim().toLowerCase();
+    const credencialImpossivel = emailNormalizado.length > EMAIL_MAX || Buffer.byteLength(senha, 'utf8') > SENHA_MAX_BYTES;
+
+    // Conta em bloqueio progressivo: recusa sem nem comparar a senha (vale para qualquer e-mail)
+    const estado = bloqueio.verificar(emailNormalizado);
+    if (estado.bloqueado) {
+      return res.status(429).set('Retry-After', String(estado.segundos)).json({ erro: mensagemBloqueio(estado.segundos) });
+    }
+
+    const usuario = credencialImpossivel ? undefined : buscarUsuarioCompleto.get(emailNormalizado);
+
+    // Sempre compara, mesmo se o usuário não existir (veja HASH_FALSO)
+    const senhaConfere = credencialImpossivel
+      ? false
+      : await bcrypt.compare(senha, usuario ? usuario.senha_hash : HASH_FALSO);
+
+    if (!usuario || !senhaConfere) {
+      const falha = bloqueio.registrarFalha(emailNormalizado);
+      if (falha.bloqueadoPorMin) logger.warn('conta_bloqueada', { email: emailNormalizado, minutos: falha.bloqueadoPorMin });
+      // Mensagem igual nos dois casos, de propósito
+      return res.status(401).json({ erro: 'E-mail ou senha incorretos.' });
+    }
+
+    bloqueio.registrarSucesso(emailNormalizado);
+    // Hash antigo com custo menor (ex.: criado em dev) é refeito com o custo atual, sem o usuário notar
+    if (bcrypt.getRounds(usuario.senha_hash) < custo) {
+      atualizarHash.run(await bcrypt.hash(senha, custo), usuario.id);
+    }
+
+    sessoes.iniciar(res, usuario.id, lembrar === true);
+    return res.json({ id: usuario.id, nome: usuario.nome, email: usuario.email, papel: usuario.papel });
+  });
+
+  // Quem está logado? O front chama ao abrir/recarregar a página.
+  // (contaId é interno: o front só precisa do papel para decidir o que mostrar)
+  app.get('/api/me', sessoes.exigirLogin, (req, res) => {
+    const { id, nome, email, papel } = req.usuario;
+    res.json({ id, nome, email, papel });
+  });
+
+  app.post('/api/logout', (req, res) => {
+    sessoes.encerrar(req, res);
+    res.status(204).end();
+  });
+
+  app.use('/api/produtos', rotasProdutos(db, sessoes));
+  app.use('/api/clientes', rotasClientes(db, sessoes, { relogio, cripto, logger }));
+  app.use('/api/equipe', rotasEquipe(db, sessoes, { hashSenha }));
+
+  // Sempre por último: rota /api inexistente → JSON; qualquer erro → JSON genérico, sem stack
+  app.use('/api', tratadores.naoEncontrado);
+  app.use(tratadores.erro);
+
+  return { app, sessoes };
+}
