@@ -2,12 +2,14 @@ import { useState, useEffect } from "react";
 import Login from "./pages/auth/Login/Login.jsx";
 import Cadastro from "./pages/auth/register/Register.jsx";
 import RecuperarSenha from "./pages/auth/passaword-reset/password.jsx";
+import RedefinirSenha from "./pages/auth/redefinir-senha/RedefinirSenha.jsx";
 import Home from "./pages/main/Home/Home.jsx";
 
 function telaDoHash() {
   const hash = window.location.hash;
   if (hash === "#cadastro") return "Cadastro";
   if (hash === "#recuperar") return "Recuperar";
+  if (hash === "#redefinir" || hash.startsWith("#redefinir/")) return "Redefinir";
   return "Login";
 }
 
@@ -84,6 +86,10 @@ export default function App() {
 
   if (telaAtual === "Recuperar") {
     return <RecuperarSenha />;
+  }
+
+  if (telaAtual === "Redefinir") {
+    return <RedefinirSenha />;
   }
 
   return <Home usuario={usuario} aoSair={sair} />;

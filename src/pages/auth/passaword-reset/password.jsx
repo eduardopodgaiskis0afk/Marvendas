@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react';
 import { KeyRound, Mail, MailCheck, ArrowLeft, Loader2 } from 'lucide-react';
 import Header from '../../../components/Header/Header.jsx';
 import Footer from '../../../components/Footer/Footer.jsx';
+import { chamarApi } from '../../../api.js';
 
-const ESPERA_REENVIO = 30; // segundos
+// O servidor só envia 1 e-mail a cada 2 minutos por conta (anti-bombardeio); a espera da tela acompanha isso
+const ESPERA_REENVIO = 120; // segundos
 
 function validarEmail(valor) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
@@ -27,14 +29,19 @@ export default function PaginaRecuperarSenha() {
     window.location.hash = '#login';
   };
 
-  const enviarLink = () => {
+  const enviarLink = async () => {
     setCarregando(true);
-    // TODO: troque este setTimeout pela chamada real à sua API de recuperação
-    setTimeout(() => {
-      setCarregando(false);
-      setEnviado(true);
-      setEspera(ESPERA_REENVIO);
-    }, 1000);
+    setErro('');
+    // A resposta é a mesma exista ou não a conta (o servidor não revela), então a tela também não revela
+    const { ok, dados } = await chamarApi('/api/senha/esqueci', { metodo: 'POST', corpo: { email: email.trim() } });
+    setCarregando(false);
+    if (!ok) {
+      setEnviado(false);
+      setErro(dados?.erro || 'Não foi possível enviar agora. Tente novamente em instantes.');
+      return;
+    }
+    setEnviado(true);
+    setEspera(ESPERA_REENVIO);
   };
 
   const lidarComEnvio = (evento) => {

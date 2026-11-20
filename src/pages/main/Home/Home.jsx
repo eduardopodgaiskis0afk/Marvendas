@@ -17,8 +17,10 @@ import {
   User,
   Phone,
   Mail,
+  KeyRound,
 } from 'lucide-react';
 import { chamarApi } from '../../../api.js';
+import AlterarSenha from './AlterarSenha.jsx';
 import { reaisParaCentavos } from '../../../lib/dinheiro.js';
 import { formatarData, previaVencimento, formatarContato } from '../../../lib/datas.js';
 
@@ -51,7 +53,7 @@ function validarEmail(valor) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
 }
 
-function ConteudoMenu({ paginaAtiva, definirPaginaAtiva, aoSair, aoClicarItem, usuario }) {
+function ConteudoMenu({ paginaAtiva, definirPaginaAtiva, aoSair, aoClicarItem, usuario, aoAlterarSenha }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2.5 px-5 py-5">
@@ -94,6 +96,18 @@ function ConteudoMenu({ paginaAtiva, definirPaginaAtiva, aoSair, aoClicarItem, u
             <p className="truncate text-sm font-medium text-white">{primeiroNome(usuario?.nome)}</p>
             <p className="truncate text-xs text-slate-500">{usuario?.papel === 'operador' ? 'Operador' : 'ADM'}</p>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (aoClicarItem) aoClicarItem();
+              aoAlterarSenha();
+            }}
+            aria-label="Alterar senha"
+            title="Alterar senha"
+            className="text-slate-500 hover:text-slate-300 transition-colors"
+          >
+            <KeyRound className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={aoSair}
@@ -866,6 +880,7 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario, erroCarga
 export default function Home({ aoSair = () => {}, usuario }) {
   const [paginaAtiva, setPaginaAtiva] = useState('inicio');
   const [menuAberto, setMenuAberto] = useState(false);
+  const [alterandoSenha, setAlterandoSenha] = useState(false);
   const [produtos, setProdutos] = useState([]);
   const [erroProdutos, setErroProdutos] = useState('');
   const [clientes, setClientes] = useState([]);
@@ -927,6 +942,7 @@ export default function Home({ aoSair = () => {}, usuario }) {
           definirPaginaAtiva={setPaginaAtiva}
           aoSair={aoSair}
           usuario={usuario}
+          aoAlterarSenha={() => setAlterandoSenha(true)}
         />
       </aside>
 
@@ -954,6 +970,7 @@ export default function Home({ aoSair = () => {}, usuario }) {
               aoSair={aoSair}
               aoClicarItem={() => setMenuAberto(false)}
               usuario={usuario}
+              aoAlterarSenha={() => setAlterandoSenha(true)}
             />
           </div>
         </div>
@@ -1068,6 +1085,7 @@ export default function Home({ aoSair = () => {}, usuario }) {
           )}
         </main>
       </div>
+      {alterandoSenha && <AlterarSenha aoFechar={() => setAlterandoSenha(false)} />}
     </div>
   );
 }
