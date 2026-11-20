@@ -36,10 +36,11 @@ export default function PaginaLogin({ onLoginSucesso }) {
 
     setCarregando(true);
     try {
-      const resposta = await fetch('http://localhost:3001/api/login', {
+      const resposta = await fetch('/api/login', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), senha }),
+        body: JSON.stringify({ email: email.trim(), senha, lembrar: lembrarMe }),
       });
       const dados = await resposta.json();
 

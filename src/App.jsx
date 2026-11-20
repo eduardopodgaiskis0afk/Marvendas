@@ -14,12 +14,46 @@ function telaDoHash() {
 export default function App() {
   const [telaAtual, setTelaAtual] = useState(telaDoHash());
   const [usuario, setUsuario] = useState(null); // { id, nome, email }
+  const [verificandoSessao, setVerificandoSessao] = useState(true);
 
-  const sair = () => {
-    setUsuario(null);          // esquece o usuário logado
-    setTelaAtual("Login");     // volta para a tela de login
+  // Ao abrir/recarregar a página, pergunta ao servidor se ainda há sessão válida (cookie)
+  useEffect(() => {
+    let cancelado = false;
+    fetch("/api/me", { credentials: "same-origin" })
+      .then((resposta) => (resposta.ok ? resposta.json() : null))
+      .catch(() => null)
+      .then((dados) => {
+        if (cancelado) return;
+        if (dados) {
+          setUsuario(dados);
+          setTelaAtual("Home");
+        }
+        setVerificandoSessao(false);
+      });
+    return () => { cancelado = true; };
+  }, []);
+
+  const sair = async () => {
+    // Revoga a sessão no servidor; mesmo se a rede falhar, a tela volta ao login
+    try {
+      await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+    } catch {
+      /* sem conexão: o cookie expira sozinho */
+    }
+    setUsuario(null);
+    setTelaAtual("Login");
     window.location.hash = "#login";
   };
+
+  // Qualquer chamada da API que receba 401 (sessão expirada/revogada) manda de volta ao login
+  useEffect(() => {
+    const aoExpirar = () => {
+      setUsuario(null);
+      setTelaAtual("Login");
+    };
+    window.addEventListener("sessao-expirada", aoExpirar);
+    return () => window.removeEventListener("sessao-expirada", aoExpirar);
+  }, []);
 
   useEffect(() => {
     const aoMudarHash = () => {
@@ -28,6 +62,8 @@ export default function App() {
     window.addEventListener("hashchange", aoMudarHash);
     return () => window.removeEventListener("hashchange", aoMudarHash);
   }, []);
+
+  if (verificandoSessao) return null; // evita piscar a tela de login antes de saber se há sessão
 
   if (telaAtual === "Login") {
     return (

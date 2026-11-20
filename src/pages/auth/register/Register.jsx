@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Zap, Mail, Lock, User, Eye, EyeOff, Loader2 } from 'lucide-react';
 import Header from '../../../components/Header/Header.jsx';
 import Footer from '../../../components/Footer/Footer.jsx';
@@ -28,6 +28,18 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
   const [mostrarConfirmar, setMostrarConfirmar] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
+  const [convite, setConvite] = useState('');
+  // 'aberto' | 'convite' | 'fechado' — quem decide é o servidor
+  const [modo, setModo] = useState('aberto');
+
+  useEffect(() => {
+    let cancelado = false;
+    fetch('/api/cadastro/modo')
+      .then((resposta) => (resposta.ok ? resposta.json() : null))
+      .then((dados) => { if (!cancelado && dados?.modo) setModo(dados.modo); })
+      .catch(() => { /* sem resposta: mantém 'aberto'; o servidor valida de qualquer forma */ });
+    return () => { cancelado = true; };
+  }, []);
 
   const forca = calcularForca(senha);
 
@@ -55,13 +67,22 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
       setErro('Aceite os termos para continuar.');
       return;
     }
+    if (modo === 'convite' && !convite.trim()) {
+      setErro('Informe o código de convite.');
+      return;
+    }
 
     setCarregando(true);
     try {
-      const resposta = await fetch('http://localhost:3001/api/cadastro', {
+      const resposta = await fetch('/api/cadastro', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nome: nome.trim(), email: email.trim(), senha }),
+        body: JSON.stringify({
+          nome: nome.trim(),
+          email: email.trim(),
+          senha,
+          ...(modo === 'convite' && { convite: convite.trim() }),
+        }),
       });
       const dados = await resposta.json();
 
@@ -143,6 +164,32 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
                 />
               </div>
             </div>
+
+            {modo === 'convite' && (
+              <div>
+                <label htmlFor="convite" className="block text-sm text-slate-300 mb-1.5">
+                  Código de convite
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                  <input
+                    id="convite"
+                    type="text"
+                    autoComplete="off"
+                    value={convite}
+                    onChange={(e) => setConvite(e.target.value)}
+                    placeholder="Informado por quem convidou você"
+                    className={campo}
+                  />
+                </div>
+              </div>
+            )}
+
+            {modo === 'fechado' && (
+              <p className="text-sm text-amber-400" role="status">
+                O cadastro de novas contas está desativado no momento.
+              </p>
+            )}
 
             <div>
               <label htmlFor="senha" className="block text-sm text-slate-300 mb-1.5">
@@ -237,7 +284,7 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
 
             <button
               type="submit"
-              disabled={carregando}
+              disabled={carregando || modo === 'fechado'}
               className="w-full flex items-center justify-center gap-2 rounded-lg bg-violet-600 py-2.5 text-sm font-medium text-white hover:bg-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-400 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
             >
               {carregando ? (

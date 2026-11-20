@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Home as IconeInicio,
   Users,
@@ -18,6 +18,9 @@ import {
   Phone,
   Mail,
 } from 'lucide-react';
+import { chamarApi } from '../../../api.js';
+import { reaisParaCentavos } from '../../../lib/dinheiro.js';
+import { formatarData, previaVencimento, formatarContato } from '../../../lib/datas.js';
 
 const itensMenu = [
   { id: 'inicio', rotulo: 'Início', Icone: IconeInicio },
@@ -46,14 +49,6 @@ function primeiroNome(nome = '') {
 
 function validarEmail(valor) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
-}
-
-function diasAteVencimento(dataStr) {
-  const alvo = new Date(dataStr);
-  const hoje = new Date();
-  alvo.setHours(0, 0, 0, 0);
-  hoje.setHours(0, 0, 0, 0);
-  return Math.round((alvo - hoje) / 86400000);
 }
 
 function ConteudoMenu({ paginaAtiva, definirPaginaAtiva, aoSair, aoClicarItem, usuario }) {
@@ -97,7 +92,7 @@ function ConteudoMenu({ paginaAtiva, definirPaginaAtiva, aoSair, aoClicarItem, u
           </span>
           <div className="flex-1 overflow-hidden">
             <p className="truncate text-sm font-medium text-white">{primeiroNome(usuario?.nome)}</p>
-            <p className="truncate text-xs text-slate-500">ADM</p>
+            <p className="truncate text-xs text-slate-500">{usuario?.papel === 'operador' ? 'Operador' : 'ADM'}</p>
           </div>
           <button
             type="button"
@@ -125,7 +120,19 @@ function SecaoEmConstrucao({ rotulo, Icone }) {
   );
 }
 
-function SecaoProdutos({ produtos, definirProdutos }) {
+// A API fala em centavos; o restante da tela ainda usa { valor (reais), comValidade }.
+function produtoDaApi(p) {
+  return {
+    id: String(p.id),
+    nome: p.nome,
+    valor: p.valorCentavos / 100,
+    comValidade: p.diasValidade !== null,
+    diasValidade: p.diasValidade,
+  };
+}
+
+function SecaoProdutos({ produtos, definirProdutos, erroCarga, podeEscrever }) {
+  const [salvando, setSalvando] = useState(false);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [nome, setNome] = useState('');
   const [valor, setValor] = useState('');
@@ -141,15 +148,16 @@ function SecaoProdutos({ produtos, definirProdutos }) {
     setErro('');
   };
 
-  const lidarComAdicionar = (evento) => {
+  const lidarComAdicionar = async (evento) => {
     evento.preventDefault();
+    if (salvando) return;
     if (!nome.trim()) {
       setErro('Informe o nome do produto.');
       return;
     }
-    const valorNumerico = parseFloat(valor.replace(',', '.'));
-    if (Number.isNaN(valorNumerico) || valorNumerico < 0) {
-      setErro('Informe um valor válido.');
+    const valorCentavos = reaisParaCentavos(valor);
+    if (valorCentavos === null) {
+      setErro('Informe um valor válido, como 29,90.');
       return;
     }
     if (comValidade && (!diasValidade || parseInt(diasValidade, 10) <= 0)) {
@@ -157,21 +165,35 @@ function SecaoProdutos({ produtos, definirProdutos }) {
       return;
     }
 
-    const novoProduto = {
-      id: Date.now().toString(),
-      nome: nome.trim(),
-      valor: valorNumerico,
-      comValidade,
-      diasValidade: comValidade ? parseInt(diasValidade, 10) : null,
-    };
+    setSalvando(true);
+    setErro('');
+    const { ok, dados } = await chamarApi('/api/produtos', {
+      metodo: 'POST',
+      corpo: {
+        nome: nome.trim(),
+        valorCentavos,
+        diasValidade: comValidade ? parseInt(diasValidade, 10) : null,
+      },
+    });
+    setSalvando(false);
 
-    definirProdutos((atual) => [novoProduto, ...atual]);
+    if (!ok) {
+      setErro(dados?.erro || 'Não foi possível salvar o produto.');
+      return;
+    }
+    definirProdutos((atual) => [produtoDaApi(dados), ...atual]);
     limparFormulario();
     setMostrarFormulario(false);
   };
 
-  const removerProduto = (id) => {
-    definirProdutos((atual) => atual.filter((produto) => produto.id !== id));
+  const removerProduto = async (id) => {
+    const { ok, status, dados } = await chamarApi(`/api/produtos/${id}`, { metodo: 'DELETE' });
+    if (ok || status === 404) {
+      definirProdutos((atual) => atual.filter((produto) => produto.id !== id));
+    } else {
+      setErro(dados?.erro || 'Não foi possível remover o produto.');
+      setMostrarFormulario(true);
+    }
   };
 
   const preverVencimento = (dias) => {
@@ -189,17 +211,19 @@ function SecaoProdutos({ produtos, definirProdutos }) {
             Cadastre os planos e pacotes disponíveis para recarga.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setMostrarFormulario((atual) => !atual)}
-          className="flex shrink-0 items-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-500 transition-colors"
-        >
-          {mostrarFormulario ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          {mostrarFormulario ? 'Cancelar' : 'Adicionar produto'}
-        </button>
+        {podeEscrever && (
+          <button
+            type="button"
+            onClick={() => setMostrarFormulario((atual) => !atual)}
+            className="flex shrink-0 items-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-500 transition-colors"
+          >
+            {mostrarFormulario ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {mostrarFormulario ? 'Cancelar' : 'Adicionar produto'}
+          </button>
+        )}
       </div>
 
-      {mostrarFormulario && (
+      {podeEscrever && mostrarFormulario && (
         <form
           onSubmit={lidarComAdicionar}
           className="mt-6 space-y-4 rounded-xl border border-slate-800 bg-slate-950 p-5"
@@ -276,11 +300,18 @@ function SecaoProdutos({ produtos, definirProdutos }) {
 
           <button
             type="submit"
-            className="rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-500 transition-colors"
+            disabled={salvando}
+            className="rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-500 transition-colors disabled:opacity-60"
           >
-            Salvar produto
+            {salvando ? 'Salvando...' : 'Salvar produto'}
           </button>
         </form>
+      )}
+
+      {erroCarga && (
+        <p className="mt-6 text-sm text-rose-400" role="alert">
+          {erroCarga}
+        </p>
       )}
 
       {produtos.length === 0 ? (
@@ -297,14 +328,16 @@ function SecaoProdutos({ produtos, definirProdutos }) {
             <div key={produto.id} className="rounded-xl border border-slate-800 bg-slate-950 p-5">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-medium text-white truncate">{produto.nome}</h3>
-                <button
-                  type="button"
-                  onClick={() => removerProduto(produto.id)}
-                  aria-label="Remover produto"
-                  className="shrink-0 text-slate-600 hover:text-rose-400 transition-colors"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                {podeEscrever && (
+                  <button
+                    type="button"
+                    onClick={() => removerProduto(produto.id)}
+                    aria-label="Remover produto"
+                    className="shrink-0 text-slate-600 hover:text-rose-400 transition-colors"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
               <p className="mt-2 text-2xl font-semibold text-violet-400">
                 R$ {produto.valor.toFixed(2).replace('.', ',')}
@@ -320,7 +353,25 @@ function SecaoProdutos({ produtos, definirProdutos }) {
   );
 }
 
-function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
+// Cliente como a API entrega ('vencimento' é YYYY-MM-DD) → formato usado pela tela.
+function clienteDaApi(c) {
+  return {
+    id: String(c.id),
+    nome: c.nome,
+    contato: c.contato ?? '',
+    produtoId: c.produtoId === null ? '' : String(c.produtoId),
+    dataVencimento: c.vencimento,
+    diasRestantes: c.diasRestantes, // calculado pelo servidor (dia de São Paulo)
+    renovadoEm: c.renovadoEm,
+    criadoEm: c.criadoEm,
+  };
+}
+
+function SecaoClientes({ clientes, definirClientes, produtos, usuario, erroCarga, podeEscrever }) {
+  const [salvando, setSalvando] = useState(false);
+  const [renovandoId, setRenovandoId] = useState(null);
+  const renovandoRef = useRef(false); // trava síncrona: o 2º clique de um duplo clique nem é enviado
+  const [avisoLista, setAvisoLista] = useState('');
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [editandoId, setEditandoId] = useState(null);
   const [nome, setNome] = useState('');
@@ -367,7 +418,7 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
 
   const iniciarEdicao = (cliente) => {
     setNome(cliente.nome);
-    setContato(cliente.contato || '');
+    setContato(formatarContato(cliente.contato));
     setProdutoId(cliente.produtoId);
     setErro('');
     setEditandoId(cliente.id);
@@ -377,16 +428,9 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
 
   const produtoSelecionado = produtos.find((produto) => produto.id === produtoId);
 
-  const calcularVencimento = (produto) => {
-    if (!produto?.comValidade) return null;
-    const vencimento = new Date();
-    vencimento.setDate(vencimento.getDate() + produto.diasValidade);
-    return vencimento.toISOString();
-  };
-
   const clientesComPrazo = clientes.map((cliente) => ({
     ...cliente,
-    restantes: cliente.dataVencimento ? diasAteVencimento(cliente.dataVencimento) : null,
+    restantes: cliente.diasRestantes,
   }));
 
   // Vencidos = já venceram ou vencem em até DIAS_ALERTA dias
@@ -402,8 +446,9 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
       ? clientesComPrazo.filter((cliente) => cliente.renovadoEm)
       : clientesComPrazo;
 
-  const lidarComSalvar = (evento) => {
+  const lidarComSalvar = async (evento) => {
     evento.preventDefault();
+    if (salvando) return;
     if (!nome.trim()) {
       setErro('Informe o nome do cliente.');
       return;
@@ -417,51 +462,58 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
       return;
     }
 
-    if (editandoId) {
-      definirClientes((atual) =>
-        atual.map((cliente) => {
-          if (cliente.id !== editandoId) return cliente;
-          // Se trocou de produto, o vencimento é recalculado a partir de hoje
-          const dataVencimento =
-            cliente.produtoId === produtoId
-              ? cliente.dataVencimento
-              : calcularVencimento(produtoSelecionado);
-          return { ...cliente, nome: nome.trim(), contato: contato.trim(), produtoId, dataVencimento };
-        })
-      );
-    } else {
-      const novoCliente = {
-        id: Date.now().toString(),
-        nome: nome.trim(),
-        contato: contato.trim(),
-        produtoId,
-        dataVencimento: calcularVencimento(produtoSelecionado),
-        renovadoEm: null,
-      };
-      definirClientes((atual) => [novoCliente, ...atual]);
+    setSalvando(true);
+    setErro('');
+    // O servidor normaliza o telefone e calcula o vencimento; aqui só enviamos o que o usuário digitou
+    const { ok, dados } = await chamarApi(editandoId ? `/api/clientes/${editandoId}` : '/api/clientes', {
+      metodo: editandoId ? 'PUT' : 'POST',
+      corpo: { nome: nome.trim(), contato: contato.trim(), produtoId: Number(produtoId) },
+    });
+    setSalvando(false);
+
+    if (!ok) {
+      setErro(dados?.erro || 'Não foi possível salvar o cliente.');
+      return;
     }
 
+    const salvo = clienteDaApi(dados);
+    definirClientes((atual) =>
+      editandoId ? atual.map((c) => (c.id === salvo.id ? salvo : c)) : [salvo, ...atual]
+    );
     limparFormulario();
     setMostrarFormulario(false);
   };
 
-  const removerCliente = (id) => {
-    definirClientes((atual) => atual.filter((cliente) => cliente.id !== id));
+  const removerCliente = async (id) => {
+    const { ok, status, dados } = await chamarApi(`/api/clientes/${id}`, { metodo: 'DELETE' });
+    if (ok || status === 404) {
+      definirClientes((atual) => atual.filter((cliente) => cliente.id !== id));
+    } else {
+      setErro(dados?.erro || 'Não foi possível remover o cliente.');
+      setMostrarFormulario(true);
+    }
   };
 
-  const renovarCliente = (id) => {
-    definirClientes((atual) =>
-      atual.map((cliente) => {
-        if (cliente.id !== id) return cliente;
-        const produto = produtos.find((item) => item.id === cliente.produtoId);
-        if (!produto?.comValidade) return cliente;
-        return {
-          ...cliente,
-          dataVencimento: calcularVencimento(produto),
-          renovadoEm: new Date().toISOString(),
-        };
-      })
-    );
+  // O servidor decide a nova data. Mandamos o vencimento que o usuário está vendo: se ele já mudou
+  // (duplo clique, outra aba), o servidor não renova de novo e devolve o estado atual (409).
+  const renovarCliente = async (cliente) => {
+    if (renovandoRef.current) return;
+    renovandoRef.current = true;
+    setRenovandoId(cliente.id);
+    setAvisoLista('');
+    const { ok, status, dados } = await chamarApi(`/api/clientes/${cliente.id}/renovar`, {
+      metodo: 'POST',
+      corpo: { vencimentoAtual: cliente.dataVencimento },
+    });
+    renovandoRef.current = false;
+    setRenovandoId(null);
+
+    const atualizado = ok ? dados : status === 409 ? dados?.cliente : null;
+    if (atualizado) {
+      const novo = clienteDaApi(atualizado);
+      definirClientes((atual) => atual.map((c) => (c.id === novo.id ? novo : c)));
+    }
+    if (!ok) setAvisoLista(dados?.erro || 'Não foi possível renovar o cliente.');
   };
 
   // Dados do comprovante
@@ -469,11 +521,11 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
   const produtoComprovante = clienteComprovante
     ? produtos.find((item) => item.id === clienteComprovante.produtoId)
     : null;
-  const dataCadastro = clienteComprovante ? new Date(Number(clienteComprovante.id)) : null;
+  const dataCadastro = clienteComprovante?.criadoEm ? new Date(clienteComprovante.criadoEm) : null;
   const dataCadastroValida = dataCadastro && !Number.isNaN(dataCadastro.getTime());
   const contatoComprovante = clienteComprovante?.contato || '';
   const emailComprovante = contatoComprovante.includes('@') ? contatoComprovante : '';
-  const telefoneComprovante = contatoComprovante && !emailComprovante ? contatoComprovante : '';
+  const telefoneComprovante = contatoComprovante && !emailComprovante ? formatarContato(contatoComprovante) : '';
 
   const classeBotaoIcone =
     'rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-800';
@@ -482,17 +534,19 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
     <div>
       <div className="flex items-start justify-between gap-4">
         <h1 className="font-serif text-3xl text-white">Clientes</h1>
-        <button
-          type="button"
-          onClick={alternarFormulario}
-          className="flex shrink-0 items-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-500 transition-colors"
-        >
-          {mostrarFormulario ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          {mostrarFormulario ? 'Cancelar' : 'Adicionar cliente'}
-        </button>
+        {podeEscrever && (
+          <button
+            type="button"
+            onClick={alternarFormulario}
+            className="flex shrink-0 items-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-500 transition-colors"
+          >
+            {mostrarFormulario ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {mostrarFormulario ? 'Cancelar' : 'Adicionar cliente'}
+          </button>
+        )}
       </div>
 
-      {mostrarFormulario && (
+      {podeEscrever && mostrarFormulario && (
         <form
           onSubmit={lidarComSalvar}
           className="mt-6 space-y-4 rounded-xl border border-slate-800 bg-slate-950 p-5"
@@ -554,9 +608,9 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
             {produtoSelecionado && (
               <p className="mt-2 text-xs text-slate-500">
                 {produtoSelecionado.comValidade
-                  ? `Válido por ${produtoSelecionado.diasValidade} dias a partir de hoje — vence em ${new Date(
-                      Date.now() + produtoSelecionado.diasValidade * 86400000
-                    ).toLocaleDateString('pt-BR')}.`
+                  ? `Válido por ${produtoSelecionado.diasValidade} dias a partir de hoje — vence em ${previaVencimento(
+                      produtoSelecionado.diasValidade
+                    )}.`
                   : 'Este produto não possui validade.'}
               </p>
             )}
@@ -570,12 +624,18 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
 
           <button
             type="submit"
-            disabled={produtos.length === 0}
+            disabled={produtos.length === 0 || salvando}
             className="rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           >
-            {editandoId ? 'Salvar alterações' : 'Salvar cliente'}
+            {salvando ? 'Salvando...' : editandoId ? 'Salvar alterações' : 'Salvar cliente'}
           </button>
         </form>
+      )}
+
+      {(erroCarga || avisoLista) && (
+        <p className="mt-4 text-sm text-rose-400" role="alert">
+          {erroCarga || avisoLista}
+        </p>
       )}
 
       {/* Resumo + abas */}
@@ -649,7 +709,7 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
                   <div className="min-w-0">
                     <p className="truncate font-medium text-white">{cliente.nome}</p>
                     <p className="truncate text-xs text-slate-500">
-                      {cliente.contato || 'Sem contato informado'} · {produto?.nome || 'Produto removido'}
+                      {formatarContato(cliente.contato) || 'Sem contato informado'} · {produto?.nome || 'Produto removido'}
                     </p>
                   </div>
 
@@ -671,10 +731,11 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
                         </span>
                         <button
                           type="button"
-                          onClick={() => renovarCliente(cliente.id)}
-                          className="rounded-lg bg-violet-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-violet-500"
+                          onClick={() => renovarCliente(cliente)}
+                          disabled={renovandoId !== null}
+                          className="rounded-lg bg-violet-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          Renovar
+                          {renovandoId === cliente.id ? 'Renovando...' : 'Renovar'}
                         </button>
                       </>
                     ) : (
@@ -693,26 +754,30 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
                         >
                           <Info className="h-4 w-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => iniciarEdicao(cliente)}
-                          aria-label="Alterar cliente"
-                          title="Alterar cliente"
-                          className={`${classeBotaoIcone} hover:text-white`}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
+                        {podeEscrever && (
+                          <button
+                            type="button"
+                            onClick={() => iniciarEdicao(cliente)}
+                            aria-label="Alterar cliente"
+                            title="Alterar cliente"
+                            className={`${classeBotaoIcone} hover:text-white`}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        )}
                       </>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => removerCliente(cliente.id)}
-                      aria-label="Remover cliente"
-                      title="Remover cliente"
-                      className={`${classeBotaoIcone} hover:text-rose-400`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {podeEscrever && (
+                      <button
+                        type="button"
+                        onClick={() => removerCliente(cliente.id)}
+                        aria-label="Remover cliente"
+                        title="Remover cliente"
+                        className={`${classeBotaoIcone} hover:text-rose-400`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -788,7 +853,7 @@ function SecaoClientes({ clientes, definirClientes, produtos, usuario }) {
 
             <div className="mt-3 border-t border-dashed border-violet-400/40 pt-3 text-sm">
               <p className="text-slate-300">
-                ADM: <span className="font-medium text-white">{administrador}</span>
+                {usuario?.papel === 'operador' ? 'Operador' : 'ADM'}: <span className="font-medium text-white">{administrador}</span>
               </p>
             </div>
           </div>
@@ -802,20 +867,47 @@ export default function Home({ aoSair = () => {}, usuario }) {
   const [paginaAtiva, setPaginaAtiva] = useState('inicio');
   const [menuAberto, setMenuAberto] = useState(false);
   const [produtos, setProdutos] = useState([]);
+  const [erroProdutos, setErroProdutos] = useState('');
   const [clientes, setClientes] = useState([]);
+  const [erroClientes, setErroClientes] = useState('');
+
+  // Clientes vêm do servidor
+  useEffect(() => {
+    let cancelado = false;
+    chamarApi('/api/clientes').then(({ ok, dados }) => {
+      if (cancelado) return;
+      if (ok) setClientes(dados.map(clienteDaApi));
+      else setErroClientes(dados?.erro || 'Não foi possível carregar os clientes.');
+    });
+    return () => { cancelado = true; };
+  }, []);
+
+  // Produtos vêm do servidor (persistem entre recarregamentos)
+  useEffect(() => {
+    let cancelado = false;
+    chamarApi('/api/produtos').then(({ ok, dados }) => {
+      if (cancelado) return;
+      if (ok) setProdutos(dados.map(produtoDaApi));
+      else setErroProdutos(dados?.erro || 'Não foi possível carregar os produtos.');
+    });
+    return () => { cancelado = true; };
+  }, []);
+
+  // Só cosmético: quem decide é o servidor (403). Operador consulta e renova; admin faz tudo.
+  const podeEscrever = usuario?.papel !== 'operador';
 
   const itemAtivo = itensMenu.find((item) => item.id === paginaAtiva);
 
   const proximosVencimentos = clientes
     .map((cliente) => ({
       ...cliente,
-      restantes: cliente.dataVencimento ? diasAteVencimento(cliente.dataVencimento) : null,
+      restantes: cliente.diasRestantes,
     }))
     .filter((cliente) => cliente.restantes !== null && cliente.restantes >= 0 && cliente.restantes <= DIAS_ALERTA)
     .sort((a, b) => a.restantes - b.restantes);
 
   const clientesAtivos = clientes.filter(
-    (cliente) => !cliente.dataVencimento || diasAteVencimento(cliente.dataVencimento) >= 0
+    (cliente) => cliente.diasRestantes === null || cliente.diasRestantes >= 0
   ).length;
 
   const estatisticas = [
@@ -938,7 +1030,7 @@ export default function Home({ aoSair = () => {}, usuario }) {
                             <p className="truncate text-sm font-medium text-white">{cliente.nome}</p>
                             <p className="truncate text-sm text-slate-500">
                               {produto?.nome || 'Produto removido'} · vence em{' '}
-                              {new Date(cliente.dataVencimento).toLocaleDateString('pt-BR')}
+                              {formatarData(cliente.dataVencimento)}
                             </p>
                           </div>
                           <span
@@ -961,9 +1053,16 @@ export default function Home({ aoSair = () => {}, usuario }) {
               definirClientes={setClientes}
               produtos={produtos}
               usuario={usuario}
+              erroCarga={erroClientes}
+              podeEscrever={podeEscrever}
             />
           ) : paginaAtiva === 'produtos' ? (
-            <SecaoProdutos produtos={produtos} definirProdutos={setProdutos} />
+            <SecaoProdutos
+              produtos={produtos}
+              definirProdutos={setProdutos}
+              erroCarga={erroProdutos}
+              podeEscrever={podeEscrever}
+            />
           ) : (
             <SecaoEmConstrucao rotulo={itemAtivo.rotulo} Icone={itemAtivo.Icone} />
           )}
