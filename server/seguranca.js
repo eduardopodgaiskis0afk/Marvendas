@@ -71,12 +71,18 @@ export const mensagemBloqueio = (segundos) => {
 export const LIMITES_PADRAO = {
   login: { windowMs: 15 * MINUTO, limit: 30 },    // só falhas contam (skipSuccessfulRequests)
   cadastro: { windowMs: 60 * MINUTO, limit: 10 },
+  esqueci: { windowMs: 60 * MINUTO, limit: 10 },     // pedidos de link de redefinição
+  redefinir: { windowMs: 15 * MINUTO, limit: 20 },   // só falhas contam: chute de token
+  alterar: { windowMs: 15 * MINUTO, limit: 20 },     // só falhas contam: senha atual errada
 };
 
 export function criarLimitadores(limites = {}) {
   const cfg = {
     login: { ...LIMITES_PADRAO.login, ...limites.login },
     cadastro: { ...LIMITES_PADRAO.cadastro, ...limites.cadastro },
+    esqueci: { ...LIMITES_PADRAO.esqueci, ...limites.esqueci },
+    redefinir: { ...LIMITES_PADRAO.redefinir, ...limites.redefinir },
+    alterar: { ...LIMITES_PADRAO.alterar, ...limites.alterar },
   };
   const base = {
     standardHeaders: 'draft-7',
@@ -87,6 +93,9 @@ export function criarLimitadores(limites = {}) {
   return {
     login: rateLimit({ ...base, ...cfg.login, skipSuccessfulRequests: true }),
     cadastro: rateLimit({ ...base, ...cfg.cadastro }),
+    esqueci: rateLimit({ ...base, ...cfg.esqueci }),
+    redefinir: rateLimit({ ...base, ...cfg.redefinir, skipSuccessfulRequests: true }),
+    alterar: rateLimit({ ...base, ...cfg.alterar, skipSuccessfulRequests: true }),
   };
 }
 

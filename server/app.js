@@ -6,6 +6,8 @@ import { criarSessoes } from './sessao.js';
 import { rotasProdutos } from './routes/produtos.js';
 import { rotasClientes } from './routes/clientes.js';
 import { rotasEquipe } from './routes/equipe.js';
+import { rotasSenha } from './routes/senha.js';
+import { criarEmailNulo } from './lib/email.js';
 import { validarNovaConta, EMAIL_MAX, SENHA_MAX_BYTES } from './lib/conta.js';
 import { criarCripto, chavesDoAmbiente } from './lib/cripto.js';
 import { criarLogger } from './lib/logger.js';
@@ -28,6 +30,10 @@ export function criarApp({
   cripto = criarCripto(chavesDoAmbiente()), // chave mestra vem do ambiente (CHAVE_MESTRA)
   logger = criarLogger(), // loga SEMPRE mascarado (LOG_NIVEL=silencioso desliga)
   registrarErro = (e) => logger.erro('erro_interno', { erro: e }),
+  email = criarEmailNulo(logger),          // provedor de e-mail (SMTP em produção; veja lib/email.js)
+  appUrl = 'http://localhost:5173',        // endereço PÚBLICO do app: base dos links enviados por e-mail
+  // Trabalho que não pode atrasar a resposta (envio de e-mail): roda depois de responder. Injetável nos testes.
+  agendar = (tarefa) => { setImmediate(() => { Promise.resolve().then(tarefa).catch((e) => registrarErro(e)); }); },
 }) {
   const custo = custoBcrypt ?? (producao ? CUSTO_BCRYPT_PRODUCAO : Number(process.env.BCRYPT_COST) || CUSTO_BCRYPT_PRODUCAO);
   if (producao && custo < CUSTO_BCRYPT_PRODUCAO) {
@@ -168,6 +174,7 @@ export function criarApp({
   app.use('/api/produtos', rotasProdutos(db, sessoes));
   app.use('/api/clientes', rotasClientes(db, sessoes, { relogio, cripto, logger }));
   app.use('/api/equipe', rotasEquipe(db, sessoes, { hashSenha }));
+  app.use('/api/senha', rotasSenha(db, sessoes, { limitadores, bloqueio, hashSenha, email, appUrl, relogio, logger, agendar }));
 
   // Sempre por último: rota /api inexistente → JSON; qualquer erro → JSON genérico, sem stack
   app.use('/api', tratadores.naoEncontrado);

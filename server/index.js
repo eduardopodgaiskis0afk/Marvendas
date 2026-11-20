@@ -5,6 +5,7 @@ import { criarApp } from './app.js';
 import { criarCripto } from './lib/cripto.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarLogger } from './lib/logger.js';
+import { criarEmailArquivo, criarEmailNulo, criarEmailSmtp } from './lib/email.js';
 import { anonimizarExcluidosAntigos, protegerContatos } from './lib/protecao-dados.js';
 
 // Configuração vem do ambiente (veja .env.example); valores padrão servem para dev
@@ -21,6 +22,23 @@ const CAMINHO_DB = path.resolve(PASTA, process.env.DB_PATH || 'recarga.db');
 const RETENCAO_EXCLUIDOS_DIAS = Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30;
 
 const logger = criarLogger();
+
+// Endereço público do app (base dos links de redefinição de senha). Em produção é obrigatório e precisa ser https.
+const APP_URL = process.env.APP_URL || 'http://localhost:5173';
+if (PRODUCAO && !/^https:\/\/[^/\s]+/i.test(APP_URL)) {
+  throw new Error('Em produção defina APP_URL com o endereço público em https (ex.: https://app.seudominio.com).');
+}
+
+// E-mail: SMTP (qualquer provedor) quando configurado; em dev, arquivos em server/.emails-dev; senão, nulo + aviso.
+let email;
+if (process.env.SMTP_URL) {
+  email = criarEmailSmtp({ url: process.env.SMTP_URL, remetente: process.env.EMAIL_REMETENTE });
+} else if (!PRODUCAO) {
+  email = criarEmailArquivo({ pasta: path.join(PASTA, '.emails-dev'), producao: false });
+} else {
+  email = criarEmailNulo(logger);
+  logger.warn('email_nao_configurado', { aviso: 'SMTP_URL ausente em produção: recuperação de senha não conseguirá enviar e-mails.' });
+}
 
 // Chave dos dados pessoais: sem ela em produção o servidor não sobe
 const cripto = criarCripto(carregarChaves({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-dev'), logger }));
@@ -52,6 +70,8 @@ const { app } = criarApp({
   producao: PRODUCAO,
   cripto,
   logger,
+  email,
+  appUrl: APP_URL,
   cadastro: {
     // CADASTRO_ABERTO=true|false (padrão: aberto em dev, fechado em produção); CODIGO_CONVITE libera por convite
     aberto: process.env.CADASTRO_ABERTO === undefined ? undefined : process.env.CADASTRO_ABERTO === 'true',

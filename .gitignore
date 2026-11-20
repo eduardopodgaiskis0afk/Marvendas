@@ -6,3 +6,4 @@ dist
 *.db-shm
 *.db-journal
 .chave-dev
+.emails-dev/
