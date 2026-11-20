@@ -25,7 +25,7 @@ const paraIso = (s) => (s ? `${s.replace(' ', 'T')}Z` : null);
 // Toda query filtra por owner_id (= a CONTA do usuário logado). O contato é guardado CIFRADO e só
 // é decifrado aqui, na saída. "Remover" é exclusão lógica (excluido_em); a anonimização apaga os dados
 // pessoais de verdade (a pedido do titular ou automaticamente pela política de retenção).
-export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto, logger }) {
+export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto, logger, aoMudarClientes = () => {} }) {
   const router = express.Router();
   router.use(sessoes.exigirLogin);
 
@@ -104,6 +104,7 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     const vencimento = calcularVencimento(produto.dias_validade, relogio());
     const { contato, contatoHash } = protegerContato(cripto, dados.contato, req.usuario.contaId);
     const info = inserir.run(req.usuario.contaId, dados.nome, contato, contatoHash, dados.produtoId, vencimento);
+    aoMudarClientes(req.usuario.contaId);
     return res.status(201).json(paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId), hoje(relogio())));
   });
 
@@ -165,6 +166,7 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
   router.delete('/:id', exigirPermissao('clientes:excluir'), (req, res) => {
     const info = excluir.run(req.clienteId, req.usuario.contaId);
     if (info.changes === 0) return res.status(404).json({ erro: 'Cliente não encontrado.' });
+    aoMudarClientes(req.usuario.contaId);
     return res.status(204).end();
   });
 
@@ -206,6 +208,7 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     const info = anonimizar.run(req.clienteId, req.usuario.contaId);
     if (info.changes === 0) return res.status(404).json({ erro: 'Cliente não encontrado.' });
     logger.info('lgpd_anonimizacao', { usuario: req.usuario.id, conta: req.usuario.contaId, clienteId: req.clienteId });
+    aoMudarClientes(req.usuario.contaId);
     return res.status(204).end();
   });
 

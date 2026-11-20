@@ -7,3 +7,7 @@ dist
 *.db-journal
 .chave-dev
 .emails-dev/
+server/dados/
+server/.env.adm
+.chave-adm-dev
+.emails-dev-adm/

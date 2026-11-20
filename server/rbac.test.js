@@ -291,7 +291,7 @@ test('banco: apagar o admin leva junto operadores, sessões e dados da conta', (
 test('migração 005 adota usuários antigos como admin da própria conta', () => {
   // Monta um banco "antigo": só as migrações 001–004
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-antiga-'));
-  const reais = path.join(import.meta.dirname, 'migrations');
+  const reais = path.join(import.meta.dirname, 'migrations', 'privado');
   for (const f of fs.readdirSync(reais).filter((n) => /^00[1-4]_/.test(n))) {
     fs.copyFileSync(path.join(reais, f), path.join(pasta, f));
   }

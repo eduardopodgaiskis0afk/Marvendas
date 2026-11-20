@@ -1,25 +1,28 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { abrirBanco } from './db.js';
+import { abrirBancos, adotarBancoLegado } from './bancos.js';
+import { caminhoLegado, diretorioDeDados, portaDe, verificarAmbiente } from './config-processo.js';
 import { criarApp } from './app.js';
 import { criarCripto } from './lib/cripto.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarLogger } from './lib/logger.js';
 import { criarEmailArquivo, criarEmailNulo, criarEmailSmtp } from './lib/email.js';
-import { anonimizarExcluidosAntigos, protegerContatos } from './lib/protecao-dados.js';
+import { protegerContatos } from './lib/protecao-dados.js';
+import { sincronizarContas } from './lib/plataforma.js';
+
+// Processo api-app (compradores, vitrine, checkout, webhooks). Recebe as chaves de DADOS; nunca a do Super ADM.
+verificarAmbiente('app');
 
 // Configuração vem do ambiente (veja .env.example); valores padrão servem para dev
-const PORTA = Number(process.env.PORT) || 3001;
+const PORTA = portaDe(process.env.PORT, 3001);
 const PRODUCAO = process.env.NODE_ENV === 'production';
 const ORIGENS = (process.env.CORS_ORIGIN || 'http://localhost:5173')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
 const PASTA = path.dirname(fileURLToPath(import.meta.url));
-// Caminho absoluto: não depende de onde o processo foi iniciado
-const CAMINHO_DB = path.resolve(PASTA, process.env.DB_PATH || 'recarga.db');
-// Política de retenção: cliente excluído é anonimizado depois deste prazo (veja docs/privacidade.md)
-const RETENCAO_EXCLUIDOS_DIAS = Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30;
+// Diretório dos 3 bancos (adm.db, plataforma.db, privado.db). Este processo NÃO abre o adm.db.
+const DIR_DADOS = diretorioDeDados(PASTA);
 
 const logger = criarLogger();
 
@@ -43,20 +46,23 @@ if (process.env.SMTP_URL) {
 // Chave dos dados pessoais: sem ela em produção o servidor não sobe
 const cripto = criarCripto(carregarChaves({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-dev'), logger }));
 
-// Abre o banco e aplica as migrações pendentes (server/migrations/*.sql)
-const db = abrirBanco(CAMINHO_DB);
+// Quem já usava o app antes da T12 tinha um único arquivo (recarga.db): ele vira o privado.db (só renomeia)
+const LEGADO = caminhoLegado(PASTA);
+if (LEGADO && adotarBancoLegado({ dir: DIR_DADOS, legado: LEGADO })) {
+  logger.info('banco_legado_adotado', { aviso: 'recarga.db passou a ser dados/privado.db' });
+}
+
+// Abre os bancos permitidos a este processo e aplica as migrações pendentes
+const { privado: db, plataforma } = abrirBancos({ dir: DIR_DADOS, processo: 'app' });
 
 // Antes de atender qualquer requisição: contatos antigos em claro são cifrados (e recifrados se a chave girou)
 const protecao = protegerContatos(db, cripto);
 if (protecao.cifrados || protecao.recifrados) logger.info('contatos_protegidos', protecao);
 
-// Retenção: roda agora e uma vez por dia
-const aplicarRetencao = () => {
-  const n = anonimizarExcluidosAntigos(db, { dias: RETENCAO_EXCLUIDOS_DIAS });
-  if (n) logger.info('retencao_anonimizacao', { clientes: n, dias: RETENCAO_EXCLUIDOS_DIAS });
-};
-aplicarRetencao();
-setInterval(aplicarRetencao, 24 * 60 * 60 * 1000).unref();
+// A plataforma passa a conhecer as contas que já existiam (ids preservados).
+// Retenção e reconciliação periódica ficam no worker.
+const contasNovas = sincronizarContas(plataforma, db);
+if (contasNovas) logger.info('contas_sincronizadas', { contas: contasNovas });
 
 // Atrás de proxy/hospedagem sem TRUST_PROXY, todo mundo parece vir do mesmo IP: o limite de tentativas de login
 // seria compartilhado e um atacante poderia esgotá-lo para TODOS. Em produção, avise para não passar em silêncio.
@@ -66,6 +72,7 @@ if (PRODUCAO && process.env.TRUST_PROXY === undefined) {
 
 const { app } = criarApp({
   db,
+  plataforma,
   origens: ORIGENS,
   producao: PRODUCAO,
   cripto,

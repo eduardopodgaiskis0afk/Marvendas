@@ -86,6 +86,7 @@ export function criarCripto({ chave, chaveAnterior } = {}) {
 }
 
 export const chavesDoAmbiente = (env = process.env) => ({
-  chave: env.CHAVE_MESTRA,
-  chaveAnterior: env.CHAVE_MESTRA_ANTERIOR || undefined,
+  // CHAVE_DADOS é o nome atual; CHAVE_MESTRA continua aceita (nome antigo)
+  chave: env.CHAVE_DADOS || env.CHAVE_MESTRA,
+  chaveAnterior: env.CHAVE_DADOS_ANTERIOR || env.CHAVE_MESTRA_ANTERIOR || undefined,
 });

@@ -9,6 +9,11 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env index.js",
+    "start:adm": "node --env-file-if-exists=.env.adm index-adm.js",
+    "start:worker": "node --env-file-if-exists=.env worker.js",
+    "dev:tudo": "node scripts/dev-tudo.js",
+    "adm:setup": "node --env-file-if-exists=.env.adm scripts/adm-setup.js",
+    "adm:resgate": "node --env-file-if-exists=.env.adm scripts/adm-resgate.js",
     "test": "node --test --env-file=.env.test"
   },
   "keywords": [],
@@ -20,6 +25,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
-    "nodemailer": "^10.6.0"
+    "nodemailer": "^10.6.0",
+    "qrcode": "^1.5.4"
   }
 }

@@ -140,7 +140,7 @@ test('linha adulterada ou trocada de conta NÃO derruba a lista: contato vem nul
 function bancoAntigo() {
   // Banco "de antes da T10": migrações 001–005 e contatos em claro
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-t10-'));
-  const reais = path.join(import.meta.dirname, 'migrations');
+  const reais = path.join(import.meta.dirname, 'migrations', 'privado');
   for (const f of fs.readdirSync(reais).filter((n) => /^00[1-5]_/.test(n))) fs.copyFileSync(path.join(reais, f), path.join(pasta, f));
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');

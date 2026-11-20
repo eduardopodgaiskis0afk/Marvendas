@@ -9,11 +9,11 @@ import { chavesDoAmbiente } from './cripto.js';
 //  - Desenvolvimento sem CHAVE_MESTRA: gera uma chave e guarda em `arquivoDev` (ignorado pelo git),
 //    para os dados de teste continuarem legíveis entre reinícios. Esse arquivo é só para dev.
 export function carregarChaves({ env = process.env, producao, arquivoDev, logger }) {
-  if (env.CHAVE_MESTRA) return chavesDoAmbiente(env);
+  if (env.CHAVE_DADOS || env.CHAVE_MESTRA) return chavesDoAmbiente(env);
 
   if (producao) {
     throw new Error(
-      'CHAVE_MESTRA é obrigatória em produção. Gere com: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'base64\'))" ' +
+      'CHAVE_DADOS (ou CHAVE_MESTRA, nome antigo) é obrigatória em produção. Gere com: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'base64\'))" ' +
       'e guarde em um cofre/variável de ambiente (perder a chave = perder os contatos).'
     );
   }
@@ -24,5 +24,5 @@ export function carregarChaves({ env = process.env, producao, arquivoDev, logger
     fs.writeFileSync(arquivoDev, `${chave}\n`, { mode: 0o600 });
     logger?.warn('chave_dev_gerada', { aviso: 'CHAVE_MESTRA ausente: chave de DESENVOLVIMENTO criada em arquivo local. Não use em produção.' });
   }
-  return { chave, chaveAnterior: env.CHAVE_MESTRA_ANTERIOR || undefined };
+  return { chave, chaveAnterior: env.CHAVE_DADOS_ANTERIOR || env.CHAVE_MESTRA_ANTERIOR || undefined };
 }

@@ -11,6 +11,9 @@ import { criarEmailNulo } from './lib/email.js';
 import { validarNovaConta, EMAIL_MAX, SENHA_MAX_BYTES } from './lib/conta.js';
 import { criarCripto, chavesDoAmbiente } from './lib/cripto.js';
 import { criarLogger } from './lib/logger.js';
+import { abrirBanco } from './db.js';
+import { MIGRACOES } from './bancos.js';
+import { garantirConta, publicarUso } from './lib/plataforma.js';
 import {
   criarBloqueioConta, criarLimitadores, conviteConfere, mensagemBloqueio, modoCadastro, tratadoresDeErro,
 } from './seguranca.js';
@@ -19,7 +22,8 @@ const CUSTO_BCRYPT_PRODUCAO = 12;
 // Monta o app Express. Recebe o banco e a config para poder ser testado sem subir porta.
 // `relogio` é injetável para testar virada de dia/bloqueio sem esperar.
 export function criarApp({
-  db,
+  db,                     // privado.db (usuários, clientes, produtos, cobranças...)
+  plataforma = abrirBanco(':memory:', MIGRACOES.plataforma), // plataforma.db (contas e métricas agregadas)
   origens,
   producao = false,
   relogio = () => new Date(),
@@ -89,6 +93,11 @@ export function criarApp({
   const HASH_FALSO = bcrypt.hashSync('senha-falsa', custo);
   const hashSenha = (senha) => bcrypt.hash(senha, custo);
 
+  // Ponte para a plataforma: só números (uso x limite) e a existência da conta. Falhar aqui NUNCA derruba a
+  // requisição do comprador (o job de reconciliação conserta qualquer divergência).
+  const seguro = (acao, fn) => { try { fn(); } catch (erro) { logger.erro(acao, { erro }); } };
+  const aoMudarClientes = (contaId) => seguro('publicar_uso_falhou', () => publicarUso(plataforma, db, contaId, relogio()));
+
   // O front pergunta para saber se mostra o campo de convite ou o aviso de cadastro fechado
   app.get('/api/cadastro/modo', (_req, res) => res.json({ modo }));
 
@@ -112,7 +121,8 @@ export function criarApp({
     //    nem a resposta nem o tempo revelam se o e-mail já está cadastrado.
     const senhaHash = await hashSenha(dados.senha);
     try {
-      inserirUsuario.run(dados.nome, dados.email, senhaHash);
+      const novo = inserirUsuario.run(dados.nome, dados.email, senhaHash);
+      seguro('criar_conta_plataforma_falhou', () => garantirConta(plataforma, { id: Number(novo.lastInsertRowid), nome: dados.nome }, relogio()));
     } catch (erro) {
       if (erro.errcode !== 2067 /* SQLITE_CONSTRAINT_UNIQUE */) throw erro;
       // e-mail já existe: segue como se tivesse criado. A conta existente fica intacta.
@@ -172,7 +182,7 @@ export function criarApp({
   });
 
   app.use('/api/produtos', rotasProdutos(db, sessoes));
-  app.use('/api/clientes', rotasClientes(db, sessoes, { relogio, cripto, logger }));
+  app.use('/api/clientes', rotasClientes(db, sessoes, { relogio, cripto, logger, aoMudarClientes }));
   app.use('/api/equipe', rotasEquipe(db, sessoes, { hashSenha }));
   app.use('/api/senha', rotasSenha(db, sessoes, { limitadores, bloqueio, hashSenha, email, appUrl, relogio, logger, agendar }));
 

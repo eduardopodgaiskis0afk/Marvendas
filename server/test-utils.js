@@ -1,13 +1,16 @@
 import { abrirBanco } from './db.js';
 import { criarApp } from './app.js';
+import { MIGRACOES } from './bancos.js';
+import { abrirBanco as abrirBancoDe } from './db.js';
 
 export const ORIGEM = 'http://localhost:5173';
 
 // Sobe o app numa porta livre com banco em memória. `relogio` (opcional) fixa a hora do servidor.
 // Cada usuário tem o seu próprio cookie de sessão ("jar").
 export async function subir(relogio, opcoes = {}) {
-  const db = opcoes.db ?? abrirBanco(':memory:');
-  const { app } = criarApp({ db, origens: [ORIGEM], ...(relogio && { relogio }), ...opcoes });
+  const db = opcoes.db ?? abrirBanco(':memory:');                 // privado.db
+  const plataforma = opcoes.plataforma ?? abrirBancoDe(':memory:', MIGRACOES.plataforma); // plataforma.db
+  const { app } = criarApp({ db, plataforma, origens: [ORIGEM], ...(relogio && { relogio }), ...opcoes });
   const servidor = await new Promise((ok) => { const s = app.listen(0, () => ok(s)); });
   const base = `http://127.0.0.1:${servidor.address().port}`;
 
@@ -42,7 +45,7 @@ export async function subir(relogio, opcoes = {}) {
     return chamar;
   };
 
-  return { db, app, novoUsuario, entrar, fechar: () => servidor.close(), base };
+  return { db, plataforma, app, novoUsuario, entrar, fechar: () => servidor.close(), base };
 }
 
 export const novoProduto = async (u, extra = {}) =>
