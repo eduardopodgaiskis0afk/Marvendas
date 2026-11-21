@@ -39,6 +39,10 @@ const POLITICA = {
   'GET /api/despesas': 'despesas:ler',
   'POST /api/despesas': 'despesas:escrever',
   'DELETE /api/despesas/:id': 'despesas:escrever',
+  'GET /api/cofre': 'cofre:gerenciar',
+  'PUT /api/cofre/:tipo': 'cofre:gerenciar',
+  'DELETE /api/cofre/:tipo': 'cofre:gerenciar',
+  'POST /api/cofre/:tipo/testar': 'cofre:gerenciar',
 
   'GET /api/equipe': 'equipe:gerenciar',
   'POST /api/equipe': 'equipe:gerenciar',

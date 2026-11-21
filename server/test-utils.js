@@ -3,9 +3,14 @@ import { criarApp } from './app.js';
 import { MIGRACOES } from './bancos.js';
 import { abrirBanco as abrirBancoDe } from './db.js';
 import { criarPonte } from './lib/ponte.js';
+import { criarCofre } from './lib/cofre.js';
+import { criarCripto } from './lib/cripto.js';
 
 // Chave FIXA e pública, só para testes (mesma ideia do .env.test)
 export const CHAVE_PONTE_TESTE = Buffer.from('chave-da-ponte-somente-para-testes-0123456789').toString('base64');
+
+// Chave FIXA só para testes (do cofre; diferente da de dados)
+export const CHAVE_COFRE_TESTE = Buffer.from('chave-do-cofre-somente-para-testes-9876543210').toString('base64');
 
 export const ORIGEM = 'http://localhost:5173';
 
@@ -15,7 +20,8 @@ export async function subir(relogio, opcoes = {}) {
   const db = opcoes.db ?? abrirBanco(':memory:');                 // privado.db
   const plataforma = opcoes.plataforma ?? abrirBancoDe(':memory:', MIGRACOES.plataforma); // plataforma.db
   const ponte = opcoes.ponte ?? criarPonte({ chave: CHAVE_PONTE_TESTE, relogio: relogio ?? (() => new Date()) });
-  const { app } = criarApp({ db, plataforma, origens: [ORIGEM], ...(relogio && { relogio }), ponte, ...opcoes });
+  const cofre = opcoes.cofre ?? criarCofre({ db, cripto: criarCripto({ chave: CHAVE_COFRE_TESTE }), relogio: relogio ?? (() => new Date()) });
+  const { app } = criarApp({ db, plataforma, origens: [ORIGEM], ...(relogio && { relogio }), ponte, cofre, ...opcoes });
   const servidor = await new Promise((ok) => { const s = app.listen(0, () => ok(s)); });
   const base = `http://127.0.0.1:${servidor.address().port}`;
 

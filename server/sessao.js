@@ -70,7 +70,7 @@ export function criarSessoes(db, { producao = false, origens = [], relogio = () 
       const agora = ponte ? relogio() : new Date();
       if (s.expiraEm > agora.toISOString() && (!ponte || s.ociosoAte > agora.toISOString())) {
         if (ponte) renovarOcioso.run(new Date(Math.min(agora.getTime() + OCIOSO_PONTE_MS, new Date(s.expiraEm).getTime())).toISOString(), s.sessaoId);
-        req.usuario = { id: s.id, nome: s.nome, email: s.email, papel: s.papel, contaId: s.contaId };
+        req.usuario = { id: s.id, nome: s.nome, email: s.email, papel: s.papel, contaId: s.contaId, origem: s.origem };
       }
     }
     next();

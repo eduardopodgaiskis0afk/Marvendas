@@ -116,7 +116,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Verificação:* testes de API + navegador (criar plano no ADM → aparece na vitrine).
   - Dependências: T14 · Arquivos: `server/routes/adm/planos.js`, `server/routes/publico/vitrine.js`, `src/pages/vitrine/*`
 
-- [ ] **T16: Cofre de credenciais write-only + `audit_log`** (M)
+- [x] **T16: Cofre de credenciais write-only + `audit_log`** (M)
+  - Feito: `lib/cofre.js` (API só definir/revogar/status/usar/registrarTeste), chave própria `CHAVE_COFRE` (≠ dados; obrigatória em produção), migração 011 (cifrado AAD conta+tipo, apagado ao revogar, eventos append-only), rotas `/api/cofre` (senha atual exigida; ponte dispensa), publica `pagamento_configurado`. Mutação: 8/8 reais mortas. UI das credenciais vem na T28.
   - *Aceite:* AES-256-GCM, AAD `cofre:{conta}:{campo}`, chave própria; só **substituir/revogar/testar conexão**; a API devolve "configurado em …"; **nenhuma** rota, log ou exportação devolve segredo; `api-adm` não tem a chave; cada uso do segredo gera `cofre_uso` sem valor; `logger` remove `key/apikey/access_token`.
   - *Verificação:* testes + grep de segredos em logs e bytes do banco + mutação (função que devolve segredo deve quebrar teste).
   - Dependências: T12 · Arquivos: `server/lib/cofre.js`, `server/routes/app/integracoes.js`, `server/lib/logger.js`

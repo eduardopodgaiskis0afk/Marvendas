@@ -12,3 +12,4 @@ server/.env.adm
 .chave-adm-dev
 .emails-dev-adm/
 .chave-ponte-dev
+.chave-cofre-dev

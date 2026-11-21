@@ -5,6 +5,7 @@ import { caminhoLegado, diretorioDeDados, portaDe, verificarAmbiente } from './c
 import { criarApp } from './app.js';
 import { carregarChavePonte, criarPonte } from './lib/ponte.js';
 import { criarCripto } from './lib/cripto.js';
+import { criarCofre, carregarChaveCofre } from './lib/cofre.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarLogger } from './lib/logger.js';
 import { criarEmailArquivo, criarEmailNulo, criarEmailSmtp } from './lib/email.js';
@@ -71,6 +72,7 @@ if (PRODUCAO && process.env.TRUST_PROXY === undefined) {
   logger.warn('trust_proxy_nao_configurado', { aviso: 'TRUST_PROXY ausente em produção: se houver proxy/CDN à frente, defina o nº de proxies; se o servidor for exposto direto, ignore.' });
 }
 
+const cofre = criarCofre({ db, cripto: criarCripto(carregarChaveCofre({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-cofre-dev'), logger })) });
 const ponte = criarPonte({ chave: carregarChavePonte({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-ponte-dev'), logger }) });
 
 const { app } = criarApp({
@@ -79,6 +81,7 @@ const { app } = criarApp({
   origens: ORIGENS,
   producao: PRODUCAO,
   cripto,
+  cofre,
   logger,
   email,
   appUrl: APP_URL,

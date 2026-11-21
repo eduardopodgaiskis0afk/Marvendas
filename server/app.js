@@ -10,13 +10,14 @@ import { rotasSenha } from './routes/senha.js';
 import { rotasPonte } from './routes/ponte.js';
 import { rotasDashboard } from './routes/dashboard.js';
 import { rotasDespesas } from './routes/despesas.js';
+import { rotasCofre } from './routes/cofre.js';
 import { criarEmailNulo } from './lib/email.js';
 import { validarNovaConta, EMAIL_MAX, SENHA_MAX_BYTES } from './lib/conta.js';
 import { criarCripto, chavesDoAmbiente } from './lib/cripto.js';
 import { criarLogger } from './lib/logger.js';
 import { abrirBanco } from './db.js';
 import { MIGRACOES } from './bancos.js';
-import { garantirConta, publicarUso } from './lib/plataforma.js';
+import { garantirConta, publicarUso, publicarServico } from './lib/plataforma.js';
 import {
   criarBloqueioConta, criarLimitadores, conviteConfere, mensagemBloqueio, modoCadastro, tratadoresDeErro,
 } from './seguranca.js';
@@ -39,6 +40,8 @@ export function criarApp({
   registrarErro = (e) => logger.erro('erro_interno', { erro: e }),
   email = criarEmailNulo(logger),          // provedor de e-mail (SMTP em produção; veja lib/email.js)
   appUrl = 'http://localhost:5173',        // endereço PÚBLICO do app: base dos links enviados por e-mail
+  cofre,                  // cofre de credenciais (lib/cofre.js); sem ele a rota nem existe
+  testadores = {},        // { tipo: async (segredo) => ({ ok }) }: testes de conexão por tipo de credencial
   ponte,                  // ponte de identidade do Super ADM (lib/ponte.js); sem ela a rota nem existe
   // Trabalho que não pode atrasar a resposta (envio de e-mail): roda depois de responder. Injetável nos testes.
   agendar = (tarefa) => { setImmediate(() => { Promise.resolve().then(tarefa).catch((e) => registrarErro(e)); }); },
@@ -190,6 +193,12 @@ export function criarApp({
   app.use('/api/equipe', rotasEquipe(db, sessoes, { hashSenha }));
   app.use('/api/dashboard', rotasDashboard(db, sessoes, { relogio }));
   app.use('/api/despesas', rotasDespesas(db, sessoes, { relogio }));
+  if (cofre) {
+    const aoMudarCofre = (contaId, tipo, configurado) => {
+      if (tipo === 'pagamento_token') seguro('publicar_servico_falhou', () => publicarServico(plataforma, contaId, 'pagamento_configurado', configurado ? 1 : 0, relogio()));
+    };
+    app.use('/api/cofre', rotasCofre(db, sessoes, { cofre, testadores, limitadores, aoMudarCofre, logger }));
+  }
   app.use('/api/senha', rotasSenha(db, sessoes, { limitadores, bloqueio, hashSenha, email, appUrl, relogio, logger, agendar }));
 
   if (ponte) app.use('/api/ponte', rotasPonte(db, sessoes, { ponte, limitadores, relogio, logger }));
