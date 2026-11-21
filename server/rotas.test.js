@@ -32,6 +32,9 @@ const POLITICA = {
   'DELETE /api/clientes/:id': 'clientes:excluir',
   'GET /api/clientes/:id/exportar': 'clientes:exportar',
   'POST /api/clientes/:id/anonimizar': 'clientes:anonimizar',
+  'GET /api/clientes/csv': 'clientes:exportar',
+  'POST /api/clientes/importar': 'clientes:escrever',
+  'POST /api/clientes/excluir-lote': 'clientes:excluir',
 
   'POST /api/ponte/entrar': 'bilhete', // autenticada pelo bilhete assinado (lib/ponte.js), não por sessão
 

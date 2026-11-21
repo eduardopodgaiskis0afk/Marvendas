@@ -87,7 +87,10 @@ export function criarApp({
   app.use(cors({ origin: origens, credentials: true }));
   // Dados de clientes e de sessão nunca devem ficar em cache de navegador/proxy
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-  app.use(express.json({ limit: '10kb' }));
+  // Só a importação de CSV (até 500 linhas) aceita corpo maior; o resto da API fica em 10 KB
+  const jsonPadrao = express.json({ limit: '10kb' });
+  const jsonImportacao = express.json({ limit: '400kb' });
+  app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/clientes/importar' ? jsonImportacao : jsonPadrao)(req, res, next));
   app.use(sessoes.verificarOrigem);
   app.use(sessoes.carregarSessao);
 

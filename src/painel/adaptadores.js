@@ -19,6 +19,9 @@ export function clienteDaApi(c) {
     contato: c.contato ?? '',
     produtoId: c.produtoId === null ? '' : String(c.produtoId),
     dataVencimento: c.vencimento,
+    notificacoes: c.notificacoes !== false,
+    telas: c.telas ?? null,
+    notas: c.notas ?? '',
     diasRestantes: c.diasRestantes, // calculado pelo servidor (dia de São Paulo)
     renovadoEm: c.renovadoEm,
     criadoEm: c.criadoEm,

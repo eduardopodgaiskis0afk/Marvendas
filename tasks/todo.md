@@ -168,7 +168,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Aceite:* cards (Total, Inadimplentes, Ativos, Expiram hoje), Resumo Financeiro (Recebido, Despesas, Lucro Real, A Receber), gráficos; **uma só definição de cada métrica** no servidor, fuso SP; base semeada com valores conhecidos bate com o esperado; estado vazio **sem `Infinity`/NaN**; Despesas = lançamento mínimo (descrição, valor, data, categoria).
   - Dependências: T23 · Arquivos: `server/services/metricas.js`, `server/routes/dashboard.js`, `server/routes/despesas.js`, `src/pages/main/Dashboard.jsx`
 
-- [ ] **T25: Clientes completo** (M)
+- [x] **T25: Clientes completo** (M)
+  - Feito: campos notificações/telas/notas/vencimento manual (migração 012), CSV seguro (`lib/csv.js`: fórmula neutralizada, ≤300 mil caracteres, sem byte nulo), `GET /api/clientes/csv`, `POST /api/clientes/importar` (prévia + confirmar, ≤500, dedupe de contato), `POST /api/clientes/excluir-lote`, teste de que o cliente final não tem login. Mutação 12/12. **Pendente:** regra de limite de clientes (depende da T18).
   - *Aceite:* campos (WhatsApp, vencimento, `notificações` Sim/Não, plano, nº de telas, notas, dados de acesso **cifrados**), filtros por vencimento, busca, **import/export CSV seguro** (lotes ≤ 500, proteção a fórmula, mesma regra de limite, pré-visualização); **sem** código de acesso nem "URL de login do cliente"; teste de que **não existe rota de login do cliente final**.
   - Dependências: T18, T23 · Arquivos: `server/routes/clientes.js`, `server/lib/csv.js`, `src/pages/main/Clientes.jsx`
 

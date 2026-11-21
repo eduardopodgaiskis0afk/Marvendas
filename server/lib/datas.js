@@ -1,5 +1,12 @@
 // Datas de vencimento são "datas de calendário" (YYYY-MM-DD) no fuso do negócio, decididas no
 // servidor. Nunca dependem do relógio/fuso do navegador do usuário.
+// 'YYYY-MM-DD' que existe de verdade no calendário (2026-02-30 não passa)
+export function dataValida(texto) {
+  if (typeof texto !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(texto)) return false;
+  const [a, m, d] = texto.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d)).toISOString().slice(0, 10) === texto;
+}
+
 export const FUSO_NEGOCIO = 'America/Sao_Paulo';
 
 const REGEX_DATA = /^\d{4}-\d{2}-\d{2}$/;

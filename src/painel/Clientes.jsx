@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { CalendarClock, Eye, Pencil, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
+import { BellOff, CalendarClock, Download, Eye, Pencil, Plus, RefreshCw, Trash2, Upload, Users } from 'lucide-react';
 import { chamarApi } from '../api.js';
 import { formatarData, formatarContato } from '../lib/datas.js';
 import { formatarReais } from '../lib/dinheiro.js';
@@ -9,11 +9,12 @@ import DataTable from '../ui/DataTable.jsx';
 import Modal from '../ui/Modal.jsx';
 import { useToast } from '../ui/toast.js';
 import { clienteDaApi } from './adaptadores.js';
+import ImportarClientes from './ImportarClientes.jsx';
 
 const validarEmail = (valor) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
 // Quantos dias antes do vencimento o cliente conta como "vencendo"
 const DIAS_ALERTA = 3;
-const FILTROS = [{ id: 'todos', rotulo: 'Todos' }, { id: 'vencendo', rotulo: 'Vencidos e vencendo' }, { id: 'renovados', rotulo: 'Renovados' }];
+const FILTROS = [{ id: 'todos', rotulo: 'Todos' }, { id: 'hoje', rotulo: 'Vencem hoje' }, { id: 'vencendo', rotulo: 'Vencidos e vencendo' }, { id: 'renovados', rotulo: 'Renovados' }];
 
 // Selo do vencimento: cor e texto conforme os dias restantes (calculados pelo servidor, dia de São Paulo).
 function SeloVencimento({ dias }) {
@@ -32,6 +33,12 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   const [nome, setNome] = useState('');
   const [contato, setContato] = useState('');
   const [produtoId, setProdutoId] = useState('');
+  const [vencimento, setVencimento] = useState('');
+  const [notificacoes, setNotificacoes] = useState(true);
+  const [telas, setTelas] = useState('');
+  const [notas, setNotas] = useState('');
+  const [importando, setImportando] = useState(false);
+  const [loteExcluir, setLoteExcluir] = useState(null); // { ids, limpar }
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [renovandoId, setRenovandoId] = useState(null);
@@ -44,10 +51,10 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   const vencendo = (c) => c.diasRestantes !== null && c.diasRestantes <= DIAS_ALERTA;
   const totalVencendo = clientes.filter(vencendo).length;
   const totalRenovados = clientes.filter((c) => c.renovadoEm).length;
-  const linhas = filtro === 'vencendo' ? clientes.filter(vencendo) : filtro === 'renovados' ? clientes.filter((c) => c.renovadoEm) : clientes;
+  const linhas = filtro === 'vencendo' ? clientes.filter(vencendo) : filtro === 'hoje' ? clientes.filter((c) => c.diasRestantes === 0) : filtro === 'renovados' ? clientes.filter((c) => c.renovadoEm) : clientes;
 
-  const abrirNovo = () => { setEditandoId(null); setNome(''); setContato(''); setProdutoId(''); setErro(''); setFormAberto(true); };
-  const abrirEdicao = (c) => { setEditandoId(c.id); setNome(c.nome); setContato(formatarContato(c.contato)); setProdutoId(c.produtoId); setErro(''); setFormAberto(true); };
+  const abrirNovo = () => { setEditandoId(null); setNome(''); setContato(''); setProdutoId(''); setVencimento(''); setNotificacoes(true); setTelas(''); setNotas(''); setErro(''); setFormAberto(true); };
+  const abrirEdicao = (c) => { setEditandoId(c.id); setNome(c.nome); setContato(formatarContato(c.contato)); setProdutoId(c.produtoId); setVencimento(c.dataVencimento ?? ''); setNotificacoes(c.notificacoes); setTelas(c.telas ?? ''); setNotas(c.notas ?? ''); setErro(''); setFormAberto(true); };
   const fecharForm = () => { setFormAberto(false); setErro(''); };
 
   const salvar = async (evento) => {
@@ -56,13 +63,18 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
     if (!nome.trim()) return setErro('Informe o nome do cliente.');
     if (contato.trim().includes('@') && !validarEmail(contato.trim())) return setErro('Informe um e-mail válido ou um número de telefone.');
     if (!produtoId) return setErro('Selecione um plano.');
+    const nTelas = telas === '' ? null : Number(telas);
+    if (nTelas !== null && (!Number.isInteger(nTelas) || nTelas < 1 || nTelas > 99)) return setErro('O número de telas deve ficar entre 1 e 99.');
 
     setSalvando(true);
     setErro('');
     // O servidor normaliza o telefone e calcula o vencimento; aqui só vai o que foi digitado
     const { ok, dados } = await chamarApi(editandoId ? `/api/clientes/${editandoId}` : '/api/clientes', {
       metodo: editandoId ? 'PUT' : 'POST',
-      corpo: { nome: nome.trim(), contato: contato.trim(), produtoId: Number(produtoId) },
+      corpo: {
+        nome: nome.trim(), contato: contato.trim(), produtoId: Number(produtoId), notificacoes, telas: nTelas, notas: notas.trim() || null,
+        ...(vencimento && { vencimento }),
+      },
     });
     setSalvando(false);
     if (!ok) return setErro(dados?.erro || 'Não foi possível salvar o cliente.');
@@ -101,19 +113,59 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
     else avisar(dados?.erro || 'Não foi possível renovar o cliente.', 'erro');
   };
 
+  const exportarCsv = async () => {
+    try {
+      const r = await fetch('/api/clientes/csv', { credentials: 'same-origin' });
+      if (!r.ok) throw new Error('falhou');
+      const url = URL.createObjectURL(await r.blob());
+      Object.assign(document.createElement('a'), { href: url, download: 'clientes.csv' }).click();
+      URL.revokeObjectURL(url);
+    } catch { avisar('Não foi possível exportar os clientes.', 'erro'); }
+  };
+
+  const removerLote = async () => {
+    setExcluindo(true);
+    const { ok, dados } = await chamarApi('/api/clientes/excluir-lote', { metodo: 'POST', corpo: { ids: loteExcluir.ids.map(Number) } });
+    setExcluindo(false);
+    if (ok) {
+      const fora = new Set(loteExcluir.ids);
+      definirClientes((atual) => atual.filter((c) => !fora.has(c.id)));
+      loteExcluir.limpar();
+      avisar(`${dados.excluidos} cliente${dados.excluidos === 1 ? '' : 's'} removido${dados.excluidos === 1 ? '' : 's'}.`, 'sucesso');
+    } else avisar(dados?.erro || 'Não foi possível remover os clientes.', 'erro');
+    setLoteExcluir(null);
+  };
+
+  const depoisDeImportar = async (n) => {
+    setImportando(false);
+    const { ok, dados } = await chamarApi('/api/clientes');
+    if (ok) definirClientes(dados.map(clienteDaApi));
+    avisar(`${n} cliente${n === 1 ? '' : 's'} importado${n === 1 ? '' : 's'}.`, 'sucesso');
+  };
+
   const colunas = [
     { id: 'nome', rotulo: 'Cliente', valor: (c) => c.nome, render: (c) => <span className="font-medium">{c.nome}</span> },
     { id: 'contato', rotulo: 'WhatsApp / contato', valor: (c) => formatarContato(c.contato), render: (c) => formatarContato(c.contato) || <span className="text-fg-subtle">—</span> },
     { id: 'plano', rotulo: 'Plano', valor: (c) => planoDe(c)?.nome, render: (c) => planoDe(c)?.nome ?? <span className="text-fg-subtle">Plano removido</span> },
     { id: 'valor', rotulo: 'Valor', valor: (c) => planoDe(c)?.valor, render: (c) => (planoDe(c) ? formatarReais(Math.round(planoDe(c).valor * 100)) : '—'), alinhar: 'right' },
     { id: 'vencimento', rotulo: 'Vencimento', valor: (c) => c.dataVencimento, render: (c) => <div className="flex flex-wrap items-center gap-2"><span>{c.dataVencimento ? formatarData(c.dataVencimento) : '—'}</span><SeloVencimento dias={c.diasRestantes} /></div> },
+    { id: 'notificacoes', rotulo: 'Notificações', valor: (c) => (c.notificacoes ? 'Sim' : 'Não'), render: (c) => (c.notificacoes ? <Selo tom="sucesso">Sim</Selo> : <Selo tom="alerta"><BellOff className="mr-1 inline h-3 w-3" aria-hidden="true" />Não</Selo>) },
+    { id: 'telas', rotulo: 'Telas', valor: (c) => c.telas ?? 0, render: (c) => c.telas ?? <span className="text-fg-subtle">—</span>, alinhar: 'right', oculta: true },
+    { id: 'notas', rotulo: 'Notas', valor: (c) => c.notas, render: (c) => (c.notas ? <span className="block max-w-48 truncate" title={c.notas}>{c.notas}</span> : <span className="text-fg-subtle">—</span>), oculta: true },
     { id: 'renovado', rotulo: 'Renovado em', valor: (c) => c.renovadoEm, render: (c) => (c.renovadoEm ? new Date(c.renovadoEm).toLocaleDateString('pt-BR') : <span className="text-fg-subtle">—</span>), oculta: true },
   ];
 
   const botaoNovo = podeEscrever && <Botao onClick={abrirNovo}><Plus className="h-4 w-4" aria-hidden="true" />Adicionar cliente</Botao>;
+  const acoesPagina = podeEscrever ? (
+    <>
+      <Botao variante="neutro" onClick={exportarCsv}><Download className="h-4 w-4" aria-hidden="true" />Exportar</Botao>
+      <Botao variante="neutro" onClick={() => setImportando(true)}><Upload className="h-4 w-4" aria-hidden="true" />Importar</Botao>
+      {botaoNovo}
+    </>
+  ) : null;
 
   return (
-    <Pagina titulo="Clientes" descricao="Quem recebe as suas cobranças e quando cada um vence." acoes={botaoNovo}>
+    <Pagina titulo="Clientes" descricao="Quem recebe as suas cobranças e quando cada um vence." acoes={acoesPagina}>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <CartaoNumero rotulo="Total de clientes" valor={clientes.length} Icone={Users} />
         <CartaoNumero rotulo="Vencidos e vencendo" valor={totalVencendo} Icone={CalendarClock} tom="alerta" detalhe={`Vencidos ou nos próximos ${DIAS_ALERTA} dias`} />
@@ -122,6 +174,8 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
 
       <DataTable
         colunas={colunas} linhas={linhas} chave={(c) => c.id} erro={erroCarga} descricao="Lista de clientes" prefsId="clientes"
+        selecionavel={podeEscrever}
+        lote={(ids, limpar) => <Botao variante="perigo" onClick={() => setLoteExcluir({ ids, limpar })}><Trash2 className="h-4 w-4" aria-hidden="true" />Excluir selecionados</Botao>}
         textoBusca={(c) => `${c.nome} ${formatarContato(c.contato)} ${planoDe(c)?.nome ?? ''}`}
         barra={(
           <div role="tablist" aria-label="Filtro de clientes" className="inline-flex rounded-lg border border-line bg-surface p-0.5">
@@ -149,7 +203,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
       />
 
       {formAberto && (
-        <Modal titulo={editandoId ? 'Editar cliente' : 'Adicionar cliente'} descricao="O vencimento é calculado pelo plano escolhido." aoFechar={fecharForm}
+        <Modal titulo={editandoId ? 'Editar cliente' : 'Adicionar cliente'} descricao="Sem vencimento informado, ele é calculado pelo plano escolhido." aoFechar={fecharForm}
           rodape={<><Botao variante="neutro" onClick={fecharForm}>Cancelar</Botao><Botao type="submit" form="form-cliente" carregando={salvando} disabled={produtos.length === 0}>{editandoId ? 'Salvar alterações' : 'Salvar cliente'}</Botao></>}>
           <form id="form-cliente" onSubmit={salvar} className="space-y-4">
             <Campo id="cli-nome" rotulo="Nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome do cliente" data-foco-inicial />
@@ -161,6 +215,18 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
                 {produtos.map((p) => <option key={p.id} value={p.id}>{p.nome} · {formatarReais(Math.round(p.valor * 100))}</option>)}
               </select>
               {produtos.length === 0 && <p className="mt-1 text-xs text-warn">Cadastre um plano antes de adicionar clientes.</p>}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo id="cli-venc" rotulo="Vencimento" type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} ajuda="Opcional." />
+              <Campo id="cli-telas" rotulo="Nº de telas" type="number" min="1" max="99" value={telas} onChange={(e) => setTelas(e.target.value)} ajuda="Opcional." />
+            </div>
+            <label className="flex items-center gap-2 text-sm text-fg">
+              <input type="checkbox" checked={notificacoes} onChange={(e) => setNotificacoes(e.target.checked)} className="h-4 w-4 accent-[rgb(var(--primary))]" />
+              Enviar notificações automáticas a este cliente
+            </label>
+            <div>
+              <label htmlFor="cli-notas" className="mb-1.5 block text-sm font-medium text-fg">Notas</label>
+              <textarea id="cli-notas" value={notas} onChange={(e) => setNotas(e.target.value)} maxLength={500} rows={3} placeholder="Opcional" className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
             </div>
             {erro && <Aviso tom="erro">{erro}</Aviso>}
           </form>
@@ -174,6 +240,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
               ['Cliente', detalhe.nome], ['Contato', formatarContato(detalhe.contato) || '—'], ['Plano', planoDe(detalhe)?.nome ?? 'Plano removido'],
               ['Valor', planoDe(detalhe) ? formatarReais(Math.round(planoDe(detalhe).valor * 100)) : '—'],
               ['Vencimento', detalhe.dataVencimento ? formatarData(detalhe.dataVencimento) : 'Sem vencimento'],
+              ['Notificações', detalhe.notificacoes ? 'Ativas' : 'Desligadas'], ['Telas', detalhe.telas ?? '—'], ['Notas', detalhe.notas || '—'],
               ['Última renovação', detalhe.renovadoEm ? new Date(detalhe.renovadoEm).toLocaleDateString('pt-BR') : 'Nunca renovado'],
               ['Cadastrado em', detalhe.criadoEm && !Number.isNaN(new Date(detalhe.criadoEm).getTime()) ? new Date(detalhe.criadoEm).toLocaleDateString('pt-BR') : '—'],
             ].map(([rotulo, valor]) => <div key={rotulo}><dt className="text-fg-subtle">{rotulo}</dt><dd className="mt-0.5 font-medium text-fg">{valor}</dd></div>)}
@@ -181,6 +248,8 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
         </Modal>
       )}
 
+      {importando && <ImportarClientes aoFechar={() => setImportando(false)} aoImportar={depoisDeImportar} />}
+      {loteExcluir && <Confirmar titulo="Excluir selecionados" perigo rotuloConfirmar="Excluir" carregando={excluindo} aoCancelar={() => setLoteExcluir(null)} aoConfirmar={removerLote} texto={`Remover ${loteExcluir.ids.length} cliente${loteExcluir.ids.length === 1 ? '' : 's'}? Os dados ficam retidos por 30 dias e depois são anonimizados.`} />}
       {excluir && <Confirmar titulo="Remover cliente" perigo rotuloConfirmar="Remover" carregando={excluindo} aoCancelar={() => setExcluir(null)} aoConfirmar={remover} texto={`Remover ${excluir.nome}? Os dados ficam retidos por 30 dias e depois são anonimizados, conforme a política de privacidade.`} />}
     </Pagina>
   );

@@ -1,7 +1,8 @@
 import express from 'express';
 import { exigirPermissao } from '../permissoes.js';
 import { normalizarContato } from '../lib/contato.js';
-import { calcularVencimento, diferencaDias, hoje, novoVencimento } from '../lib/datas.js';
+import { calcularVencimento, dataValida, diferencaDias, hoje, novoVencimento } from '../lib/datas.js';
+import { montarRotasLote } from './clientes-lote.js';
 import { lerContato, protegerContato, SQL_ANONIMIZAR } from '../lib/protecao-dados.js';
 
 // Valida o corpo de criação/edição. Devolve { dados } ou { erro }.
@@ -16,7 +17,19 @@ export function validarCliente(corpo) {
   if (!Number.isSafeInteger(produtoId) || produtoId < 1) {
     return { erro: 'Selecione um produto.' };
   }
-  return { dados: { nome: nome.trim(), contato: c.valor, produtoId } };
+  // Opcionais: undefined = não mexer (na edição); null = limpar
+  const { notificacoes, telas, notas, vencimento } = corpo;
+  if (notificacoes !== undefined && typeof notificacoes !== 'boolean') return { erro: 'Notificações deve ser sim ou não.' };
+  if (telas !== undefined && telas !== null && (!Number.isInteger(telas) || telas < 1 || telas > 99)) return { erro: 'O número de telas deve estar entre 1 e 99.' };
+  if (notas !== undefined && notas !== null && (typeof notas !== 'string' || notas.length > 500)) return { erro: 'As notas podem ter até 500 caracteres.' };
+  if (vencimento !== undefined && vencimento !== null && vencimento !== '' && !dataValida(vencimento)) return { erro: 'Informe um vencimento válido.' };
+  return {
+    dados: {
+      nome: nome.trim(), contato: c.valor, produtoId, notificacoes, telas,
+      notas: typeof notas === 'string' ? (notas.trim() || null) : notas,
+      vencimento: vencimento || undefined,
+    },
+  };
 }
 
 // SQLite grava 'YYYY-MM-DD HH:MM:SS' em UTC; a API devolve ISO 8601 de verdade.
@@ -39,6 +52,9 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
       contato,
       ...(indisponivel && { contatoIndisponivel: true }),
       produtoId: l.produto_id,
+      notificacoes: l.notificacoes === 1,
+      telas: l.telas,
+      notas: l.notas,
       vencimento: l.vencimento,       // 'YYYY-MM-DD' ou null (produto sem validade)
       // Dias até vencer (negativo = vencido), contados no calendário de São Paulo. null = não vence.
       diasRestantes: l.vencimento ? diferencaDias(hojeSP, l.vencimento) : null,
@@ -56,10 +72,10 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
   );
   const produtoDoDono = db.prepare('SELECT id, dias_validade, valor_centavos FROM produtos WHERE id = ? AND owner_id = ?');
   const inserir = db.prepare(
-    'INSERT INTO clientes (owner_id, nome, contato, contato_hash, produto_id, vencimento) VALUES (?, ?, ?, ?, ?, ?)'
+    'INSERT INTO clientes (owner_id, nome, contato, contato_hash, produto_id, vencimento, notificacoes, telas, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
   );
   const atualizar = db.prepare(
-    `UPDATE clientes SET nome = ?, contato = ?, contato_hash = ?, produto_id = ?, vencimento = ?
+    `UPDATE clientes SET nome = ?, contato = ?, contato_hash = ?, produto_id = ?, vencimento = ?, notificacoes = ?, telas = ?, notas = ?
      WHERE id = ? AND owner_id = ? AND excluido_em IS NULL`
   );
   // Compare-and-swap: só renova se o cliente AINDA estiver no vencimento que o usuário viu.
@@ -92,6 +108,8 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     res.json(listar.all(req.usuario.contaId).map((l) => paraApi(l, hoje(relogio()))));
   });
 
+  montarRotasLote(router, { db, cripto, relogio, validarCliente, listar, inserir, excluir, aoMudarClientes });
+
   router.post('/', exigirPermissao('clientes:escrever'), (req, res) => {
     const { dados, erro } = validarCliente(req.body);
     if (erro) return res.status(400).json({ erro });
@@ -101,9 +119,10 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     if (!produto) return res.status(400).json({ erro: 'Produto inválido.' });
 
     // O servidor calcula o vencimento; o cliente HTTP nunca envia a data
-    const vencimento = calcularVencimento(produto.dias_validade, relogio());
+    // (o admin pode informar um vencimento; sem ele, o servidor calcula pelo plano)
+    const vencimento = dados.vencimento ?? calcularVencimento(produto.dias_validade, relogio());
     const { contato, contatoHash } = protegerContato(cripto, dados.contato, req.usuario.contaId);
-    const info = inserir.run(req.usuario.contaId, dados.nome, contato, contatoHash, dados.produtoId, vencimento);
+    const info = inserir.run(req.usuario.contaId, dados.nome, contato, contatoHash, dados.produtoId, vencimento, dados.notificacoes === false ? 0 : 1, dados.telas ?? null, dados.notas ?? null);
     aoMudarClientes(req.usuario.contaId);
     return res.status(201).json(paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId), hoje(relogio())));
   });
@@ -125,9 +144,16 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
       return res.status(400).json({ erro: 'Produto inválido.' });
     }
     // (mesmo produto, mesmo arquivado: mantém o vencimento e deixa editar nome/contato)
+    if (dados.vencimento) vencimento = dados.vencimento;
 
     const { contato, contatoHash } = protegerContato(cripto, dados.contato, req.usuario.contaId);
-    atualizar.run(dados.nome, contato, contatoHash, dados.produtoId, vencimento, req.clienteId, req.usuario.contaId);
+    atualizar.run(
+      dados.nome, contato, contatoHash, dados.produtoId, vencimento,
+      dados.notificacoes === undefined ? atual.notificacoes : (dados.notificacoes ? 1 : 0),
+      dados.telas === undefined ? atual.telas : dados.telas,
+      dados.notas === undefined ? atual.notas : dados.notas,
+      req.clienteId, req.usuario.contaId,
+    );
     return res.json(paraApi(buscar.get(req.clienteId, req.usuario.contaId), hoje(relogio())));
   });
 

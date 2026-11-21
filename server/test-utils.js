@@ -37,7 +37,8 @@ export async function subir(relogio, opcoes = {}) {
       const set = resp.headers.get('set-cookie');
       if (set) cookie = set.split(';')[0];
       const texto = await resp.text();
-      return { status: resp.status, corpo: texto ? JSON.parse(texto) : null };
+      const json = (resp.headers.get('content-type') || '').includes('json');
+      return { status: resp.status, corpo: texto && json ? JSON.parse(texto) : null, texto };
     };
   };
 

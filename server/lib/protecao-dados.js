@@ -60,7 +60,7 @@ export function protegerContatos(db, cripto) {
 // não têm dado pessoal). Idempotente. Devolve quantas linhas mudaram (0 = não existe nessa conta).
 export const SQL_ANONIMIZAR = `
   UPDATE clientes
-     SET nome = 'Cliente anonimizado', contato = NULL, contato_hash = NULL,
+     SET nome = 'Cliente anonimizado', contato = NULL, contato_hash = NULL, notas = NULL,
          consentimento_whatsapp_em = NULL,
          excluido_em = COALESCE(excluido_em, CURRENT_TIMESTAMP),
          anonimizado_em = COALESCE(anonimizado_em, CURRENT_TIMESTAMP)`;

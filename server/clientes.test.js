@@ -77,12 +77,14 @@ test('criar: telefone vira E.164, vencimento é calculado no servidor, id vem do
   s.fechar();
 });
 
-test('a data de vencimento enviada pelo cliente HTTP é ignorada', async () => {
+test('vencimento: só o campo "vencimento" (válido) do admin vale; outros nomes são ignorados; sem ele o servidor calcula', async () => {
   const s = await subir();
   const ana = await s.novoUsuario('ana@b.com');
   const prod = await novoProduto(ana);
-  const r = await ana('POST', '/api/clientes', { nome: 'Bia Souza', produtoId: prod.id, vencimento: '2099-01-01', dataVencimento: '2099-01-01' });
+  const r = await ana('POST', '/api/clientes', { nome: 'Bia Souza', produtoId: prod.id, dataVencimento: '2099-01-01' });
   assert.equal(r.corpo.vencimento, somarDias(hoje(), 30));
+  const m = await ana('POST', '/api/clientes', { nome: 'Caio', produtoId: prod.id, vencimento: '2099-01-01' });
+  assert.equal(m.corpo.vencimento, '2099-01-01');
   s.fechar();
 });
 
