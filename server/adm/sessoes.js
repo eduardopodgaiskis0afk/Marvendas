@@ -31,7 +31,7 @@ export function criarSessoesAdm(adm, { producao = false, relogio = () => new Dat
 
   const ativas = "revogada_em IS NULL AND expira_em > ? AND ocioso_ate > ?";
 
-  function criar(res, { rede = '', ua = '' } = {}) {
+  function criar(res, { rede = '', ua = '', confirmado = false } = {}) {
     const agora = relogio().getTime();
     const t = iso(agora);
     // limite de sessões simultâneas: as mais antigas caem
@@ -41,8 +41,8 @@ export function criarSessoesAdm(adm, { producao = false, relogio = () => new Dat
     }
     const token = crypto.randomBytes(32).toString('base64url'); // sempre novo: sem fixação de sessão
     adm.prepare(
-      'INSERT INTO adm_sessoes (id_hash, criada_em, expira_em, ocioso_ate, ultimo_uso_em, ua_resumo, rede_aprox) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).run(hashDoToken(token), t, iso(agora + DURACAO_MAX_MS), iso(agora + OCIOSO_MAX_MS), t, ua, rede);
+      'INSERT INTO adm_sessoes (id_hash, criada_em, expira_em, ocioso_ate, ultimo_uso_em, ua_resumo, rede_aprox, step_up_ate) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(hashDoToken(token), t, iso(agora + DURACAO_MAX_MS), iso(agora + OCIOSO_MAX_MS), t, ua, rede, confirmado ? iso(agora + STEP_UP_MS) : null);
     res.cookie(NOME, token, opcoes); // cookie de sessão: sem maxAge, some ao fechar o navegador
     return { expiraEm: iso(agora + DURACAO_MAX_MS) };
   }

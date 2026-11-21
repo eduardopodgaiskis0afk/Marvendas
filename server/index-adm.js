@@ -33,7 +33,15 @@ if (PRODUCAO && process.env.TRUST_PROXY === undefined) {
 
 const ponte = criarPonte({ chave: carregarChavePonte({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-ponte-dev'), logger }) });
 
+// Segundo fator (código do aplicativo): DESLIGADO por padrão nesta fase de desenvolvimento (decisão do dono).
+// Religar: ADM_2FA=ligado no .env.adm e rodar `npm run adm:resgate` para cadastrar o aplicativo.
+const DOIS_FATORES = process.env.ADM_2FA === 'ligado';
+if (!DOIS_FATORES && PRODUCAO) {
+  logger.warn('adm_2fa_desligado', { aviso: 'ATENÇÃO: o login do Super ADM está só com usuário e senha (ADM_2FA desligado). Ligue o 2FA antes de ir para produção.' });
+}
+
 const { app } = criarAppAdm({
+  exigir2fa: DOIS_FATORES,
   adm, plataforma, cripto, email, ponte, logger, producao: PRODUCAO, admUrl: ADM_URL,
   custo: PRODUCAO ? CUSTO_PRODUCAO : Number(process.env.BCRYPT_COST) || CUSTO_PRODUCAO,
   origens: lista(process.env.ADM_ORIGENS, ['http://localhost:5173']),

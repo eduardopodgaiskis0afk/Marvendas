@@ -12,3 +12,14 @@ export function casar(caminho, conhecidos) {
   const limpo = String(caminho).split(/[?#]/)[0].replace(/\/+$/, '') || '/';
   return conhecidos.includes(limpo) ? limpo : null;
 }
+
+// Prefixo de montagem do painel (ex.: "/area"): as telas pensam em "/clientes"; aqui se soma e se remove o prefixo.
+export function relativoDe(real, prefixo) {
+  if (prefixo && (real === prefixo || real.startsWith(`${prefixo}/`))) return real.slice(prefixo.length) || '/';
+  return real;
+}
+export function alvoDe(relativo, prefixo) {
+  const r = caminhoSeguro(relativo);
+  if (!prefixo) return r;
+  return r === '/' ? prefixo : `${prefixo}${r}`;
+}

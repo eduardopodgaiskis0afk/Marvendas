@@ -25,7 +25,7 @@ export function rotasPonte(db, sessoes, { ponte, limitadores, relogio = () => ne
     const u = cfg ? db.prepare("SELECT id, nome, email, papel FROM usuarios WHERE id = ? AND papel = 'admin'").get(cfg.conta_id) : undefined;
     if (!u) return res.status(409).json({ erro: 'Conta de uso próprio não definida neste servidor.' });
 
-    sessoes.iniciar(res, u.id, false); // sessão comum de comprador (12 h, cookie de sessão)
+    sessoes.iniciar(res, u.id, false, { origem: 'ponte' }); // 2 h no máximo e 20 min sem uso (acompanha a do Super Admin)
     logger?.info('ponte_entrada', { conta: u.id });
     return res.json({ id: u.id, nome: u.nome, email: u.email, papel: u.papel });
   });

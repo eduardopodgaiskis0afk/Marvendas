@@ -22,7 +22,7 @@ export function criarNucleo({ adm, cripto, custo = CUSTO_PRODUCAO, relogio = () 
   //  - senha: política forte (e sem conter o usuário/e-mail)
   //  - TOTP: o dono precisa provar que o aplicativo funciona (código atual) antes de a conta existir
   //  - chaves de resgate: devolvidas em claro UMA vez; no banco só hash
-  async function instalar({ username, senha, email, segredoTotp, codigoTotp }) {
+  async function instalar({ username, senha, email, segredoTotp, codigoTotp, exigirTotp = true }) {
     if (configurado()) throw new ErroSetup('O Super ADM já está configurado. Para recuperar o acesso use o painel de segurança ou `npm run adm:resgate`.');
 
     const usuario = normalizarUsuario(username);
@@ -36,7 +36,8 @@ export function criarNucleo({ adm, cripto, custo = CUSTO_PRODUCAO, relogio = () 
     if (problema) throw new ErroSetup(problema);
 
     const agora = relogio();
-    const passo = verificarTotp(segredoTotp, String(codigoTotp ?? ''), { agora });
+    // Com o 2FA desligado o segredo guardado é descartável (ninguém o conhece); religar exige `adm:resgate`.
+    const passo = exigirTotp ? verificarTotp(segredoTotp, String(codigoTotp ?? ''), { agora }) : 0;
     if (passo === null) throw new ErroSetup('Código de 6 dígitos incorreto ou expirado. O aplicativo precisa estar funcionando antes de concluir.');
 
     const senhaHash = await gerarHash(senha, custo);
@@ -185,8 +186,8 @@ export function criarNucleo({ adm, cripto, custo = CUSTO_PRODUCAO, relogio = () 
   }
 
   // Perda total (sem e-mail, sem app, sem chaves): só com acesso ao servidor (npm run adm:resgate).
-  async function resgatarNoServidor({ senha, emailNovo, segredoTotp, codigoTotp }) {
-    const passo = verificarTotp(segredoTotp, String(codigoTotp ?? ''), { agora: relogio() });
+  async function resgatarNoServidor({ senha, emailNovo, segredoTotp, codigoTotp, exigirTotp = true }) {
+    const passo = exigirTotp ? verificarTotp(segredoTotp, String(codigoTotp ?? ''), { agora: relogio() }) : 0;
     if (passo === null) throw new ErroSetup('Código de 6 dígitos incorreto ou expirado.');
     await recuperar({ senha, emailNovo, totpSegredo: segredoTotp, totpPasso: passo });
     return regenerarChaves();

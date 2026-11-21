@@ -17,6 +17,7 @@ import { exigirTerminal, perguntar, perguntarOculto } from './terminal.js';
 verificarAmbiente('adm');
 exigirTerminal();
 
+const DOIS_FATORES = process.env.ADM_2FA === 'ligado';
 const PASTA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PRODUCAO = process.env.NODE_ENV === 'production';
 const { adm } = abrirBancos({ dir: diretorioDeDados(PASTA), processo: 'adm' });
@@ -35,13 +36,16 @@ try {
   if (senha !== await perguntarOculto('Repita a senha: ')) throw new ErroSetup('As senhas não conferem.');
 
   const segredoTotp = gerarSegredo();
-  const usuario = adm.prepare('SELECT username FROM adm_usuario WHERE id = 1').get().username;
-  console.log('\nEscaneie o QR no aplicativo autenticador (substitui o antigo):\n');
-  console.log(await QRCode.toString(uriOtpauth({ segredo: segredoTotp, conta: usuario }), { type: 'terminal', small: true }));
-  console.log(`Código manual: ${segredoTotp}\n`);
-  const codigoTotp = (await perguntar('Código de 6 dígitos que o aplicativo mostra agora: ')).trim();
+  let codigoTotp = '';
+  if (DOIS_FATORES) {
+    const usuario = adm.prepare('SELECT username FROM adm_usuario WHERE id = 1').get().username;
+    console.log('\nEscaneie o QR no aplicativo autenticador (substitui o antigo):\n');
+    console.log(await QRCode.toString(uriOtpauth({ segredo: segredoTotp, conta: usuario }), { type: 'terminal', small: true }));
+    console.log(`Código manual: ${segredoTotp}\n`);
+    codigoTotp = (await perguntar('Código de 6 dígitos que o aplicativo mostra agora: ')).trim();
+  }
 
-  const { chaves } = await nucleo.resgatarNoServidor({ senha, emailNovo: emailNovo || undefined, segredoTotp, codigoTotp });
+  const { chaves } = await nucleo.resgatarNoServidor({ senha, emailNovo: emailNovo || undefined, segredoTotp, codigoTotp, exigirTotp: DOIS_FATORES });
   adm.prepare("UPDATE adm_sessoes SET revogada_em = ?, motivo_revogacao = 'resgate no servidor' WHERE revogada_em IS NULL").run(new Date().toISOString());
   eventos.registrar({ tipo: 'resgate_servidor', detalhe: 'senha, 2FA e chaves refeitos pelo comando adm:resgate' });
 

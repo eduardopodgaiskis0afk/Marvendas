@@ -17,6 +17,7 @@ export default function Entrar({ aoEntrar, aoRecuperar }) {
       const r = await chamar('POST', '/login', { username: usuario.trim(), senha });
       if (!r.ok) return { erro: r.dados.erro || 'Não foi possível entrar.' };
       setSenha('');
+      if (r.dados.ok) { aoEntrar(); return {}; } // 2FA desligado: usuário e senha bastam
       setDesafio(r.dados.desafio);
       return {};
     });

@@ -9,7 +9,9 @@ import { verificarTotp } from './totp.js';
 //  - ANTI-REPLAY: um código TOTP só vale uma vez (compare-and-swap no último passo aceito)
 const sha = (v) => crypto.createHash('sha256').update(String(v)).digest();
 
-export function criarVerificacao({ adm, cripto, custo, relogio = () => new Date() }) {
+// `exigir2fa = false` (decisão do dono nesta fase): o segundo fator não é pedido em lugar nenhum; `codigo()` passa a
+// aceitar sempre. Ligar de novo é só mudar a chave (ADM_2FA=ligado) e refazer o 2FA com `npm run adm:resgate`.
+export function criarVerificacao({ adm, cripto, custo, relogio = () => new Date(), exigir2fa = true }) {
   const falso = hashFalso(custo);
 
   const lerUsuario = () => adm.prepare('SELECT username, senha_hash, exigir_recuperacao FROM adm_usuario WHERE id = 1').get();
@@ -44,6 +46,7 @@ export function criarVerificacao({ adm, cripto, custo, relogio = () => new Date(
 
     // Código do aplicativo. Consome o passo (anti-replay) quando confere.
     codigo(codigo) {
+      if (!exigir2fa) return true;
       const s = adm.prepare('SELECT totp_cifrado, totp_ultimo_passo FROM adm_seguranca WHERE id = 1').get();
       if (!s) return false;
       const passo = verificarTotp(cripto.decifrar(s.totp_cifrado, AAD.totp), codigo, { agora: relogio(), ultimoPasso: s.totp_ultimo_passo });

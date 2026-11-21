@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { filtrar, normalizar, ordenar, paginar, alternarSelecao } from './tabela.js';
-import { caminhoSeguro, casar } from './caminho.js';
+import { alvoDe, caminhoSeguro, casar, relativoDe } from './caminho.js';
 import { MENU, itensVisiveis, itemDoCaminho, todosOsItens } from '../painel/menu.js';
 
 // ---------- tabela ----------
@@ -60,6 +60,19 @@ test('caminhoSeguro só aceita caminho interno (nunca outro site)', () => {
   for (const ruim of ['//evil.com', 'https://evil.com', 'javascript:alert(1)', '/\\evil.com', '', null, undefined, 5, '/a\nb', '/%0d%0a']) assert.equal(caminhoSeguro(ruim), '/', String(ruim));
   assert.equal(casar('/clientes/', ['/', '/clientes']), '/clientes', 'barra final ignorada');
   assert.equal(casar('/qualquer', ['/', '/clientes']), null);
+});
+
+test('prefixo de montagem: soma e remove sem confundir caminhos parecidos nem sair do site', () => {
+  assert.equal(relativoDe('/area/clientes', '/area'), '/clientes');
+  assert.equal(relativoDe('/area', '/area'), '/');
+  assert.equal(relativoDe('/area/', '/area'), '/');
+  assert.equal(relativoDe('/arena/clientes', '/area'), '/arena/clientes', 'prefixo só vale em fronteira de segmento');
+  assert.equal(relativoDe('/clientes', ''), '/clientes');
+  assert.equal(alvoDe('/clientes', '/area'), '/area/clientes');
+  assert.equal(alvoDe('/', '/area'), '/area');
+  assert.equal(alvoDe('/clientes', ''), '/clientes');
+  assert.equal(alvoDe('//evil.com', '/area'), '/area', 'destino externo vira a raiz do prefixo');
+  assert.equal(alvoDe('https://evil.com', '/area'), '/area');
 });
 
 // ---------- menu ----------

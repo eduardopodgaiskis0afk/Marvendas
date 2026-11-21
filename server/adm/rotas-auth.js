@@ -30,7 +30,7 @@ export function protecoesBasicas({ origens = [], ipsPermitidos = [] }) {
   ];
 }
 
-export function criarRotasAuth({ adm, verificacao, sessoes, bloqueio, eventos, alertas, origens = [], ipsPermitidos = [], relogio = () => new Date(), limites = {} }) {
+export function criarRotasAuth({ exigir2fa = true, adm, verificacao, sessoes, bloqueio, eventos, alertas, origens = [], ipsPermitidos = [], relogio = () => new Date(), limites = {} }) {
   const router = express.Router();
   const iso = (ms) => new Date(ms).toISOString();
   const limitador = rateLimit({
@@ -66,6 +66,17 @@ export function criarRotasAuth({ adm, verificacao, sessoes, bloqueio, eventos, a
     }
   }
 
+  // Login concluído (senha e, se exigido, código): abre a sessão JÁ confirmada (vale como confirmação de identidade
+  // por 10 min, o que permite abrir o ambiente próprio sem pedir de novo), registra e avisa.
+  function concluirLogin(req, res) {
+    const c = contexto(req);
+    bloqueio.registrarSucesso(chaveDeIp(req.ip), CHAVE_CONTA);
+    const { expiraEm } = sessoes.criar(res, { rede: c.rede, ua: c.ua, confirmado: true });
+    eventos.registrar({ tipo: 'login_ok', rede: c.rede, ua: c.ua });
+    alertas.novoAcesso({ rede: c.rede, navegador: c.ua });
+    return res.json({ ok: true, usuario: { username: verificacao.lerUsuario().username }, expiraEm });
+  }
+
   // ---- 1ª etapa: usuário + senha ----
   router.post('/login', limitador, async (req, res) => {
     if (barrado(req, res)) return;
@@ -80,6 +91,7 @@ export function criarRotasAuth({ adm, verificacao, sessoes, bloqueio, eventos, a
       eventos.registrar({ tipo: 'login_suspenso', rede: c.rede, ua: c.ua });
       return res.status(403).json({ erro: 'Acesso por senha suspenso por segurança. Use "Recuperar acesso".', suspenso: true });
     }
+    if (!exigir2fa) return concluirLogin(req, res); // 2FA desligado (decisão do dono nesta fase): só usuário e senha
     const token = crypto.randomBytes(32).toString('base64url');
     const agora = relogio().getTime();
     adm.prepare('INSERT INTO adm_login_pendente (token_hash, criado_em, expira_em) VALUES (?, ?, ?)').run(hashDeToken(token), iso(agora), iso(agora + DESAFIO_MS));
@@ -110,19 +122,14 @@ export function criarRotasAuth({ adm, verificacao, sessoes, bloqueio, eventos, a
       falha(req, 'totp_falha');
       return res.status(401).json({ erro: MENSAGEM_CODIGO });
     }
-    const c = contexto(req);
-    bloqueio.registrarSucesso(chaveDeIp(req.ip), CHAVE_CONTA);
-    const { expiraEm } = sessoes.criar(res, { rede: c.rede, ua: c.ua });
-    eventos.registrar({ tipo: 'login_ok', rede: c.rede, ua: c.ua });
-    alertas.novoAcesso({ rede: c.rede, navegador: c.ua });
-    return res.json({ ok: true, usuario: { username: verificacao.lerUsuario().username }, expiraEm });
+    return concluirLogin(req, res);
   });
 
   // ---- estado da sessão (a tela decide o que mostrar) ----
   router.get('/sessao', (req, res) => {
-    if (!req.admSessao) return res.json({ autenticado: false });
+    if (!req.admSessao) return res.json({ autenticado: false, doisFatores: exigir2fa });
     return res.json({
-      autenticado: true, usuario: { username: verificacao.lerUsuario().username },
+      autenticado: true, doisFatores: exigir2fa, usuario: { username: verificacao.lerUsuario().username },
       expiraEm: req.admSessao.expira_em, ociosoAte: req.admSessao.ocioso_ate, confirmado: sessoes.stepUpValido(req),
     });
   });

@@ -48,7 +48,7 @@ export function criarApp({
   const { modo, codigoConvite } = modoCadastro({ producao, ...cadastro });
 
   const app = express();
-  const sessoes = criarSessoes(db, { producao, origens });
+  const sessoes = criarSessoes(db, { producao, origens, relogio });
   const bloqueio = criarBloqueioConta(db, relogio);
   const limitadores = criarLimitadores(limites);
   const tratadores = tratadoresDeErro(registrarErro);

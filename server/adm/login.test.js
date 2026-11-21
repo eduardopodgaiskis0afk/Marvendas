@@ -19,7 +19,8 @@ test('fluxo feliz: senha → código → sessão com cookie estrito; alerta com 
 
     const st = await cliente('GET', '/api/adm/sessao');
     assert.equal(st.corpo.autenticado, true);
-    assert.equal(st.corpo.confirmado, false);
+    assert.equal(st.corpo.confirmado, true, 'o login (senha + código) já vale como confirmação de identidade por 10 min');
+    assert.equal(st.corpo.doisFatores, true);
 
     await s.esperar();
     assert.equal(s.caixa.length, 1);

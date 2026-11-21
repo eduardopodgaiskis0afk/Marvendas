@@ -157,7 +157,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Aceite:* tokens CSS (tema claro padrão e escuro opcional, paleta teal); componentes `Shell` (sidebar recolhível, drawer no celular, topbar com busca `Ctrl+/`), `DataTable` (ordenar, buscar, colunas visíveis, paginação, seleção, estados vazio/carregando/erro), `Modal`, `Campo`, `StatCard`, `Toast`; roteamento por caminho; telas atuais (clientes, produtos) migradas **sem perder função**; **teste de contraste ≥ 4,5:1** nos dois temas; navegação por teclado; lint/build limpos.
   - Dependências: T14 · Arquivos: `src/ui/*`, `src/painel/*`, `src/pages/main/Home/*` (desmembrar), `src/css/*`
 
-- [ ] **T23b: Painel unificado do Super Admin** (M)
+- [x] **T23b: Painel unificado do Super Admin** (M) — concluída: um login abre o painel completo (mesmo layout) + seção Plataforma (Revendedores, Segurança da conta); ponte automática; sessão da ponte 2 h/20 min; **2FA desligado por decisão do dono nesta fase** (chave `ADM_2FA`); falta só `conta:uso-proprio --criar`
   - *Aceite:* login restrito → **ponte automática** (o login já vale como confirmação de identidade) → mesmo shell com a seção **Plataforma** (Revendedores, Planos do sistema, Segurança); sessão da ponte de **2 h/20 min** (coluna `origem`), **sair encerra as duas**, queda de uma derruba a outra; `npm run conta:uso-proprio -- --criar` (administrador **sem senha de login**); botão "Meu ambiente" removido; revendedor **não** vê Plataforma e as rotas dela dão 401/404; bundle dos compradores sem menção.
   - Dependências: T23 · Arquivos: `src/gestao/*`, `server/sessao.js`, `server/routes/ponte.js`, `server/lib/uso-proprio.js`, `server/adm/rotas-auth.js`
 
@@ -265,7 +265,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - Dependências: Checkpoint E · Arquivos: `server/db/*`, `server/migrations/pg/*`
 
 - [ ] **T42: Checklist de produção e auditoria final independente** (M)
-  - *Aceite:* HTTPS, `TRUST_PROXY`, CSP do front, hosts/volumes separados, **backup e restauração testados**, alertas, KMS/HSM para o cofre, segredos só em ambiente, `npm audit` zerado, documentação de privacidade atualizada, revisão final do `security-auditor` e sondagem adversarial completa.
+  - *Aceite:* **religar o 2FA do Super Admin (`ADM_2FA=ligado`) e revisar a política de senha com o dono (decisão: desligado durante o desenvolvimento)**, HTTPS, `TRUST_PROXY`, CSP do front, hosts/volumes separados, **backup e restauração testados**, alertas, KMS/HSM para o cofre, segredos só em ambiente, `npm audit` zerado, documentação de privacidade atualizada, revisão final do `security-auditor` e sondagem adversarial completa.
   - Dependências: T41
 
 ### Checkpoint G — Release

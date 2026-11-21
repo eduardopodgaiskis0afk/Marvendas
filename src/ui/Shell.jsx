@@ -11,7 +11,7 @@ const primeiroNome = (nome = '') => { const p = nome.trim().split(/\s+/)[0] || '
 
 function lerRecolhido() { try { return localStorage.getItem('menu-recolhido') === '1'; } catch { return false; } }
 
-function ListaMenu({ grupos, caminho, aoNavegar, recolhido }) {
+function ListaMenu({ grupos, caminho, aoNavegar, recolhido, prefixo }) {
   return (
     <nav aria-label="Menu principal" className="flex-1 space-y-5 overflow-y-auto px-3 py-2">
       {grupos.map((g) => (
@@ -23,11 +23,11 @@ function ListaMenu({ grupos, caminho, aoNavegar, recolhido }) {
               return (
                 <li key={item.id}>
                   <a
-                    href={item.caminho} aria-current={ativo ? 'page' : undefined} title={recolhido ? item.rotulo : undefined} aria-label={recolhido ? item.rotulo : undefined}
+                    href={item.caminho === '/' ? prefixo || '/' : `${prefixo}${item.caminho}`} aria-current={ativo ? 'page' : undefined} title={recolhido ? item.rotulo : undefined} aria-label={recolhido ? item.rotulo : undefined}
                     onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); aoNavegar(item.caminho); }}
                     className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${recolhido ? 'justify-center' : ''} ${ativo ? 'bg-primary-soft text-primary-text' : 'text-fg-muted hover:bg-surface-2 hover:text-fg'}`}
                   >
-                    <Icone nome={item.icone} className="h-[18px] w-[18px] shrink-0" />
+                    <Icone nome={item.icone} Personalizado={item.Icone} className="h-[18px] w-[18px] shrink-0" />
                     {!recolhido && <span className="truncate">{item.rotulo}</span>}
                   </a>
                 </li>
@@ -49,7 +49,7 @@ function Marca({ nome, recolhido }) {
   );
 }
 
-export default function Shell({ usuario, grupos, caminho, aoNavegar, aoSair, aoAlterarSenha, marca = 'Recarga', papelRotulo, children }) {
+export default function Shell({ usuario, grupos, caminho, aoNavegar, aoSair, aoAlterarSenha, marca = 'Recarga', papelRotulo, prefixo = '', children }) {
   const { tema, alternar } = useTema();
   const [recolhido, setRecolhido] = useState(lerRecolhido);
   const [gaveta, setGaveta] = useState(false);
@@ -89,7 +89,7 @@ export default function Shell({ usuario, grupos, caminho, aoNavegar, aoSair, aoA
 
       <aside className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-line bg-surface transition-[width] lg:flex ${recolhido ? 'w-[72px]' : 'w-64'}`}>
         <Marca nome={marca} recolhido={recolhido} />
-        <ListaMenu grupos={grupos} caminho={caminho} aoNavegar={navegar} recolhido={recolhido} />
+        <ListaMenu grupos={grupos} caminho={caminho} aoNavegar={navegar} recolhido={recolhido} prefixo={prefixo} />
         <div className="border-t border-line p-3">
           <button type="button" onClick={alternarRecolhido} aria-label={recolhido ? 'Expandir menu' : 'Recolher menu'} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-fg-muted hover:bg-surface-2 hover:text-fg ${recolhido ? 'justify-center' : ''}`}>
             {recolhido ? <PanelLeftOpen className="h-[18px] w-[18px]" /> : <><PanelLeftClose className="h-[18px] w-[18px]" />Recolher</>}
@@ -105,7 +105,7 @@ export default function Shell({ usuario, grupos, caminho, aoNavegar, aoSair, aoA
               <Marca nome={marca} />
               <button type="button" onClick={() => setGaveta(false)} aria-label="Fechar menu" className="rounded-lg p-2 text-fg-muted hover:bg-surface-2"><X className="h-5 w-5" /></button>
             </div>
-            <ListaMenu grupos={grupos} caminho={caminho} aoNavegar={navegar} recolhido={false} />
+            <ListaMenu grupos={grupos} caminho={caminho} aoNavegar={navegar} recolhido={false} prefixo={prefixo} />
           </div>
         </div>
       )}

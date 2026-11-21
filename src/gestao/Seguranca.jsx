@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { chamar, entrarNoApp } from './api.js';
+import { chamar } from './api.js';
 import { useAcao } from './acao.js';
-import Contas from './Contas.jsx';
-import { Botao, Campo, Cartao, Codigo, Erro, Moldura, Ok } from './ui.jsx';
+import { Pagina } from '../ui/blocos.jsx';
+import { Botao, Campo, Cartao, Codigo, Erro, Ok } from './ui.jsx';
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—');
 const ROTULO_EVENTO = {
@@ -14,8 +14,12 @@ const ROTULO_EVENTO = {
   sessoes_encerradas: 'Todas as sessões encerradas', confirmacao_falha: 'Confirmação incorreta', resgate_servidor: 'Resgate no servidor',
 };
 
-// Painel “Segurança da conta”. Toda alteração de credencial exige a senha atual + um código 2FA NOVO, enviados junto.
-export default function Seguranca({ usuario, aoSair }) {
+// Tela “Segurança da conta” (item do menu Plataforma). Toda alteração de credencial exige a senha atual e, quando o
+// 2FA está ligado (`usuario.doisFatores`), também um código NOVO, enviados junto.
+const expirou = () => window.dispatchEvent(new Event('sessao-expirada'));
+
+export default function Seguranca({ usuario }) {
+  const doisFatores = usuario?.doisFatores === true;
   const [conta, setConta] = useState(null);
   const [sessoes, setSessoes] = useState([]);
   const [eventos, setEventos] = useState([]);
@@ -29,51 +33,33 @@ export default function Seguranca({ usuario, aoSair }) {
 
   const carregar = useCallback(async () => {
     const [a, b, c] = await Promise.all([chamar('GET', '/conta'), chamar('GET', '/sessoes'), chamar('GET', '/eventos?limite=30')]);
-    if (a.status === 401) return aoSair(false);
+    if (a.status === 401) return expirou();
     if (a.ok) setConta(a.dados);
     if (b.ok) setSessoes(b.dados.sessoes);
     if (c.ok) setEventos(c.dados.eventos);
     return undefined;
-  }, [aoSair]);
+  }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { carregar(); }, [carregar]);
 
   // Envia a ação com a confirmação; o código é de uso único, então sempre é limpo depois.
   const confirmar = (caminho, corpo, sucesso, depois) => acao.executar(async () => {
-    const r = await chamar('POST', caminho, { ...corpo, senha: conf.senha, codigo: conf.codigo });
+    const r = await chamar('POST', caminho, { ...corpo, senha: conf.senha, ...(doisFatores && { codigo: conf.codigo }) });
     setConf({ senha: '', codigo: '' });
-    if (r.status === 401 && !r.dados.erro) { aoSair(false); return {}; }
+    if (r.status === 401 && !r.dados.erro) { expirou(); return {}; }
     if (!r.ok) return { erro: r.dados.erro || 'Não foi possível concluir.' };
     if (depois) depois(r.dados);
     await carregar();
     return { ok: sucesso };
   });
 
-  const pronto = conf.senha && conf.codigo.length === 6;
+  const pronto = Boolean(conf.senha) && (!doisFatores || conf.codigo.length === 6);
 
-  // "Meu ambiente": pede o bilhete (exige identidade confirmada há pouco) e o troca por uma sessão no app.
-  const abrirMeuAmbiente = () => acao.executar(async () => {
-    let r = await chamar('POST', '/meu-ambiente', {});
-    if (r.status === 403 && r.dados.exigeStepUp) {
-      if (!pronto) return { erro: 'Preencha a senha e o código acima e clique de novo (é a confirmação de identidade).' };
-      const s = await chamar('POST', '/step-up', { senha: conf.senha, codigo: conf.codigo });
-      setConf({ senha: '', codigo: '' });
-      if (!s.ok) return { erro: s.dados.erro || 'Confirmação incorreta.' };
-      r = await chamar('POST', '/meu-ambiente', {});
-    }
-    if (!r.ok) return { erro: r.dados.erro || 'Não foi possível abrir.' };
-    const e = await entrarNoApp(r.dados.bilhete);
-    if (!e.ok) return { erro: e.dados.erro || 'O servidor recusou o bilhete.' };
-    window.location.assign('/');
-    return {};
-  });
-
-  if (!conta) return <Moldura titulo="Segurança da conta"><p className="text-center text-fg-muted text-sm">Carregando…</p></Moldura>;
+  if (!conta) return <Pagina titulo="Segurança da conta"><p className="text-sm text-fg-muted">Carregando…</p></Pagina>;
 
   return (
-    <Moldura titulo="Segurança da conta" subtitulo={`Conectado como ${usuario}`} largo>
+    <Pagina titulo="Segurança da conta" descricao={`Conectado como ${conta.usuario}`}>
       <div className="space-y-5">
-        <div className="flex justify-end"><Botao tipo="button" variante="neutro" onClick={() => aoSair(true)}>Sair</Botao></div>
 
         {(conta.chaves.refazer || conta.suspenso) && (
           <div className="rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm text-warn">
@@ -91,20 +77,13 @@ export default function Seguranca({ usuario, aoSair }) {
         </Cartao>
 
         <Cartao titulo="Confirme sua identidade para alterar">
-          <p className="text-xs text-fg-muted mb-3">Cada alteração pede a senha atual e um código do aplicativo <strong>novo</strong> (aguarde o código mudar entre uma ação e outra).</p>
+          <p className="text-xs text-fg-muted mb-3">{doisFatores ? <>Cada alteração pede a senha atual e um código do aplicativo <strong>novo</strong> (aguarde o código mudar entre uma ação e outra).</> : 'Cada alteração pede a sua senha atual. (O código do aplicativo está desligado nesta fase.)'}</p>
           <div className="grid sm:grid-cols-2 gap-4">
             <Campo rotulo="Senha atual" tipo="password" valor={conf.senha} aoMudar={(v) => setConf((c) => ({ ...c, senha: v }))} autoComplete="current-password" />
-            <Codigo valor={conf.codigo} aoMudar={(v) => setConf((c) => ({ ...c, codigo: v }))} />
+            {doisFatores && <Codigo valor={conf.codigo} aoMudar={(v) => setConf((c) => ({ ...c, codigo: v }))} />}
           </div>
           <div className="mt-3"><Erro texto={acao.erro} /><Ok texto={acao.ok} /></div>
         </Cartao>
-
-        <Cartao titulo="Meu ambiente">
-          <p className="text-xs text-fg-muted mb-3">Abre o seu próprio negócio (a conta de uso próprio) no app dos compradores. Exige a confirmação de identidade acima e vale só para essa conta.</p>
-          <Botao tipo="button" carregando={acao.carregando} onClick={abrirMeuAmbiente}>Abrir meu ambiente</Botao>
-        </Cartao>
-
-        <Contas confirmar={confirmar} pronto={pronto} carregando={acao.carregando} />
 
         <div className="grid md:grid-cols-2 gap-5">
           <Cartao titulo="Usuário">
@@ -128,7 +107,7 @@ export default function Seguranca({ usuario, aoSair }) {
               </div>
             </div>
           </Cartao>
-          <Cartao titulo="Aplicativo autenticador (2FA)">
+          {doisFatores && <Cartao titulo="Aplicativo autenticador (2FA)">
             {!qr ? (
               <Botao tipo="button" carregando={acao.carregando} disabled={!pronto} onClick={() => confirmar('/conta/2fa/iniciar', {}, 'Escaneie o QR no aplicativo novo.', (d) => setQr(d))}>Reconfigurar 2FA</Botao>
             ) : (
@@ -144,7 +123,7 @@ export default function Seguranca({ usuario, aoSair }) {
                 })}>Confirmar novo aplicativo</Botao>
               </div>
             )}
-          </Cartao>
+          </Cartao>}
         </div>
 
         <Cartao titulo="Chaves de resgate">
@@ -170,7 +149,7 @@ export default function Seguranca({ usuario, aoSair }) {
               </li>
             ))}
           </ul>
-          <div className="mt-4"><Botao tipo="button" variante="perigo" disabled={!pronto} onClick={() => confirmar('/sessoes/encerrar-todas', {}, '', () => aoSair(false))}>Encerrar todas as sessões</Botao></div>
+          <div className="mt-4"><Botao tipo="button" variante="perigo" disabled={!pronto} onClick={() => confirmar('/sessoes/encerrar-todas', {}, '', () => expirou())}>Encerrar todas as sessões</Botao></div>
         </Cartao>
 
         <Cartao titulo="Histórico de segurança">
@@ -183,6 +162,6 @@ export default function Seguranca({ usuario, aoSair }) {
           </ul>
         </Cartao>
       </div>
-    </Moldura>
+    </Pagina>
   );
 }

@@ -8,7 +8,8 @@ const ICONES = {
   notificacoes: Bell, planos: Package, templates: LayoutTemplate, configuracoes: Settings, seguranca: ShieldCheck,
 };
 
-export default function Icone({ nome, className = 'h-4 w-4' }) {
-  const Componente = ICONES[nome] ?? Circle;
+// `Personalizado`: componente de ícone vindo de quem monta o menu (módulos carregados à parte), sem entrar no mapa acima.
+export default function Icone({ nome, Personalizado, className = 'h-4 w-4' }) {
+  const Componente = Personalizado ?? ICONES[nome] ?? Circle;
   return <Componente className={className} aria-hidden="true" />;
 }

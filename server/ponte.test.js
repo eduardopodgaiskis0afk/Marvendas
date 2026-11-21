@@ -199,3 +199,37 @@ test('ponte_usados é limpa depois de 10 min e a designação aceita no máximo 
     assert.ok(idDono);
   } finally { s.fechar(); }
 });
+
+// ---------- sessão da ponte: mais curta que a do comprador (2 h no máximo, 20 min sem uso) ----------
+test('SESSÃO DA PONTE: cai com 20 min parada, renova com uso, teto de 2 h; a sessão normal de comprador segue com 12 h', async () => {
+  const rel = relogioFixo();
+  const s = await subir(rel);
+  try {
+    await s.novoUsuario('dono@loja.com');
+    designarUsoProprio({ db: s.db, plataforma: s.plataforma, email: 'dono@loja.com' });
+    const r = await entrarComBilhete(s, s.ponte.emitir().bilhete);
+    assert.equal(r.status, 200);
+    assert.equal(s.db.prepare("SELECT origem FROM sessoes ORDER BY rowid DESC LIMIT 1").get().origem, 'ponte');
+
+    rel.avancar(19 * 60_000);
+    assert.equal((await comCookie(s, r.cookie, '/api/me')).status, 200);
+    rel.avancar(19 * 60_000); // 19 min depois do último uso: renovou
+    assert.equal((await comCookie(s, r.cookie, '/api/me')).status, 200);
+    rel.avancar(21 * 60_000); // 21 min parada
+    assert.equal((await comCookie(s, r.cookie, '/api/me')).status, 401, 'ociosa: caiu');
+
+    // teto absoluto de 2 h mesmo com uso contínuo
+    const b = await entrarComBilhete(s, s.ponte.emitir().bilhete);
+    for (let i = 0; i < 7; i += 1) { rel.avancar(18 * 60_000); await comCookie(s, b.cookie, '/api/me'); }
+    assert.equal((await comCookie(s, b.cookie, '/api/me')).status, 401, 'passou de 2 h: acabou');
+  } finally { s.fechar(); }
+});
+
+test('SESSÃO NORMAL de comprador não muda: sem limite de 20 min', async () => {
+  const s = await subir();
+  try {
+    const u = await s.novoUsuario('ana@b.com');
+    assert.equal(s.db.prepare("SELECT origem FROM sessoes ORDER BY rowid DESC LIMIT 1").get().origem, 'normal');
+    assert.equal((await u('GET', '/api/me')).status, 200);
+  } finally { s.fechar(); }
+});

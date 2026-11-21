@@ -4,7 +4,7 @@ import { chamarApi } from '../api.js';
 import Shell from '../ui/Shell.jsx';
 import ToastProvider from '../ui/Toast.jsx';
 import { Botao, Cartao, Pagina, Vazio } from '../ui/blocos.jsx';
-import { irPara, useCaminho } from '../ui/roteador.js';
+import { definirPrefixo, irPara, useCaminho } from '../ui/roteador.js';
 import { clienteDaApi, produtoDaApi } from './adaptadores.js';
 import AlterarSenha from './AlterarSenha.jsx';
 import Clientes from './Clientes.jsx';
@@ -15,7 +15,8 @@ import Planos from './Planos.jsx';
 
 // Painel (layout ÚNICO para revendedor e Super Admin). O Super Admin recebe `menuExtra` (seção Plataforma, vinda do
 // módulo restrito) e `aoSairExtra`; para o revendedor ambos ficam vazios. Quem decide acesso é sempre o servidor.
-export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {}, papelRotulo }) {
+export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {}, papelRotulo, prefixo = '' }) {
+  definirPrefixo(prefixo); // antes de ler o caminho: as telas só conhecem caminhos relativos ("/clientes")
   const caminho = useCaminho();
   const [alterandoSenha, setAlterandoSenha] = useState(false);
   const [produtos, setProdutos] = useState([]);
@@ -70,7 +71,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
     <ToastProvider>
       <Shell
         usuario={usuario} grupos={grupos} caminho={item?.caminho ?? caminho} aoNavegar={irPara} aoSair={aoSair}
-        aoAlterarSenha={() => setAlterandoSenha(true)} papelRotulo={papelRotulo ?? (usuario?.papel === 'operador' ? 'Operador' : 'Administrador')}
+        prefixo={prefixo} aoAlterarSenha={() => setAlterandoSenha(true)} papelRotulo={papelRotulo ?? (usuario?.papel === 'operador' ? 'Operador' : 'Administrador')}
       >
         {tela}
       </Shell>

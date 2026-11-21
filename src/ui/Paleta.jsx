@@ -44,7 +44,7 @@ export default function Paleta({ itens, aoEscolher, aoFechar }) {
           {lista.map((item, i) => (
             <li key={item.id} id={`paleta-${item.id}`} role="option" aria-selected={i === indice}>
               <button type="button" tabIndex={-1} onClick={() => aoEscolher(item)} onMouseMove={() => setAtivo(i)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ${i === indice ? 'bg-primary-soft text-primary-text' : 'text-fg'}`}>
-                <Icone nome={item.icone} />
+                <Icone nome={item.icone} Personalizado={item.Icone} />
                 <span className="flex-1">{item.rotulo}</span>
                 <span className="text-xs text-fg-subtle">{item.grupo}</span>
               </button>

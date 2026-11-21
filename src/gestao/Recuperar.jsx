@@ -11,7 +11,7 @@ const MODOS = {
   email: 'Perdi o acesso ao e-mail (uso uma chave de resgate)',
 };
 
-export default function Recuperar({ aoVoltar }) {
+export default function Recuperar({ aoVoltar, doisFatores = true }) {
   const [modo, setModo] = useState(null);
   const [campos, setCampos] = useState({ email: '', codigoEmail: '', codigoApp: '', chave: '', novaSenha: '', novoEmail: '' });
   const [ticket, setTicket] = useState(null); // etapa 2 do "perdi o aplicativo"
@@ -57,6 +57,7 @@ export default function Recuperar({ aoVoltar }) {
     );
   }
 
+  if (!modo && !doisFatores) setModo('padrao'); // sem aplicativo só existe o caminho do e-mail oficial
   if (!modo) {
     return (
       <Moldura titulo="Recuperar acesso" subtitulo="Escolha a sua situação.">
@@ -96,7 +97,7 @@ export default function Recuperar({ aoVoltar }) {
             <p className="text-xs text-fg-subtle break-all text-center">Código manual: {ticket.segredo}</p>
           </div>
         )}
-        {(modo === 'padrao' || modo === 'email' || etapaNovoApp) && (
+        {doisFatores && (modo === 'padrao' || modo === 'email' || etapaNovoApp) && (
           <Codigo rotulo={etapaNovoApp ? 'Código do aplicativo NOVO' : 'Código do aplicativo (6 dígitos)'} valor={campos.codigoApp} aoMudar={campo('codigoApp')} />
         )}
         {(modo !== 'app' || etapaNovoApp) && (

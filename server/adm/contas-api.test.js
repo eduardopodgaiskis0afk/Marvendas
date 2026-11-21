@@ -125,6 +125,8 @@ test('MEU AMBIENTE: exige sessão + identidade confirmada (step-up) e uma conta 
   try {
     semear(s);
     const { c } = await logado(s);
+    assert.equal((await c('POST', '/api/adm/meu-ambiente', {})).status, 409, 'logo após o login a confirmação ainda vale (só falta a conta de uso próprio)');
+    s.avancar(11 * 60_000); // passou a janela de 10 min da confirmação do login
     const sem = await c('POST', '/api/adm/meu-ambiente', {});
     assert.deepEqual([sem.status, sem.corpo.exigeStepUp], [403, true]);
     s.avancar(31_000);

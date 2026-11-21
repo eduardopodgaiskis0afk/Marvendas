@@ -22,7 +22,7 @@ import { criarVerificacao } from './adm/verificacao.js';
 export function criarAppAdm({
   adm, plataforma, cripto, email, ponte, logger = criarLogger(), registrarErro = (e) => logger.erro('erro_interno', { erro: e }),
   producao = false, custo = CUSTO_PRODUCAO, origens = ['http://localhost:5173'], admUrl, ipsPermitidos = [], trustProxy,
-  relogio = () => new Date(), agendar, limites,
+  relogio = () => new Date(), agendar, limites, exigir2fa = true,
 }) {
   const app = express();
   app.disable('x-powered-by');
@@ -44,10 +44,10 @@ export function criarAppAdm({
   const eventos = criarEventos(adm, relogio);
   const sessoes = criarSessoesAdm(adm, { producao, relogio });
   const bloqueio = criarBloqueio(adm, relogio);
-  const verificacao = criarVerificacao({ adm, cripto, custo, relogio });
+  const verificacao = criarVerificacao({ adm, cripto, custo, relogio, exigir2fa });
   const alertas = criarAlertas({ adm, cripto, email, relogio, agendar, logger, admUrl });
   const nucleo = criarNucleo({ adm, cripto, custo, relogio });
-  app.use('/api/adm', criarRotasAuth({ adm, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, relogio, limites }));
+  app.use('/api/adm', criarRotasAuth({ exigir2fa, adm, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, relogio, limites }));
   app.use('/api/adm', criarRotasRecuperacao({ adm, cripto, nucleo, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, relogio, limites, agendar }));
   app.use('/api/adm', criarRotasContas({ plataforma, ponte, sessoes, bloqueio, verificacao, eventos, alertas, origens, ipsPermitidos, relogio, limites }));
   app.use('/api/adm', criarRotasConta({ nucleo, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, limites }));

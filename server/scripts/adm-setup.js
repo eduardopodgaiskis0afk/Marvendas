@@ -16,6 +16,7 @@ import { exigirTerminal, perguntar, perguntarOculto } from './terminal.js';
 verificarAmbiente('adm');
 exigirTerminal();
 
+const DOIS_FATORES = process.env.ADM_2FA === 'ligado';
 const PASTA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PRODUCAO = process.env.NODE_ENV === 'production';
 const logger = criarLogger();
@@ -37,13 +38,18 @@ try {
   if (senha !== repete) throw new ErroSetup('As senhas não conferem.');
 
   const segredoTotp = gerarSegredo();
-  const uri = uriOtpauth({ segredo: segredoTotp, conta: username });
-  console.log('\nEscaneie este QR no aplicativo autenticador (Google Authenticator, Authy, 1Password...):\n');
-  console.log(await QRCode.toString(uri, { type: 'terminal', small: true }));
-  console.log(`Se não conseguir escanear, digite o código manualmente no aplicativo: ${segredoTotp}\n`);
-  const codigoTotp = (await perguntar('Digite o código de 6 dígitos que o aplicativo mostra agora: ')).trim();
+  let codigoTotp = '';
+  if (DOIS_FATORES) {
+    const uri = uriOtpauth({ segredo: segredoTotp, conta: username });
+    console.log('\nEscaneie este QR no aplicativo autenticador (Google Authenticator, Authy, 1Password...):\n');
+    console.log(await QRCode.toString(uri, { type: 'terminal', small: true }));
+    console.log(`Se não conseguir escanear, digite o código manualmente no aplicativo: ${segredoTotp}\n`);
+    codigoTotp = (await perguntar('Digite o código de 6 dígitos que o aplicativo mostra agora: ')).trim();
+  } else {
+    console.log('\n(2FA desligado nesta fase: o acesso é só usuário e senha. Para ligar depois: ADM_2FA=ligado e `npm run adm:resgate`.)');
+  }
 
-  const { chaves } = await nucleo.instalar({ username, senha, email, segredoTotp, codigoTotp });
+  const { chaves } = await nucleo.instalar({ username, senha, email, segredoTotp, codigoTotp, exigirTotp: DOIS_FATORES });
 
   console.log('\nSuper ADM configurado.\n');
   console.log('=== CHAVES DE RESGATE (aparecem UMA ÚNICA VEZ) ===');

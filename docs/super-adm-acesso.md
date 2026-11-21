@@ -1,4 +1,8 @@
-# Acesso do Super ADM (T13)
+# Acesso do Super ADM (T13 e T23b)
+
+> **Estado atual (fase de desenvolvimento):** por decisão do dono, o login do Super ADM é **só usuário e senha**: o código do aplicativo (2FA) está **desligado** (`ADM_2FA` ausente). Tudo o que o 2FA protegia continua no código e nos testes e volta com `ADM_2FA=ligado` no `.env.adm` + `npm run adm:resgate` (cadastra o aplicativo). Sem 2FA a recuperação passa a depender só do código do e-mail oficial. **Antes de produção o 2FA deve ser religado** e a política de senha revisada (item no checklist T42). Os defeitos que não dependem do 2FA seguem valendo: senha forte, bloqueio progressivo, respostas neutras, sessão de 2 h/20 min, alerta de novo acesso.
+
+**Painel único (T23b):** um login em `/acesso-restrito` abre o painel completo, com o MESMO layout dos revendedores (as telas do seu negócio, via ponte automática para a conta de uso próprio) mais a seção **Plataforma** (Revendedores e Segurança da conta). A sessão da ponte acompanha a do Super ADM (2 h no máximo, 20 min sem uso; sair encerra as duas; se uma cair, a outra cai). O login já vale como confirmação de identidade por 10 min.
 
 Só o dono da plataforma entra aqui. A tela e a API ficam **separadas** do login dos compradores (que nunca cita este
 acesso), e o processo `api-adm` só enxerga `adm.db` e `plataforma.db` (veja `arquitetura-isolamento.md`).
