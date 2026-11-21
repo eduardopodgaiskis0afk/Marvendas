@@ -10,6 +10,148 @@ Decisões já tomadas: substituir as Fases 3–5 antigas por este plano; PSP = *
 
 ---
 
+
+## Atualização v6 (vigente): painel unificado, visual moderno e ordem UI-first
+
+> Esta seção **prevalece** sobre o v5 no que mudar a ordem das tarefas e as telas. O restante do documento (isolamento, privacidade, fluxo do cliente final, fases 5 a 8) continua valendo.
+
+### Contexto do v6
+
+**Por que este plano.** As Fases 1–2 e as tarefas T12–T14 (isolamento em 3 bancos/processos, login do Super ADM com 2FA, recuperação, contas com 4 situações, ponte de identidade) estão prontas e verificadas (313 testes, mutação e sondagem adversarial), mas são **fundações quase invisíveis**: o que você abre no navegador ainda é o app antigo (Início/Clientes/Produtos/Lembretes) e uma tela de segurança. Você reenviou as 8 imagens de referência e pediu: visual **moderno e diferente** do original, **um painel único** para o Super Admin (Super + Admin juntos), **botão de mensagem manual** com template já selecionado, **automação confiável e visível**, e o fluxo do cliente final via WhatsApp → link → Pix → renovação → notificação.
+
+**Decisão confirmada por você: o Super Admin e o Revendedor usam exatamente o MESMO layout (mesmo shell, menu e visual); só as funções mudam.** O revendedor vê as telas de Admin; o Super Admin vê as mesmas telas do seu negócio mais a seção **Plataforma**. Não há segundo layout nem "modo".
+
+**Decisões já tomadas por você (esta rodada):** menu inclui **Cobranças** (e **Revendedores** só para o Super Admin); visual **claro com verde-azulado e tema escuro opcional**; cadastro de cliente **só com o essencial** (sem dados de acesso/IPTV; Campanhas, Indicações e Tutoriais ficam fora desta fase). Decisões anteriores mantidas: PSP = seu banco (pagamento real bloqueado até a documentação; até lá, provedor de teste), WhatsApp atrás de interface (Evolution primeiro, oficial depois).
+
+**Continua valendo do plano v5** (já em `tasks/plan.md`): isolamento físico (3 bancos, 3 processos, chaves separadas), matriz de privacidade (o Super Admin **nunca** vê clientes finais, planos/serviços, WhatsApp, credenciais ou templates **dos revendedores**), autenticação/recuperação do Super Admin, estados de conta, fluxo do cliente final, pagamentos reais (Fase 5), anti-banimento (Fase 6), IPTV (Fase 7) e lançamento (Fase 8). Este v6 **muda a ordem** (telas visíveis primeiro) e **acrescenta** o painel unificado, o design system e o envio manual.
+
+---
+
+#### 1. O que muda em relação ao v5
+
+| # | Mudança | Efeito |
+|---|---|---|
+| 1 | **Painel único para o Super Admin** (Super + Admin) | Sem "modo" para alternar: ao entrar, você vê o seu negócio (clientes, planos, WhatsApp, API de pagamento, templates) **e** a seção **Plataforma** (Revendedores, Segurança). O botão "Meu ambiente" some: a entrada é automática. |
+| 2 | **Design system novo** e telas como nas referências | Sidebar + topbar com busca `Ctrl+/` e tema, tabelas com ordenar/buscar/colunas/paginação, modais, cartões e gráficos próprios. Visual claro, teal, sem copiar as cores antigas. |
+| 3 | **Cliente sem login**: removidos "Código de Acesso (Área do Cliente)" e "URL de Login para Clientes" | Cadastro só com nome, WhatsApp, vencimento, notificações, plano, valor, nº de telas e notas. |
+| 4 | **Envio manual** com mensagem pré-selecionada + **modo Simulação** | Testa mensagens e régua sem WhatsApp real: uma "Caixa de simulação" mostra o que seria enviado. |
+| 5 | **Automação visível** | Indicador "Automação ativa · última verificação há N min", botão "Simular régua agora" e reinício automático do worker. |
+| 6 | **Ordem UI-first** com **revisões visuais com você** | Duas paradas obrigatórias para você aprovar o visual antes de continuar. |
+
+---
+
+#### 2. Design system (visual moderno e profissional)
+
+- **Tokens CSS** (um único lugar): cores, tipografia, espaçamento 4/8 px, raio 12, sombras sutis; tema por `data-theme` (claro padrão, escuro opcional pelo botão da lua; preferência salva só como conveniência).
+- **Paleta (claro):** fundo `#F6F8F9`, superfície `#FFFFFF`, borda `#E2E8EC`, texto `#0F1B22` / secundário `#5B6B76`, **primária teal `#0D9488`** (hover `#0F766E`), sucesso verde, alerta âmbar, perigo rosa-vermelho. **Escuro:** fundo `#0B1215`, superfície `#121C21`, primária `#2DD4BF`. Um teste calcula o **contraste** dos pares texto/fundo e exige ≥ 4,5:1 nos dois temas.
+- **Tipografia** Inter 14 px; hierarquia clara (título de página, seção, rótulo, ajuda). Muito espaço em branco; nada de blocos escuros pesados.
+- **Componentes** (em `src/ui/`): `Shell` (sidebar recolhível + drawer no celular, topbar), `Paleta de busca (Ctrl+/)`, `DataTable` (ordenar, buscar, escolher colunas, paginação, seleção múltipla, estados vazio/carregando/erro), `Modal`, `Campo`, `Badge de situação`, `StatCard`, `Toast`, `Esqueleto`, gráficos **SVG próprios** (barras e linhas, sem biblioteca nova: menos dependência, menos risco).
+- **Acessibilidade e responsivo:** foco visível, navegação por teclado, `aria-*`, tabelas roláveis, layout 1 coluna no celular.
+- **Estados vazios honestos:** nunca `Infinity`/`NaN`/gráfico quebrado (a imagem 15 mostra `Infinity`); cada tela sem dados explica o próximo passo.
+
+#### 3. Mapa das telas de referência → telas deste sistema
+
+| Referência | Tela nova (o que fica / muda) |
+|---|---|
+| **Dashboard** (1–2) | Aviso "Seu acesso expira em N dias" + **Renovar** (só revendedor); saudação; **Total / Inadimplentes / Ativos / Expiram hoje**; **Resumo Financeiro** (Recebido, Despesas, Lucro Real, A Receber, ocultar valores); Estatísticas e **Transações**; **Relatórios de Ganhos** (Pedidos/Receita/Ganhos por dia); feed de **renovações**. Bloco **Plataforma** só para o Super Admin. Sai o cartão "Suporte & Comunidade" (não pedido). |
+| **Clientes** (3–4, 16) | Tabela: ID, Cliente, WhatsApp, Vencimento (com selo *vencido/hoje/em N dias*), Notificações, Plano, Valor, Notas, **Ações: Enviar mensagem ▸ / Renovar / Editar / Excluir**. Filtro por vencimento, busca, selo **Limite de clientes** (uso/limite), Importar/Exportar CSV, excluir selecionados, salvar colunas visíveis. Modal só com o essencial; **busca de cliente existente** mantida. Sem código de acesso, sem URL de login, sem IPTV. |
+| **WhatsApp / Conexões** (5, 10) | Número, status, **chave Ativar/Desativar**, QR de pareamento (só o dono), **aviso de risco com ciência** (quando o provedor tem risco de banimento), "Enviar teste", e a **Caixa de simulação**. |
+| **Planos** (6, 11) | Nome, Preço, Duração, Dias totais, **Clientes, Receita**, Imagem do plano, Ações. |
+| **Templates** (7, 12) | Nome, Finalidade, Plano (opcional), Imagem, Conteúdo (prévia); **15 padrões semeados** (cobrança manual, 7/5/3/2/1 dias antes e depois, vencimento hoje, pagamento confirmado); formato de data configurável; variáveis `{nome} {plano} {data} {valor} {dias_restantes} {link_pagamento} {empresa}`. |
+| **Configurações** (8, 13) | Empresa, WhatsApp da empresa, logos claro/escuro e favicon; **Pagamento** (credencial da API do banco no cofre, chave Pix manual, método **Automático/Manual**, URL do webhook); **Evolution** (URL/chave no cofre). Campos de segredo: em branco = manter; nunca devolvidos. Sem "Saldo de Indicações", "Qpanel" e "ipinfo" nesta fase. |
+| **Notificações** | Sino com não lidas + tela; texto de renovação com **dia da semana, data, hora (SP)** e **antecipada / no vencimento / em atraso**. |
+| **Cobranças** (menu) | Lista de cobranças: pendentes, pagas, expiradas, em revisão; filtros; ação "Reenviar link". |
+| **Despesas** | Lançamento mínimo (descrição, valor, data, categoria) que alimenta o Resumo Financeiro. |
+| **Revendedores** *(só Super Admin)* | Usuários do sistema: nome, WhatsApp de contato, plano do SaaS, valor, **vencimento**, **situação** (Ativo/Pendente/Temporário/Desativado), `5 / 10 em uso`, checklist WhatsApp/pagamento. Ações: ativar/editar manualmente (quem pagou direto com você), com motivo e auditoria. **Nunca** mostra clientes, planos, mensagens ou chaves deles. |
+
+---
+
+#### 4. Painel unificado do Super Admin: arquitetura e segurança
+
+**Como funciona sem quebrar as barreiras.** O seu "negócio" é uma **conta de comprador normal** (a conta de uso próprio) no `privado.db`. O Super Admin entra pelo caminho restrito (senha + 2FA); **no mesmo passo** o front pede o bilhete da ponte e abre a sessão dessa conta, e o shell mostra **tudo junto**:
+
+- **Principal:** Dashboard, Clientes, Cobranças, Despesas, WhatsApp, Notificações, Planos, Templates, Configurações (falam com a `api-app`, só da sua conta).
+- **Plataforma** *(só aparece para o Super Admin)*: Revendedores, Planos do sistema, Segurança da conta (falam com a `api-adm`, só metadados e números).
+
+**Garantias mantidas (testadas):**
+1. As telas de **Plataforma** nunca recebem dados de comprador (a API não os tem). O isolamento gerado (T14) é estendido às novas rotas.
+2. O **código** das telas exclusivas do Super Admin vai num *chunk* separado, baixado só no caminho restrito; o bundle dos compradores continua sem caminho nem texto delas (teste de build).
+3. O **login do Super Admin já conta como confirmação de identidade** (senha + 2FA acabaram de ser usados): a ponte funciona de imediato, sem pedir outro código.
+4. **Sessão da ponte alinhada à do Super Admin:** 2 h no máximo e 20 min sem uso (a sessão normal de comprador dura 12 h); **sair** encerra as duas; se a do Super Admin cair, a do app cai junto. Nova coluna `origem` na sessão do app.
+5. **A conta de uso próprio não tem senha de login** (`npm run conta:uso-proprio -- --criar` cria o administrador com hash inutilizável): só se entra nela pela ponte. Não existe segundo ponto de ataque.
+6. Os **revendedores** usam o mesmo shell, **sem** a seção Plataforma (o servidor, não o front, é quem recusa).
+
+#### 5. Envio manual de mensagem e automação
+
+**Botão "Enviar mensagem" (Clientes):** abre um modal com a **mensagem já escolhida** (resolução plano + finalidade → finalidade da conta → padrão; variáveis preenchidas com os dados do cliente: nome, plano, valor, vencimento, dias restantes, link), **prévia** (texto + imagem do plano), campo para **editar o texto**, aviso se `notificações = Não` (pede confirmação) e botão Enviar.
+- **Servidor:** `POST /api/clientes/:id/mensagens/previa` e `POST /api/clientes/:id/mensagens`. O destino **sempre** vem do cadastro do cliente (nenhuma rota aceita número livre); o envio passa pela **mesma fila e as mesmas guardas** do automático (chave ligada, conexão, ciência vigente, opt-out, assinatura ativa, cadência); guarda só o `hash` do texto.
+- **Modo Simulação** (`MockProvider`): enquanto não há Evolution, as mensagens "saem" para a **Caixa de simulação** (tela do WhatsApp) com texto, imagem e link: você testa tudo sem risco para o seu número.
+
+**Motor de automação:** o `worker` roda a régua (T35) a cada minuto de forma **idempotente** (`UNIQUE(cobranca_id, tipo)`), grava um **heartbeat** (`automacao_status`: última execução, próximas, erros) e é **reiniciado sozinho** se cair (supervisor no `dev:tudo`; em produção, o gerenciador de processos). A tela mostra "Automação ativa · última verificação há 2 min", **Simular régua agora** (mostra o que seria enviado, sem enviar) e **Executar agora** (envia de verdade, respeitando as guardas). Chave desligada = zero envios, inclusive da fila pendente.
+
+---
+
+#### 6. Nova ordem de execução (UI primeiro)
+
+Já feitas: T1–T14. Tarefas abaixo mantêm a numeração do `todo.md`; as **novas** têm letra.
+
+##### Fase U — Painel unificado e telas (nova ordem)
+- **T23 · Design system + shell** (M): tokens, tema claro/escuro, `Shell`, `DataTable`, `Modal`, `StatCard`, `Toast`, roteamento por caminho (History API), desmembrar `Home.jsx` em telas. *Aceite:* telas atuais (clientes, produtos) migradas **sem perder função**; contraste ≥ 4,5:1 nos dois temas (teste); navegação por teclado; mobile com drawer; lint/build limpos. *Dependências:* T14.
+- **T23b · Painel unificado do Super Admin** (M): login restrito → ponte automática → shell com seção Plataforma; sessão da ponte (2 h/20 min, coluna `origem`); sair encerra as duas; `conta:uso-proprio --criar`; remover "Meu ambiente". *Aceite:* um login abre tudo; revendedor **não** vê Plataforma e as rotas dela dão 401/404; bundle dos compradores sem menção; teste de cair/expirar em conjunto. *Dependências:* T23, T14.
+- **★ Revisão visual 1 (com você):** shell + telas atuais nos dois temas e no celular, antes de continuar.
+- **T16 · Cofre write-only + `audit_log` (antecipada)** (M): necessária para Configurações. *Aceite:* nenhuma rota/log/exportação devolve segredo; `api-adm` sem a chave.
+- **T24 · Dashboard** (M): `metricas` com **uma definição por métrica** (fuso SP), Despesas mínimas, gráficos SVG, estados vazios sem `Infinity`/NaN; bloco Plataforma (Super Admin). *Aceite:* base semeada confere com os números esperados; testes de fronteira de data.
+- **T25 · Clientes completo** (M): colunas, filtros, busca, modal essencial, limite, import/export CSV seguro (≤ 500, proteção a fórmula), excluir selecionados; **teste de que não existe rota de login do cliente final**.
+- **T26 · Planos com imagem** (M): CRUD + clientes/receita por plano; upload seguro (PNG/JPEG/WebP por conteúdo, limites, **recodificação**, nome aleatório, nunca URL pública).
+- **T27 · Templates** (M): 15 padrões semeados, resolução plano → conta → padrão, `com_imagem`, limite de caracteres no pior caso (≤ 1024 com imagem, ≤ 4096 sem), prévia, formato de data.
+- **T28 · Configurações** (M): empresa, logos/favicon (mesmo upload seguro), formato de data, pagamento e Evolution via cofre (em branco = manter), URL do webhook, status das integrações.
+- **T29 · Notificações** (M): estruturadas, sino, texto com dia da semana/data/hora SP e tipo antecipada/no vencimento/em atraso.
+- **T29b · Cobranças (lista)** (S): pendentes/pagas/expiradas/revisão, filtros, "Reenviar link".
+- **T34 · WhatsApp: conexões, chave, aviso de risco, Mock + Caixa de simulação** (M).
+- **T35a · Envio manual com mensagem pré-selecionada** (M) e **T35b · Régua automática + status da automação** (M): outbox, worker, sete guardas, heartbeat, "Simular régua agora".
+- **★ Revisão visual e funcional 2 (com você):** dashboard, clientes, envio manual e simulação ponta a ponta.
+- **T18 · Limite atômico + `uso_conta`/`status_servicos`** → **T19 · Revendedores (lista e situação)** → **T20 · Ativação/edição manual (venda direta)** (M cada).
+
+##### Fase V — Venda automática do SaaS e pagamentos
+T15 (planos do sistema + vitrine pública), T17 (checkout → pendente → ativo com `FakeBankProvider`), T21 (templates gerais do sistema), T22 (renovação logado), **Checkpoint C**; depois a **Fase 5** (bloqueada pela documentação do banco: T30–T33, página `/p/:token`, baixa única, notificação) e o resto da **Fase 6** (T36 anti-banimento, T37 Evolution real, T38 API oficial), **Fase 7** IPTV (adiada), **Fase 8** lançamento (T41–T42).
+
+**Checkpoints:** além dos já definidos (C–G), **Checkpoint U** após T29b e após T35b: testes, lint, build, `npm audit`, mutação nos controles novos, sondagem adversarial das rotas novas, grep de dados sensíveis em logs e bytes, e **sua aprovação visual**.
+
+---
+
+#### 7. Arquivos e reaproveitamento
+
+- **Front:** novos `src/ui/*` (design system), `src/painel/*` (telas compartilhadas por revendedores e Super Admin), `src/gestao/*` (chunk só do Super Admin: Revendedores, Segurança); `Home.jsx` (1090 linhas) é desmembrado; reaproveitar `src/api.js`, `src/lib/datas.js`, `src/lib/dinheiro.js` e o roteador por caminho de `src/main.jsx`.
+- **Servidor:** reaproveitar `lib/ponte.js` + `routes/ponte.js` (T14), `sessao.js` (sessão do app; ganha `origem`/TTL), `lib/contas.js`, `lib/uso-proprio.js` (ganha `--criar`), `routes/clientes.js`/`produtos.js`, `lib/protecao-dados.js`, `lib/plataforma.js`, `worker.js` + `jobs/`, `rotas-util.js` e `isolamento.test.js` (estender a cada rota nova), `seguranca.js`.
+- **Novos no servidor:** `services/metricas.js`, `lib/imagem.js`, `lib/templates.js`, `lib/csv.js`, `lib/whatsapp/{provider,mock}.js`, `services/{regua,envio}.js`, `routes/{dashboard,despesas,templates,config,notificacoes,whatsapp,cobrancas}.js`.
+
+#### 8. Verificação (por tarefa e por checkpoint)
+
+- **Por tarefa:** teste vermelho → verde, suíte completa, lint, build, `npm audit`; **conferência no navegador** (com capturas nos dois temas e no celular) e comparação com a referência.
+- **Visual:** teste de contraste, e a sua revisão nos marcos ★.
+- **Isolamento:** `isolamento.test.js` estendido (toda rota nova entra sozinha); bundle dos compradores sem texto/caminho do Super Admin; revendedor sem seção Plataforma (servidor recusa).
+- **Mutação** nos controles novos (sessão da ponte, guardas do envio, resolução de template, upload, cofre).
+- **Sondagem adversarial** em modo produção: envio manual (destino livre, XSS no template, texto gigante, `notificações=Não`), upload malicioso (SVG, polyglot), CSV com fórmula, rotas de configuração (segredo nunca devolvido).
+- **Ponta a ponta com a simulação:** cadastrar cliente → vencer → régua cria cobrança → mensagem na Caixa → (com `FakeBankProvider`) pagar → renovação → notificação.
+
+#### 9. Decisões em aberto (padrão assumido) e o que preciso que você envie
+
+**Padrões assumidos:** Campanhas, Indicações, Tutoriais e Servidores/IPTV fora desta fase; envio manual com `notificações = Não` pede confirmação; **pagamento em atraso**: novo vencimento conta a partir do dia do pagamento; formato de data por presets; Evolution com credencial por instância no cofre (ou Evolution próprio do comprador).
+
+**Preciso que você envie, quando puder:**
+1. **Documentação da API do banco** (destrava a Fase 5): autenticação, cobrança Pix, QR/Copia e Cola, webhook, sandbox.
+2. **Evolution:** versão, onde roda e a decisão sobre a credencial (por instância ou o comprador traz o dele).
+3. **Marca:** nome do produto, logo (claro/escuro), favicon, planos e preços do SaaS, textos da vitrine e dos templates padrão.
+4. **Domínio e hospedagem** (para HTTPS e a página de pagamento em host dedicado).
+5. Confirmação de que os serviços revendidos são **licenciados** (gateways e a Meta bloqueiam contas ligadas a conteúdo não licenciado).
+6. Documentação do FPanel/Qpanel só quando for à Fase 7.
+
+#### 10. Saída ao aprovar
+
+Atualizar **em lugar** `tasks/plan.md` (acrescentar este v6) e `tasks/todo.md` (reordenar a Fase U, inserir T23b, T29b, T35a/T35b e as duas revisões ★, marcar a antecipação da T16) e começar pela **T23**. Nenhum código antes da aprovação.
+
+---
+
 ## 1. Resumo direto: o que é bloqueado e o que fica visível para o Super ADM
 
 **Bloqueado (não existe rota, tabela nem chave para o Super ADM):**

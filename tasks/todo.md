@@ -86,7 +86,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 ## Fase 3 — Isolamento, Super ADM e fundação SaaS *(desbloqueada; usa provedor de pagamento de teste)*
 
-> Ordem de execução: **T12 → T13 → T14 → …**. T12 é pré-requisito de tudo (barreiras técnicas do Super ADM).
+> **Ordem de execução (v6, UI primeiro):** T12 ✔ → T13 ✔ → T14 ✔ → **T23 → T23b → ★V1 → T16 → T24 → T25 → T26 → T27 → T28 → T29 → T29b → T34 → T35a → T35b → ★V2 → T18 → T19 → T20 → T15 → T17 → T21 → T22 → Checkpoint C** → Fase 5 → resto da Fase 6 → Fase 7 → Fase 8. As marcas ★ são revisões visuais e funcionais **com o usuário**. Layout **único** para Super Admin e Revendedor (só as funções mudam).
 
 - [x] **T12: Isolamento físico dos dados e processos** (L → 4 fatias) — feito: `server/bancos.js` (3 bancos, cada processo abre só os seus), `config-processo.js` (chaves por processo; o ADM recusa subir com chave de dados), `app-adm.js`/`index-adm.js`/`worker.js`/`jobs/`, `lib/plataforma.js` (contas + uso só em números + reconciliação), bloqueio de `ATTACH`; 209 testes (eram 177) + 7 mutações + verificado com 3 processos reais e nos bytes dos bancos; `docs/arquitetura-isolamento.md`. A adoção do `recarga.db` legado só ocorre no local padrão
   - **T12a** Camada de conexões com 3 bancos (`adm.db`, `plataforma.db`, `privado.db`), configuração por processo e entradas separadas (`index-adm.js`, `index-app.js`, `worker.js`), variáveis de ambiente por processo (`CHAVE_COFRE`/`CHAVE_DADOS` só em app/worker; `CHAVE_ADM` só em adm).
@@ -153,9 +153,15 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 ## Fase 4 — Painel do ADM (comprador)
 
-- [ ] **T23: Layout, menu lateral, rotas e tema claro/escuro** (M) — absorve a antiga T21 (desmembrar `Home.jsx`)
-  - *Aceite:* comportamento atual idêntico; menu das telas de referência (Dashboard, Clientes, Planos, Templates, WhatsApp, Notificações, Configurações); tema por variáveis CSS; lint/build limpos.
-  - Dependências: T14 · Arquivos: `src/pages/main/Home/*` (desmembrar), `src/layout/*`, `tailwind.config.js`
+- [ ] **T23: Design system + shell (layout único)** (M) — absorve a antiga T21 (desmembrar `Home.jsx`)
+  - *Aceite:* tokens CSS (tema claro padrão e escuro opcional, paleta teal); componentes `Shell` (sidebar recolhível, drawer no celular, topbar com busca `Ctrl+/`), `DataTable` (ordenar, buscar, colunas visíveis, paginação, seleção, estados vazio/carregando/erro), `Modal`, `Campo`, `StatCard`, `Toast`; roteamento por caminho; telas atuais (clientes, produtos) migradas **sem perder função**; **teste de contraste ≥ 4,5:1** nos dois temas; navegação por teclado; lint/build limpos.
+  - Dependências: T14 · Arquivos: `src/ui/*`, `src/painel/*`, `src/pages/main/Home/*` (desmembrar), `src/css/*`
+
+- [ ] **T23b: Painel unificado do Super Admin** (M)
+  - *Aceite:* login restrito → **ponte automática** (o login já vale como confirmação de identidade) → mesmo shell com a seção **Plataforma** (Revendedores, Planos do sistema, Segurança); sessão da ponte de **2 h/20 min** (coluna `origem`), **sair encerra as duas**, queda de uma derruba a outra; `npm run conta:uso-proprio -- --criar` (administrador **sem senha de login**); botão "Meu ambiente" removido; revendedor **não** vê Plataforma e as rotas dela dão 401/404; bundle dos compradores sem menção.
+  - Dependências: T23 · Arquivos: `src/gestao/*`, `server/sessao.js`, `server/routes/ponte.js`, `server/lib/uso-proprio.js`, `server/adm/rotas-auth.js`
+
+- [ ] **★V1 — Revisão visual com o usuário:** shell e telas atuais nos dois temas e no celular, antes de continuar.
 
 - [ ] **T24: Dashboard com módulo `metricas` + Despesas mínimas** (M)
   - *Aceite:* cards (Total, Inadimplentes, Ativos, Expiram hoje), Resumo Financeiro (Recebido, Despesas, Lucro Real, A Receber), gráficos; **uma só definição de cada métrica** no servidor, fuso SP; base semeada com valores conhecidos bate com o esperado; estado vazio **sem `Infinity`/NaN**; Despesas = lançamento mínimo (descrição, valor, data, categoria).
@@ -180,6 +186,10 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 - [ ] **T29: Notificações no painel (estruturadas)** (M)
   - *Aceite:* tabela `notificacoes_painel` com `dados` JSON (sem texto livre), sino com não lidas, tela e marcar como lida; renderização com **dia da semana, data e hora em `America/Sao_Paulo`** e tipo antecipada/no vencimento/em atraso; disponível também no ambiente de uso próprio do Super ADM.
   - Dependências: T23 · Arquivos: `server/routes/notificacoes.js`, `server/lib/notificacoes.js`, `src/components/Notificacoes.jsx`
+
+- [ ] **T29b: Cobranças (lista)** (S)
+  - *Aceite:* pendentes/pagas/expiradas/em revisão com filtros e "Reenviar link"; só da conta do usuário (isolamento gerado cobre a rota nova).
+  - Dependências: T23, T25 · Arquivos: `server/routes/cobrancas.js`, `src/painel/Cobrancas.jsx`
 
 ### Checkpoint D — Painel do ADM
 - [ ] Testes, lint, build, `npm audit` verdes; dashboard confere com dados semeados; upload malicioso (SVG, polyglot, arquivo gigante) rejeitado; nenhum segredo em resposta; sondagem adversarial; revisão do `security-auditor`.
@@ -213,9 +223,14 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Aceite:* `whatsapp_conexoes` por conta com credencial própria da instância no cofre; **QR de pareamento só por rota daquela conta** (direto da instância, sem gravar nem logar, expira); `api-adm` sem cliente/chave do Evolution; **chave liga/desliga** (desligado ou desconectado = zero envios; fila pendente → `CANCELADA_INTERRUPTOR`); **aviso de risco só quando o provedor declara `riscoBanimento`**, com **ciência explícita registrada** (versão e hash do texto, usuário, data) para Super ADM e ADM; API recusa ativar sem ciência vigente; `MessageProvider` + `MockProvider`.
   - Dependências: T16, T18 · Arquivos: `server/lib/whatsapp/{provider,mock}.js`, `server/routes/whatsapp.js`, `src/pages/main/Whatsapp.jsx`
 
-- [ ] **T35: Outbox, worker, régua e as sete guardas** (M)
+- [ ] **T35a: Envio manual com mensagem pré-selecionada** (M)
+  - *Aceite:* botão **"Enviar mensagem"** em Clientes abre modal com o template já resolvido (plano + finalidade → conta → padrão), variáveis preenchidas, prévia (texto + imagem), texto editável, confirmação se `notificações = Não`; `POST /api/clientes/:id/mensagens/previa` e `/mensagens`; **destino sempre do cadastro** (nenhuma rota aceita número livre); mesma fila e **mesmas guardas** do automático; **Caixa de simulação** (MockProvider) mostra o que "saiu".
+  - Dependências: T27, T34 · Arquivos: `server/routes/mensagens.js`, `server/lib/templates.js`, `src/painel/EnviarMensagem.jsx`
+
+- [ ] **T35b: Outbox, worker, régua automática e status da automação** (M)
   - *Aceite:* régua cria cobrança (snapshot, token) e enfileira com `UNIQUE(cobranca_id,tipo)`; **no instante do envio** confere: interruptor, conexão, ciência vigente, `notificações=Sim`, opt-out, assinatura ativa, cadência/janela; `conta_id` da mensagem = o da conexão (restrição no banco); **destino sempre derivado do cliente cadastrado** (nenhuma rota recebe número livre); **envio de imagem com legenda e fallback para texto**; guarda `hash_texto`, não o texto.
-  - Dependências: T27, T34, T18 · Arquivos: `server/worker.js`, `server/services/regua.js`, `server/services/envio.js`
+  - **Status da automação (v6):** heartbeat (`automacao_status`), indicador "Automação ativa · última verificação há N min", **Simular régua agora** (sem enviar) e **Executar agora**; worker reiniciado sozinho se cair.
+  - Dependências: T27, T34, T35a, T18 · Arquivos: `server/worker.js`, `server/services/regua.js`, `server/services/envio.js`
 
 - [ ] **T36: Throttling, janela, rampa, circuit breaker, saúde e opt-out** (M)
   - *Aceite:* token bucket com jitter (global e por destinatário), janela 09–19h, rampa para número novo, circuit breaker que pausa a fila e alerta, backoff, resposta "PARAR" → opt-out permanente, painel de saúde. Estratégia detalhada: Apêndice A do plano.
@@ -230,6 +245,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 ### Checkpoint F — WhatsApp
 - [ ] Mensagem de teste ponta a ponta com imagem + link; com interruptor desligado, desconectado, sem ciência, `notificações=Não`, opt-out ou assinatura vencida ⇒ **zero chamadas ao provedor**; QR visível só para o dono; envio cruzado impossível; revisão do `security-auditor`.
+
+- [ ] **★V2 — Revisão visual e funcional com o usuário:** dashboard, clientes, envio manual e simulação ponta a ponta (antes de T18–T20 e da Fase V).
 
 ## Fase 7 — Painel IPTV *(BLOQUEADA até a documentação do FPanel/Qpanel)*
 
