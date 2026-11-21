@@ -4,7 +4,6 @@ import { Cartao, Pagina, Vazio } from '../ui/blocos.jsx';
 // Telas ainda não construídas: dizem o que virá, em vez de uma página vazia.
 const DESCRICOES = {
   cobrancas: 'Lista das cobranças geradas (pendentes, pagas, expiradas e em revisão), com filtros e reenvio do link.',
-  despesas: 'Lançamento das suas despesas, que alimenta o Lucro Real do Dashboard.',
   whatsapp: 'Conexão do número, chave para ligar/desligar os envios, aviso de risco e caixa de simulação.',
   notificacoes: 'Avisos do painel, como "o cliente renovou", com dia da semana, data e hora.',
   templates: 'Mensagens da régua de cobrança com variáveis como nome, plano, vencimento e link de pagamento.',

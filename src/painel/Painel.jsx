@@ -9,6 +9,7 @@ import { clienteDaApi, produtoDaApi } from './adaptadores.js';
 import AlterarSenha from './AlterarSenha.jsx';
 import Clientes from './Clientes.jsx';
 import Dashboard from './Dashboard.jsx';
+import Despesas from './Despesas.jsx';
 import EmBreve from './EmBreve.jsx';
 import { itemDoCaminho, itensVisiveis } from './menu.js';
 import Planos from './Planos.jsx';
@@ -64,6 +65,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
     tela = <Extra usuario={usuario} />;
   } else if (item.id === 'dashboard') tela = <Dashboard clientes={clientes} produtos={produtos} usuario={usuario} />;
   else if (item.id === 'clientes') tela = <Clientes clientes={clientes} definirClientes={setClientes} produtos={produtos} usuario={usuario} erroCarga={erroClientes} podeEscrever={podeEscrever} />;
+  else if (item.id === 'despesas') tela = <Despesas />;
   else if (item.id === 'planos') tela = <Planos produtos={produtos} definirProdutos={setProdutos} clientes={clientes} erroCarga={erroProdutos} podeEscrever={podeEscrever} />;
   else tela = <EmBreve item={item} />;
 

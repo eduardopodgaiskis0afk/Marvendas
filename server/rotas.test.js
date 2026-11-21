@@ -35,6 +35,11 @@ const POLITICA = {
 
   'POST /api/ponte/entrar': 'bilhete', // autenticada pelo bilhete assinado (lib/ponte.js), não por sessão
 
+  'GET /api/dashboard': 'dashboard:ler',
+  'GET /api/despesas': 'despesas:ler',
+  'POST /api/despesas': 'despesas:escrever',
+  'DELETE /api/despesas/:id': 'despesas:escrever',
+
   'GET /api/equipe': 'equipe:gerenciar',
   'POST /api/equipe': 'equipe:gerenciar',
   'DELETE /api/equipe/:id': 'equipe:gerenciar',
@@ -64,7 +69,9 @@ test('cobertura: o conjunto de rotas do app é EXATAMENTE o da tabela de políti
 test('a tabela só usa permissões que existem, e nenhuma permissão do admin fica sem rota (sem erro de digitação nem permissão morta)', () => {
   const usadas = new Set(Object.values(POLITICA).filter((p) => p.includes(':')));
   for (const p of usadas) assert.ok(PERMISSOES.admin.has(p), `permissão inexistente na tabela: ${p}`);
-  for (const p of PERMISSOES.admin) assert.ok(usadas.has(p), `permissão sem nenhuma rota: ${p}`);
+  // permissões checadas DENTRO de um handler (decidem o conteúdo da resposta, não o acesso à rota)
+  const internas = new Set(['financeiro:ler']);
+  for (const p of PERMISSOES.admin) assert.ok(usadas.has(p) || internas.has(p), `permissão sem nenhuma rota: ${p}`);
 });
 
 test('toda rota protegida responde 401 SEM login (nunca 200, 403 nem 500)', async () => {

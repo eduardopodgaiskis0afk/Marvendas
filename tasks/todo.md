@@ -163,7 +163,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 - [ ] **★V1 — Revisão visual com o usuário:** shell e telas atuais nos dois temas e no celular, antes de continuar.
 
-- [ ] **T24: Dashboard com módulo `metricas` + Despesas mínimas** (M)
+- [x] **T24: Dashboard com módulo `metricas` + Despesas mínimas** (M) — concluída: `services/metricas.js` (uma definição por métrica, dia de São Paulo), `GET /api/dashboard` (operador sem dinheiro), despesas (CRUD lógico), renovar passa a gravar cobrança PAGA na mesma transação, gráficos SVG sem NaN/Infinity; 11 testes do servidor + 3 do front
   - *Aceite:* cards (Total, Inadimplentes, Ativos, Expiram hoje), Resumo Financeiro (Recebido, Despesas, Lucro Real, A Receber), gráficos; **uma só definição de cada métrica** no servidor, fuso SP; base semeada com valores conhecidos bate com o esperado; estado vazio **sem `Infinity`/NaN**; Despesas = lançamento mínimo (descrição, valor, data, categoria).
   - Dependências: T23 · Arquivos: `server/services/metricas.js`, `server/routes/dashboard.js`, `server/routes/despesas.js`, `src/pages/main/Dashboard.jsx`
 

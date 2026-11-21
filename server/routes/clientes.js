@@ -54,7 +54,7 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
   const produtoAtivo = db.prepare(
     'SELECT id, dias_validade FROM produtos WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL'
   );
-  const produtoDoDono = db.prepare('SELECT id, dias_validade FROM produtos WHERE id = ? AND owner_id = ?');
+  const produtoDoDono = db.prepare('SELECT id, dias_validade, valor_centavos FROM produtos WHERE id = ? AND owner_id = ?');
   const inserir = db.prepare(
     'INSERT INTO clientes (owner_id, nome, contato, contato_hash, produto_id, vencimento) VALUES (?, ?, ?, ?, ?, ?)'
   );
@@ -157,8 +157,20 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     }
 
     const novo = novoVencimento(cliente.vencimento, produto.dias_validade, agora);
-    const info = renovar.run(novo, req.clienteId, req.usuario.contaId, vencimentoAtual);
-    if (info.changes === 0) return jaMudou(); // perdeu a corrida para outro pedido idêntico
+    // Renovar = receber: a nova data e a cobrança PAGA (valor do plano naquele momento) nascem na MESMA transação.
+    // Sem isso o Dashboard não teria o que somar em "Recebido".
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const info = renovar.run(novo, req.clienteId, req.usuario.contaId, vencimentoAtual);
+      if (info.changes === 0) { db.exec('ROLLBACK'); return jaMudou(); } // perdeu a corrida para outro pedido idêntico
+      db.prepare(
+        "INSERT INTO cobrancas (owner_id, cliente_id, produto_id, valor_centavos, vencimento_ref, estado, pago_em) VALUES (?, ?, ?, ?, ?, 'PAGA', ?)"
+      ).run(req.usuario.contaId, cliente.id, produto.id, produto.valor_centavos, vencimentoAtual, agora.toISOString());
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
 
     return res.json(paraApi(buscar.get(req.clienteId, req.usuario.contaId), hoje(agora)));
   });

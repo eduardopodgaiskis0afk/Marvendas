@@ -23,7 +23,8 @@ async function cenario() {
     const u = await app.novoUsuario(seg.email);
     const produto = await novoProduto(u, { nome: seg.produto });
     const cliente = await criarCliente(u, produto, { nome: seg.cliente, whatsapp: seg.telefone });
-    return { u, produto, cliente };
+    const despesa = (await u('POST', '/api/despesas', { descricao: 'Despesa', valorCentavos: 100, data: '2026-11-10', categoria: 'outros' })).corpo;
+    return { u, produto, cliente, despesaId: despesa.id };
   };
   const A = await montar(SEGREDOS_A);
   const B = await montar(SEGREDOS_B);
@@ -170,7 +171,7 @@ test('DADOS: nenhuma resposta nem byte do Super ADM contém cliente, telefone, p
 test('DUAS CONTAS: A nunca alcança dados de B por nenhuma rota com :id (404) e o banco fica INALTERADO', async () => {
   const { app, adm, A, B } = await cenario();
   try {
-    const recursoDe = (caminho, dono) => (caminho.startsWith('/api/clientes') ? dono.cliente.id : caminho.startsWith('/api/produtos') ? dono.produto.id : dono.operadorId);
+    const recursoDe = (caminho, dono) => (caminho.startsWith('/api/clientes') ? dono.cliente.id : caminho.startsWith('/api/produtos') ? dono.produto.id : caminho.startsWith('/api/despesas') ? dono.despesaId : dono.operadorId);
     const corpos = {
       PUT: (caminho, meu) => (caminho.startsWith('/api/clientes') ? { nome: 'Invasor', produtoId: meu.produto.id } : { nome: 'Invasor', valorCentavos: 100, diasValidade: 5 }),
       POST: () => ({ vencimentoAtual: '2026-01-01' }), // formato válido: o dono é checado depois da forma, então 404 prova que o recurso é alheio

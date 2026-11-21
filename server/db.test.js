@@ -20,7 +20,7 @@ test('migrações são idempotentes: rodar de novo não aplica nada', () => {
   const db = novoBanco();
   assert.deepEqual(migrar(db), []);
   const n = db.prepare('SELECT count(*) AS n FROM schema_migrations').get().n;
-  assert.equal(n, 9);
+  assert.equal(n, 10);
 });
 
 test('cria todas as tabelas esperadas', () => {

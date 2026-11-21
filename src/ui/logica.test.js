@@ -111,3 +111,37 @@ test('itemDoCaminho resolve o item ativo (com barra final) e devolve o painel in
   assert.equal(itemDoCaminho('/').id, 'dashboard');
   assert.equal(itemDoCaminho('/nao-existe'), null);
 });
+
+// ---------- gráficos ----------
+import { escalaBarras, passoBonito, posicaoY } from './grafico.js';
+
+test('passoBonito: 1, 2, 5, 10 × potência de 10; entradas inválidas viram 1', () => {
+  for (const [x, esperado] of [[0.75, 1], [1, 1], [1.2, 2], [2.5, 5], [5, 5], [5.1, 10], [123, 200], [0.003, 0.005]]) assert.equal(passoBonito(x), esperado, String(x));
+  for (const ruim of [0, -3, NaN, Infinity, undefined, null, 'x']) assert.equal(passoBonito(ruim), 1, String(ruim));
+});
+
+test('escalaBarras: vazia, zeros, positivos e negativos — sem NaN/Infinity e com a grade cobrindo tudo', () => {
+  assert.deepEqual(escalaBarras([]), { passo: 1, min: 0, max: 1, ticks: [0, 1] });
+  assert.deepEqual(escalaBarras([0, 0, 0]), { passo: 1, min: 0, max: 1, ticks: [0, 1] });
+  assert.deepEqual(escalaBarras([3]).ticks, [0, 1, 2, 3]);
+  assert.deepEqual(escalaBarras([10]).ticks, [0, 5, 10]);
+  const mista = escalaBarras([-7, 3]);
+  assert.deepEqual([mista.min, mista.max, mista.passo], [-8, 4, 2]);
+  for (const lixo of [[NaN], [Infinity, -Infinity], [undefined, null], [NaN, 5]]) {
+    const e = escalaBarras(lixo.map((x) => (typeof x === 'number' ? x : NaN)));
+    assert.ok([e.passo, e.min, e.max, ...e.ticks].every(Number.isFinite), JSON.stringify(lixo));
+    assert.ok(e.max > e.min);
+  }
+  const grande = escalaBarras([1_234_567]);
+  assert.ok(grande.max >= 1_234_567 && grande.ticks.length <= 6);
+});
+
+test('posicaoY: topo, base e valor inválido; nunca NaN', () => {
+  const e = escalaBarras([0, 10]);
+  assert.equal(posicaoY(10, e, 100), 0);
+  assert.equal(posicaoY(0, e, 100), 100);
+  assert.equal(posicaoY(5, e, 100), 50);
+  assert.equal(posicaoY(NaN, e, 100), 100);
+  const n = escalaBarras([-4, 4]);
+  assert.equal(posicaoY(0, n, 80), 40);
+});

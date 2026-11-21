@@ -156,7 +156,7 @@ function bancoAntigo() {
 
 test('migração: contatos antigos em claro são cifrados na inicialização, sem perder nada, e é idempotente', async () => {
   const db = bancoAntigo();
-  assert.deepEqual(migrar(db), ['006_contato_protegido.sql', '007_senha_resets.sql', '008_ponte.sql', '009_sessao_origem.sql']);
+  assert.deepEqual(migrar(db), ['006_contato_protegido.sql', '007_senha_resets.sql', '008_ponte.sql', '009_sessao_origem.sql', '010_despesas.sql']);
   // Antes de proteger, o banco recusa mexer em linhas ainda em claro (falha fechada, nunca em silêncio)
   assert.throws(() => db.prepare("UPDATE clientes SET nome = 'Novo Nome' WHERE id = 1").run(), /cifrado/);
 
