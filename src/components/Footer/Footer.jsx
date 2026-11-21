@@ -1,24 +1,12 @@
+// Rodapé das telas de entrada. Só o que existe de verdade: sem links "Privacidade/Termos/Ajuda" apontando para "#"
+// (eles voltam quando as páginas existirem).
 export default function Footer({ nomeMarca = 'Recarga' }) {
   const anoAtual = new Date().getFullYear();
- 
+
   return (
     <footer className="w-full border-t border-line bg-surface">
-      <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-3 px-6 py-6 sm:flex-row">
-        <p className="text-sm text-fg-subtle">
-          © {anoAtual} {nomeMarca}. Todos os direitos reservados.
-        </p>
- 
-        <nav className="flex items-center gap-5 text-sm text-fg-muted">
-          <a href="#" className="hover:text-fg transition-colors">
-            Privacidade
-          </a>
-          <a href="#" className="hover:text-fg transition-colors">
-            Termos
-          </a>
-          <a href="#" className="hover:text-fg transition-colors">
-            Ajuda
-          </a>
-        </nav>
+      <div className="mx-auto max-w-5xl px-6 py-6 text-center">
+        <p className="text-sm text-fg-subtle">© {anoAtual} {nomeMarca}. Todos os direitos reservados.</p>
       </div>
     </footer>
   );

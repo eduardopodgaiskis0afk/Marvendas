@@ -119,13 +119,13 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
           <div className="relative mx-auto mb-8 flex h-16 w-16 items-center justify-center">
             <span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-30 animate-ping motion-reduce:animate-none"></span>
             <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-primary">
-              <Zap className="h-6 w-6 text-fg" />
+              <Zap className="h-6 w-6 text-primary-fg" />
             </span>
           </div>
 
           <h2 className="font-semibold tracking-tight text-3xl text-fg text-center">Criar conta</h2>
           <p className="mt-2 text-fg-muted text-sm text-center">
-            Cadastre-se para começar a carregar.
+            Crie sua conta para organizar clientes e cobranças.
           </p>
 
           <form onSubmit={lidarComEnvio} className="mt-8 space-y-5">
@@ -265,13 +265,13 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
               />
               <span>
                 Li e aceito os{' '}
-                <button type="button" className="text-primary-text hover:text-primary-text">
+                <a href="/termos.html" target="_blank" rel="noopener noreferrer" className="font-medium text-primary-text underline underline-offset-2">
                   Termos de uso
-                </button>{' '}
+                </a>{' '}
                 e a{' '}
-                <button type="button" className="text-primary-text hover:text-primary-text">
+                <a href="/privacidade.html" target="_blank" rel="noopener noreferrer" className="font-medium text-primary-text underline underline-offset-2">
                   Política de privacidade
-                </button>
+                </a>
                 .
               </span>
             </label>

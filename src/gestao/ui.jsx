@@ -7,7 +7,7 @@ export function Moldura({ titulo, subtitulo, children, largo = false }) {
     <div className="min-h-screen w-full bg-bg flex flex-col items-center px-4 py-10">
       <div className={`w-full ${largo ? 'max-w-3xl' : 'max-w-sm'}`}>
         <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-primary">
-          <ShieldCheck className="h-6 w-6 text-fg" />
+          <ShieldCheck className="h-6 w-6 text-primary-fg" />
         </div>
         <h1 className="font-semibold tracking-tight text-3xl text-fg text-center">{titulo}</h1>
         {subtitulo && <p className="mt-2 text-sm text-fg-muted text-center">{subtitulo}</p>}

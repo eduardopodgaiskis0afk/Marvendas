@@ -49,9 +49,9 @@ export default function PaginaRedefinirSenha() {
 
   const campo = 'w-full rounded-lg bg-surface border border-line-strong pl-10 pr-10 py-2.5 text-sm text-fg placeholder-fg-subtle focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-colors';
 
-  let icone = <KeyRound className="h-6 w-6 text-fg" />;
-  if (concluido) icone = <CheckCircle2 className="h-6 w-6 text-fg" />;
-  if (linkInvalido && !concluido) icone = <TriangleAlert className="h-6 w-6 text-fg" />;
+  let icone = <KeyRound className="h-6 w-6 text-primary-fg" />;
+  if (concluido) icone = <CheckCircle2 className="h-6 w-6 text-primary-fg" />;
+  if (linkInvalido && !concluido) icone = <TriangleAlert className="h-6 w-6 text-primary-fg" />;
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-bg">

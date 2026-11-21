@@ -73,7 +73,7 @@ export default function PaginaRecuperarSenha() {
             <span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-30 animate-ping motion-reduce:animate-none"></span>
             <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-primary">
               {enviado ? (
-                <MailCheck className="h-6 w-6 text-fg" />
+                <MailCheck className="h-6 w-6 text-primary-fg" />
               ) : (
                 <KeyRound className="h-6 w-6 text-fg" />
               )}

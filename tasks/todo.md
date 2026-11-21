@@ -270,3 +270,12 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 ### Checkpoint G — Release
 - [ ] Todos os critérios acima atendidos, ponta a ponta em produção de teste, e aprovação do usuário.
+
+## Backlog vindo da pesquisa de mercado (21/11/2026; detalhes em `docs/auditoria-e-oportunidades.md`)
+- [ ] Juros e multa por atraso configuráveis por plano (link de pagamento calcula o valor atualizado) — depois da Fase 5
+- [ ] Reajuste de preço em lote por plano, com aviso prévio ao cliente
+- [ ] Régua segmentada (antes / 1–7 / 8–30 dias / pagamento identificado) e "parar de cobrar quem já pagou" — junto da T27/T35
+- [ ] Relatórios: receita por plano, renovações por origem, churn, previsão do mês; exportar CSV
+- [ ] Atividade por usuário (quem fez o quê na equipe)
+- [ ] Teste grátis para revendedor novo (reaproveita o status Temporário)
+- [ ] Acordo/parcelamento de atrasados; Pix recorrente; comissão e sub-revendedores (depois)

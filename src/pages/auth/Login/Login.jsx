@@ -68,13 +68,13 @@ export default function PaginaLogin({ onLoginSucesso }) {
           <div className="relative mx-auto mb-8 flex h-16 w-16 items-center justify-center">
             <span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-30 animate-ping motion-reduce:animate-none"></span>
             <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-primary">
-              <Zap className="h-6 w-6 text-fg" />
+              <Zap className="h-6 w-6 text-primary-fg" />
             </span>
           </div>
 
           <h2 className="font-semibold tracking-tight text-3xl text-fg text-center">Entrar</h2>
           <p className="mt-2 text-fg-muted text-sm text-center">
-            Acesse sua conta para continuar carregando.
+            Acesse sua conta para gerenciar seus clientes e cobranças.
           </p>
 
           <form onSubmit={lidarComEnvio} className="mt-8 space-y-5">
@@ -155,7 +155,7 @@ export default function PaginaLogin({ onLoginSucesso }) {
               {carregando ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Carregando...
+                  Entrando…
                 </>
               ) : (
                 'Entrar'
