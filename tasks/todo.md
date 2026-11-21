@@ -153,7 +153,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 ## Fase 4 — Painel do ADM (comprador)
 
-- [ ] **T23: Design system + shell (layout único)** (M) — absorve a antiga T21 (desmembrar `Home.jsx`)
+- [x] **T23: Design system + shell (layout único)** (M) — concluída: tokens CSS (claro/escuro, teal), `src/ui/*` (Shell, DataTable, Modal, Paleta Ctrl+/, Toast, Confirmar, blocos), roteamento por caminho, `Home.jsx` desmembrado em `src/painel/*`; Clientes e Planos reescritos com os componentes novos (mesmas funções); 16 testes (contraste WCAG nos dois temas, tabela, caminhos, menu por papel); bundle dos compradores sem menção ao Super Admin
   - *Aceite:* tokens CSS (tema claro padrão e escuro opcional, paleta teal); componentes `Shell` (sidebar recolhível, drawer no celular, topbar com busca `Ctrl+/`), `DataTable` (ordenar, buscar, colunas visíveis, paginação, seleção, estados vazio/carregando/erro), `Modal`, `Campo`, `StatCard`, `Toast`; roteamento por caminho; telas atuais (clientes, produtos) migradas **sem perder função**; **teste de contraste ≥ 4,5:1** nos dois temas; navegação por teclado; lint/build limpos.
   - Dependências: T14 · Arquivos: `src/ui/*`, `src/painel/*`, `src/pages/main/Home/*` (desmembrar), `src/css/*`
 

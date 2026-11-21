@@ -5,12 +5,12 @@ import { Botao, Campo, Cartao } from './ui.jsx';
 // Contas dos compradores vistas pelo Super ADM: SÓ assinatura (nome, situação) e números/checklist agregados.
 // Nada de clientes finais, planos, WhatsApp (QR/mensagens) ou credenciais: esses dados nem existem nesta API.
 const ROTULO = { ATIVO: 'Ativo', PENDENTE: 'Pendente', TEMPORARIO: 'Temporário', DESATIVADO: 'Desativado' };
-const COR = { ATIVO: 'text-emerald-400', PENDENTE: 'text-amber-300', TEMPORARIO: 'text-sky-300', DESATIVADO: 'text-rose-400' };
+const COR = { ATIVO: 'text-success', PENDENTE: 'text-warn', TEMPORARIO: 'text-primary-text', DESATIVADO: 'text-danger' };
 // Espelha as transições do servidor (que é quem decide); aqui só poupa cliques inválidos.
 const PERMITIDAS = { PENDENTE: ['ATIVO', 'TEMPORARIO', 'DESATIVADO'], ATIVO: ['DESATIVADO'], TEMPORARIO: ['ATIVO', 'DESATIVADO'], DESATIVADO: ['ATIVO', 'TEMPORARIO'] };
 const fmt = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '');
 
-const Sim = ({ ok }) => <span className={ok ? 'text-emerald-400' : 'text-slate-500'}>{ok ? 'Sim' : 'Não'}</span>;
+const Sim = ({ ok }) => <span className={ok ? 'text-success' : 'text-fg-subtle'}>{ok ? 'Sim' : 'Não'}</span>;
 
 export default function Contas({ confirmar, pronto, carregando }) {
   const [contas, setContas] = useState(null);
@@ -38,24 +38,24 @@ export default function Contas({ confirmar, pronto, carregando }) {
 
   return (
     <Cartao titulo="Contas dos compradores">
-      {!contas ? <p className="text-sm text-slate-400">Carregando…</p> : contas.length === 0 ? (
-        <p className="text-sm text-slate-400">Nenhuma conta ainda.</p>
+      {!contas ? <p className="text-sm text-fg-muted">Carregando…</p> : contas.length === 0 ? (
+        <p className="text-sm text-fg-muted">Nenhuma conta ainda.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-slate-500">
+            <thead><tr className="text-left text-fg-subtle">
               <th className="py-2 pr-3 font-normal">Comprador</th><th className="pr-3 font-normal">Situação</th><th className="pr-3 font-normal">Em uso</th>
               <th className="pr-3 font-normal">WhatsApp</th><th className="font-normal">Pagamento</th>
             </tr></thead>
-            <tbody className="divide-y divide-slate-800">
+            <tbody className="divide-y divide-line">
               {contas.map((c) => (
-                <tr key={c.id} className={String(c.id) === sel ? 'bg-slate-800/60' : ''}>
-                  <td className="py-2 pr-3 text-white">
-                    <button type="button" className="text-left hover:text-violet-300" onClick={() => { setSel(String(c.id)); setPara(''); }}>{c.nome}</button>
-                    {c.usoProprio && <span className="ml-2 rounded bg-violet-600/30 px-1.5 py-0.5 text-xs text-violet-200">meu ambiente</span>}
+                <tr key={c.id} className={String(c.id) === sel ? 'bg-surface-2' : ''}>
+                  <td className="py-2 pr-3 text-fg">
+                    <button type="button" className="text-left hover:text-primary-text" onClick={() => { setSel(String(c.id)); setPara(''); }}>{c.nome}</button>
+                    {c.usoProprio && <span className="ml-2 rounded bg-primary-soft px-1.5 py-0.5 text-xs text-primary-text">meu ambiente</span>}
                   </td>
                   <td className={`pr-3 ${COR[c.status]}`}>{ROTULO[c.status]}{c.temporarioAte ? ` até ${fmt(c.temporarioAte)}` : ''}</td>
-                  <td className="pr-3 text-slate-300">{c.clientesEmUso} / {c.limite ?? '—'}</td>
+                  <td className="pr-3 text-fg">{c.clientesEmUso} / {c.limite ?? '—'}</td>
                   <td className="pr-3"><Sim ok={c.whatsappConectado} /></td>
                   <td><Sim ok={c.pagamentoConfigurado} /></td>
                 </tr>
@@ -66,18 +66,18 @@ export default function Contas({ confirmar, pronto, carregando }) {
       )}
 
       {conta && (
-        <div className="mt-5 space-y-3 border-t border-slate-800 pt-4">
-          <p className="text-sm text-slate-300">Alterar a situação de <strong className="text-white">{conta.nome}</strong> (agora {ROTULO[conta.status]}).</p>
-          {conta.usoProprio ? <p className="text-xs text-slate-500">A conta de uso próprio é sempre ativa.</p> : (
+        <div className="mt-5 space-y-3 border-t border-line pt-4">
+          <p className="text-sm text-fg">Alterar a situação de <strong className="text-fg">{conta.nome}</strong> (agora {ROTULO[conta.status]}).</p>
+          {conta.usoProprio ? <p className="text-xs text-fg-subtle">A conta de uso próprio é sempre ativa.</p> : (
             <>
               <div>
-                <label htmlFor="nova-situacao" className="block text-sm text-slate-300 mb-1.5">Nova situação</label>
-                <select id="nova-situacao" value={para} onChange={(e) => setPara(e.target.value)} className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white">
+                <label htmlFor="nova-situacao" className="block text-sm text-fg mb-1.5">Nova situação</label>
+                <select id="nova-situacao" value={para} onChange={(e) => setPara(e.target.value)} className="w-full rounded-lg bg-surface border border-line-strong px-3 py-2.5 text-sm text-fg">
                   <option value="">Escolha…</option>
                   {opcoes.map((o) => <option key={o} value={o}>{ROTULO[o]}</option>)}
                 </select>
               </div>
-              {para === 'TEMPORARIO' && <div><label htmlFor="fim-temp" className="block text-sm text-slate-300 mb-1.5">Acesso temporário até</label><input id="fim-temp" type="date" value={fim} onChange={(e) => setFim(e.target.value)} className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white" /></div>}
+              {para === 'TEMPORARIO' && <div><label htmlFor="fim-temp" className="block text-sm text-fg mb-1.5">Acesso temporário até</label><input id="fim-temp" type="date" value={fim} onChange={(e) => setFim(e.target.value)} className="rounded-lg bg-surface border border-line-strong px-3 py-2.5 text-sm text-fg" /></div>}
               <Campo rotulo="Motivo (fica registrado)" valor={motivo} aoMudar={setMotivo} maxLength={160} />
               <Botao tipo="button" carregando={carregando} disabled={!pronto || !para || motivo.trim().length < 3 || (para === 'TEMPORARIO' && !fim)} onClick={aplicar}>Aplicar (usa a confirmação acima)</Botao>
             </>

@@ -1,0 +1,54 @@
+/* Tokens do design system. FONTE ÚNICA de cores: o Tailwind lê estas variáveis (tailwind.config.js) e o teste
+   src/ui/tokens.test.js confere o contraste (WCAG) dos pares de texto/fundo nos DOIS temas.
+   Valores em "R G B" (sem vírgula) para o Tailwind aplicar transparência (bg-primary/10). */
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: 246 248 249;            /* fundo da página */
+  --surface: 255 255 255;       /* cartões, menu, tabelas */
+  --surface-2: 238 242 244;     /* preenchimentos sutis, hover */
+  --line: 226 232 236;          /* divisórias (decorativas) */
+  --line-strong: 124 142 153;   /* borda de campos (>= 3:1) */
+  --fg: 15 27 34;               /* texto principal */
+  --fg-muted: 76 91 101;        /* texto secundário */
+  --fg-subtle: 92 108 119;      /* texto de apoio (dicas, rótulos de tabela) */
+  --primary: 15 118 110;        /* botões (teal 700) */
+  --primary-hover: 17 94 89;
+  --primary-fg: 255 255 255;    /* texto sobre o primário */
+  --primary-text: 15 118 110;   /* links e destaques sobre superfícies claras */
+  --primary-soft: 224 246 243;  /* fundo suave do primário (item de menu ativo) */
+  --accent: 13 148 136;         /* decorativo/gráficos (não usar como texto pequeno) */
+  --success: 21 128 61;
+  --success-soft: 220 252 231;
+  --warn: 161 72 9;
+  --warn-soft: 254 243 199;
+  --danger: 190 18 60;
+  --danger-soft: 255 228 230;
+  --overlay: 15 27 34;          /* véu atrás de modais (com transparência) */
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: 11 18 21;
+  --surface: 18 28 33;
+  --surface-2: 26 40 46;
+  --line: 38 54 61;
+  --line-strong: 112 134 145;
+  --fg: 232 240 243;
+  --fg-muted: 164 181 190;
+  --fg-subtle: 132 152 162;
+  --primary: 45 212 191;        /* teal 400 */
+  --primary-hover: 94 234 212;
+  --primary-fg: 4 32 28;
+  --primary-text: 94 234 212;
+  --primary-soft: 17 58 54;
+  --accent: 45 212 191;
+  --success: 74 222 128;
+  --success-soft: 20 60 38;
+  --warn: 251 191 36;
+  --warn-soft: 66 48 10;
+  --danger: 251 113 133;
+  --danger-soft: 72 20 32;
+  --overlay: 0 0 0;
+}

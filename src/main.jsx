@@ -1,18 +1,25 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import { CAMINHOS_DO_PAINEL } from './painel/menu.js';
+import { casar } from './ui/caminho.js';
+import { temaSalvo } from './ui/tema.js';
 import './index.css';
+
+document.documentElement.dataset.theme = temaSalvo(); // antes de desenhar: sem piscar o tema errado
 
 const raiz = createRoot(document.getElementById('root'));
 const pagina = (Tela) => raiz.render(<StrictMode><Tela /></StrictMode>);
 
-// Qualquer caminho diferente de "/" pode ser uma tela que não é do app dos compradores. O código dela só é baixado
-// aqui, sob demanda (chunk separado), e se o caminho não for reconhecido mostra o app normal.
+// Caminhos que NÃO são telas do painel (nem "/") podem ser de outra área. O código dela só é baixado aqui, sob
+// demanda (chunk separado); se o caminho não for reconhecido mostra o app normal. Quem usa só o painel dos
+// compradores nunca baixa esse módulo.
 async function iniciar() {
-  if (window.location.pathname !== '/') {
+  const caminho = window.location.pathname;
+  if (caminho !== '/' && casar(caminho, CAMINHOS_DO_PAINEL) === null) {
     try {
       const { telaRestrita } = await import('./gestao/entrada.js');
-      const Tela = telaRestrita(window.location.pathname);
+      const Tela = telaRestrita(caminho);
       if (Tela) return pagina(Tela);
     } catch {
       /* sem o módulo: segue para o app normal */

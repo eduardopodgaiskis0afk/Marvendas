@@ -1,0 +1,26 @@
+// Conversores entre o formato da API (centavos, YYYY-MM-DD) e o formato usado pelas telas.
+
+// A API fala em centavos; o restante da tela ainda usa { valor (reais), comValidade }.
+export function produtoDaApi(p) {
+  return {
+    id: String(p.id),
+    nome: p.nome,
+    valor: p.valorCentavos / 100,
+    comValidade: p.diasValidade !== null,
+    diasValidade: p.diasValidade,
+  };
+}
+
+// Cliente como a API entrega ('vencimento' é YYYY-MM-DD) → formato usado pela tela.
+export function clienteDaApi(c) {
+  return {
+    id: String(c.id),
+    nome: c.nome,
+    contato: c.contato ?? '',
+    produtoId: c.produtoId === null ? '' : String(c.produtoId),
+    dataVencimento: c.vencimento,
+    diasRestantes: c.diasRestantes, // calculado pelo servidor (dia de São Paulo)
+    renovadoEm: c.renovadoEm,
+    criadoEm: c.criadoEm,
+  };
+}

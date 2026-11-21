@@ -10,22 +10,22 @@ export default function Header({
   mostrarAcao = true,
 }) {
   return (
-    <header className="w-full border-b border-slate-800 bg-slate-950">
+    <header className="w-full border-b border-line bg-surface">
       <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600">
-            <Zap className="h-4 w-4 text-white" />
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
+            <Zap className="h-4 w-4 text-fg" />
           </span>
-          <span className="text-white font-semibold text-lg">{nomeMarca}</span>
+          <span className="text-fg font-semibold text-lg">{nomeMarca}</span>
         </div>
 
         {mostrarAcao && (
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-fg-muted">
             <span className="hidden sm:inline">{textoPrefixo}</span>
             <button
               type="button"
               onClick={aoClicarAcao}
-              className="text-violet-300 hover:text-violet-200 font-medium transition-colors"
+              className="text-primary-text hover:text-primary-text font-medium transition-colors"
             >
               {textoAcao}
             </button>

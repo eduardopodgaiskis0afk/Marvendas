@@ -1,0 +1,80 @@
+import { useEffect, useMemo, useState } from 'react';
+import { SearchX } from 'lucide-react';
+import { chamarApi } from '../api.js';
+import Shell from '../ui/Shell.jsx';
+import ToastProvider from '../ui/Toast.jsx';
+import { Botao, Cartao, Pagina, Vazio } from '../ui/blocos.jsx';
+import { irPara, useCaminho } from '../ui/roteador.js';
+import { clienteDaApi, produtoDaApi } from './adaptadores.js';
+import AlterarSenha from './AlterarSenha.jsx';
+import Clientes from './Clientes.jsx';
+import Dashboard from './Dashboard.jsx';
+import EmBreve from './EmBreve.jsx';
+import { itemDoCaminho, itensVisiveis } from './menu.js';
+import Planos from './Planos.jsx';
+
+// Painel (layout ÚNICO para revendedor e Super Admin). O Super Admin recebe `menuExtra` (seção Plataforma, vinda do
+// módulo restrito) e `aoSairExtra`; para o revendedor ambos ficam vazios. Quem decide acesso é sempre o servidor.
+export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {}, papelRotulo }) {
+  const caminho = useCaminho();
+  const [alterandoSenha, setAlterandoSenha] = useState(false);
+  const [produtos, setProdutos] = useState([]);
+  const [erroProdutos, setErroProdutos] = useState('');
+  const [clientes, setClientes] = useState([]);
+  const [erroClientes, setErroClientes] = useState('');
+
+  useEffect(() => {
+    let cancelado = false;
+    chamarApi('/api/clientes').then(({ ok, dados }) => {
+      if (cancelado) return;
+      if (ok) setClientes(dados.map(clienteDaApi));
+      else setErroClientes(dados?.erro || 'Não foi possível carregar os clientes.');
+    });
+    chamarApi('/api/produtos').then(({ ok, dados }) => {
+      if (cancelado) return;
+      if (ok) setProdutos(dados.map(produtoDaApi));
+      else setErroProdutos(dados?.erro || 'Não foi possível carregar os planos.');
+    });
+    return () => { cancelado = true; };
+  }, []);
+
+  const grupos = useMemo(() => itensVisiveis(usuario, menuExtra), [usuario, menuExtra]);
+  const item = itemDoCaminho(caminho, menuExtra);
+  const permitido = item && grupos.some((g) => g.itens.some((i) => i.id === item.id));
+  const podeEscrever = usuario?.papel !== 'operador'; // só cosmético: o servidor devolve 403
+
+  useEffect(() => { document.title = `${item?.rotulo ?? 'Página não encontrada'} · Recarga`; }, [item]);
+
+  let tela;
+  if (!item) {
+    tela = (
+      <Pagina titulo="Página não encontrada">
+        <Cartao semPadding><Vazio Icone={SearchX} titulo="Essa página não existe" texto="Use o menu ou a busca (Ctrl+/) para ir a outra tela." acao={<Botao onClick={() => irPara('/')}>Ir para o Dashboard</Botao>} /></Cartao>
+      </Pagina>
+    );
+  } else if (!permitido) {
+    tela = (
+      <Pagina titulo={item.rotulo}>
+        <Cartao semPadding><Vazio Icone={SearchX} titulo="Sem acesso a esta tela" texto="Seu perfil não inclui esta área." acao={<Botao onClick={() => irPara('/')}>Voltar ao Dashboard</Botao>} /></Cartao>
+      </Pagina>
+    );
+  } else if (telasExtra[item.id]) {
+    const Extra = telasExtra[item.id];
+    tela = <Extra usuario={usuario} />;
+  } else if (item.id === 'dashboard') tela = <Dashboard clientes={clientes} produtos={produtos} usuario={usuario} />;
+  else if (item.id === 'clientes') tela = <Clientes clientes={clientes} definirClientes={setClientes} produtos={produtos} usuario={usuario} erroCarga={erroClientes} podeEscrever={podeEscrever} />;
+  else if (item.id === 'planos') tela = <Planos produtos={produtos} definirProdutos={setProdutos} clientes={clientes} erroCarga={erroProdutos} podeEscrever={podeEscrever} />;
+  else tela = <EmBreve item={item} />;
+
+  return (
+    <ToastProvider>
+      <Shell
+        usuario={usuario} grupos={grupos} caminho={item?.caminho ?? caminho} aoNavegar={irPara} aoSair={aoSair}
+        aoAlterarSenha={() => setAlterandoSenha(true)} papelRotulo={papelRotulo ?? (usuario?.papel === 'operador' ? 'Operador' : 'Administrador')}
+      >
+        {tela}
+      </Shell>
+      {alterandoSenha && <AlterarSenha aoFechar={() => setAlterandoSenha(false)} />}
+    </ToastProvider>
+  );
+}

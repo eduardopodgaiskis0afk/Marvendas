@@ -47,61 +47,61 @@ export default function PaginaRedefinirSenha() {
     return setErro(dados?.erro || 'Não foi possível redefinir a senha. Tente novamente.');
   };
 
-  const campo = 'w-full rounded-lg bg-slate-900 border border-slate-700 pl-10 pr-10 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-violet-500 transition-colors';
+  const campo = 'w-full rounded-lg bg-surface border border-line-strong pl-10 pr-10 py-2.5 text-sm text-fg placeholder-fg-subtle focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-colors';
 
-  let icone = <KeyRound className="h-6 w-6 text-white" />;
-  if (concluido) icone = <CheckCircle2 className="h-6 w-6 text-white" />;
-  if (linkInvalido && !concluido) icone = <TriangleAlert className="h-6 w-6 text-white" />;
+  let icone = <KeyRound className="h-6 w-6 text-fg" />;
+  if (concluido) icone = <CheckCircle2 className="h-6 w-6 text-fg" />;
+  if (linkInvalido && !concluido) icone = <TriangleAlert className="h-6 w-6 text-fg" />;
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-slate-950">
+    <div className="min-h-screen w-full flex flex-col bg-bg">
       <Header textoPrefixo="Lembrou a senha? " textoAcao="Entrar" aoClicarAcao={ir('#login')} />
 
       <main className="flex flex-1 items-center justify-center px-6 py-16">
         <div className="w-full max-w-sm">
           <div className="relative mx-auto mb-8 flex h-16 w-16 items-center justify-center">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-violet-600 opacity-30 animate-ping motion-reduce:animate-none"></span>
-            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-violet-600">{icone}</span>
+            <span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-30 animate-ping motion-reduce:animate-none"></span>
+            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-primary">{icone}</span>
           </div>
 
           {concluido ? (
             <>
-              <h2 className="font-serif text-3xl text-white text-center">Senha alterada</h2>
-              <p className="mt-2 text-slate-400 text-sm text-center">
+              <h2 className="font-semibold tracking-tight text-3xl text-fg text-center">Senha alterada</h2>
+              <p className="mt-2 text-fg-muted text-sm text-center">
                 Pronto! Por segurança, todas as sessões abertas foram encerradas. Entre com a nova senha.
               </p>
               <button
                 type="button"
                 onClick={ir('#login')}
-                className="mt-8 w-full rounded-lg bg-violet-600 py-2.5 text-sm font-medium text-white hover:bg-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-400 focus:ring-offset-2 transition-colors"
+                className="mt-8 w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-fg hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors"
               >
                 Ir para o login
               </button>
             </>
           ) : linkInvalido ? (
             <>
-              <h2 className="font-serif text-3xl text-white text-center">Link inválido</h2>
-              <p className="mt-2 text-slate-400 text-sm text-center" role="alert">
+              <h2 className="font-semibold tracking-tight text-3xl text-fg text-center">Link inválido</h2>
+              <p className="mt-2 text-fg-muted text-sm text-center" role="alert">
                 Este link não é válido ou já expirou. Os links valem por 30 minutos e só podem ser usados uma vez.
               </p>
               <button
                 type="button"
                 onClick={ir('#recuperar')}
-                className="mt-8 w-full rounded-lg bg-violet-600 py-2.5 text-sm font-medium text-white hover:bg-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-400 focus:ring-offset-2 transition-colors"
+                className="mt-8 w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-fg hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors"
               >
                 Pedir um novo link
               </button>
             </>
           ) : (
             <>
-              <h2 className="font-serif text-3xl text-white text-center">Nova senha</h2>
-              <p className="mt-2 text-slate-400 text-sm text-center">Escolha uma senha nova para a sua conta.</p>
+              <h2 className="font-semibold tracking-tight text-3xl text-fg text-center">Nova senha</h2>
+              <p className="mt-2 text-fg-muted text-sm text-center">Escolha uma senha nova para a sua conta.</p>
 
               <form onSubmit={lidarComEnvio} className="mt-8 space-y-5" noValidate>
                 <div>
-                  <label htmlFor="nova" className="block text-sm text-slate-300 mb-1.5">Nova senha</label>
+                  <label htmlFor="nova" className="block text-sm text-fg mb-1.5">Nova senha</label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                     <input
                       id="nova"
                       type={mostrar ? 'text' : 'password'}
@@ -115,7 +115,7 @@ export default function PaginaRedefinirSenha() {
                       type="button"
                       onClick={() => setMostrar((v) => !v)}
                       aria-label={mostrar ? 'Ocultar senha' : 'Mostrar senha'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg transition-colors"
                     >
                       {mostrar ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -123,9 +123,9 @@ export default function PaginaRedefinirSenha() {
                 </div>
 
                 <div>
-                  <label htmlFor="confirmar" className="block text-sm text-slate-300 mb-1.5">Confirmar senha</label>
+                  <label htmlFor="confirmar" className="block text-sm text-fg mb-1.5">Confirmar senha</label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                     <input
                       id="confirmar"
                       type={mostrar ? 'text' : 'password'}
@@ -138,12 +138,12 @@ export default function PaginaRedefinirSenha() {
                   </div>
                 </div>
 
-                {erro && <p className="text-sm text-rose-400" role="alert">{erro}</p>}
+                {erro && <p className="text-sm text-danger" role="alert">{erro}</p>}
 
                 <button
                   type="submit"
                   disabled={carregando}
-                  className="w-full flex items-center justify-center gap-2 rounded-lg bg-violet-600 py-2.5 text-sm font-medium text-white hover:bg-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-400 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                  className="w-full flex items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-fg hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
                 >
                   {carregando ? (<><Loader2 className="h-4 w-4 animate-spin" />Salvando...</>) : 'Salvar nova senha'}
                 </button>
@@ -155,7 +155,7 @@ export default function PaginaRedefinirSenha() {
             <button
               type="button"
               onClick={ir('#login')}
-              className="mt-8 mx-auto flex items-center gap-1.5 text-sm font-medium text-violet-300 hover:text-violet-200 transition-colors"
+              className="mt-8 mx-auto flex items-center gap-1.5 text-sm font-medium text-primary-text hover:text-primary-text transition-colors"
             >
               <ArrowLeft className="h-4 w-4" />
               Voltar para o login

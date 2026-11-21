@@ -64,7 +64,7 @@ export default function Recuperar({ aoVoltar }) {
           {Object.entries(MODOS).map(([k, texto]) => (
             <Botao key={k} tipo="button" variante="neutro" className="w-full text-left" onClick={() => setModo(k)}>{texto}</Botao>
           ))}
-          <button type="button" onClick={aoVoltar} className="block mx-auto text-xs text-violet-300 hover:text-violet-200">Voltar</button>
+          <button type="button" onClick={aoVoltar} className="block mx-auto text-xs text-primary-text hover:text-primary-text">Voltar</button>
         </div>
       </Moldura>
     );
@@ -91,9 +91,9 @@ export default function Recuperar({ aoVoltar }) {
 
         {etapaNovoApp && (
           <div className="space-y-3">
-            <p className="text-sm text-slate-300">Escaneie no aplicativo novo e digite o primeiro código:</p>
+            <p className="text-sm text-fg">Escaneie no aplicativo novo e digite o primeiro código:</p>
             <img src={ticket.qr} alt="QR code do novo aplicativo autenticador" className="mx-auto h-44 w-44 rounded-lg bg-white p-2" />
-            <p className="text-xs text-slate-500 break-all text-center">Código manual: {ticket.segredo}</p>
+            <p className="text-xs text-fg-subtle break-all text-center">Código manual: {ticket.segredo}</p>
           </div>
         )}
         {(modo === 'padrao' || modo === 'email' || etapaNovoApp) && (
@@ -104,7 +104,7 @@ export default function Recuperar({ aoVoltar }) {
         )}
         <Erro texto={enviar.erro} />
         <Botao carregando={enviar.carregando} className="w-full">{modo === 'app' && !ticket ? 'Continuar' : 'Recuperar acesso'}</Botao>
-        <button type="button" onClick={() => { setModo(null); setTicket(null); }} className="block mx-auto text-xs text-violet-300 hover:text-violet-200">Voltar</button>
+        <button type="button" onClick={() => { setModo(null); setTicket(null); }} className="block mx-auto text-xs text-primary-text hover:text-primary-text">Voltar</button>
       </form>
     </Moldura>
   );

@@ -56,7 +56,7 @@ export default function Entrar({ aoEntrar, aoRecuperar }) {
         <Campo rotulo="Senha" tipo="password" valor={senha} aoMudar={setSenha} autoComplete="current-password" />
         <Erro texto={acao.erro} />
         <Botao carregando={acao.carregando} className="w-full" disabled={!usuario || !senha}>Continuar</Botao>
-        <button type="button" onClick={aoRecuperar} className="block mx-auto text-xs text-violet-300 hover:text-violet-200">Recuperar acesso</button>
+        <button type="button" onClick={aoRecuperar} className="block mx-auto text-xs text-primary-text hover:text-primary-text">Recuperar acesso</button>
       </form>
     </Moldura>
   );

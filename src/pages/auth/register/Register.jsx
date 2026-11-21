@@ -16,7 +16,7 @@ function calcularForca(senha) {
   return pontos;
 }
 
-const CORES_FORCA = ['bg-rose-400', 'bg-amber-400', 'bg-violet-400', 'bg-emerald-400'];
+const CORES_FORCA = ['bg-danger', 'bg-warn', 'bg-primary', 'bg-success'];
 
 export default function PaginaCadastro({ onCadastroSucesso }) {
   const [nome, setNome] = useState('');
@@ -102,10 +102,10 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
   };
 
   const campo =
-    'w-full rounded-lg bg-slate-900 border border-slate-700 pl-10 pr-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-violet-500 transition-colors';
+    'w-full rounded-lg bg-surface border border-line-strong pl-10 pr-3 py-2.5 text-sm text-fg placeholder-fg-subtle focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-colors';
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-slate-950">
+    <div className="min-h-screen w-full flex flex-col bg-bg">
       <Header
         textoPrefixo="Já tem conta? "
         textoAcao="Entrar"
@@ -117,24 +117,24 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
       <main className="flex flex-1 items-center justify-center px-6 py-16">
         <div className="w-full max-w-sm">
           <div className="relative mx-auto mb-8 flex h-16 w-16 items-center justify-center">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-violet-600 opacity-30 animate-ping motion-reduce:animate-none"></span>
-            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-violet-600">
-              <Zap className="h-6 w-6 text-white" />
+            <span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-30 animate-ping motion-reduce:animate-none"></span>
+            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-primary">
+              <Zap className="h-6 w-6 text-fg" />
             </span>
           </div>
 
-          <h2 className="font-serif text-3xl text-white text-center">Criar conta</h2>
-          <p className="mt-2 text-slate-400 text-sm text-center">
+          <h2 className="font-semibold tracking-tight text-3xl text-fg text-center">Criar conta</h2>
+          <p className="mt-2 text-fg-muted text-sm text-center">
             Cadastre-se para começar a carregar.
           </p>
 
           <form onSubmit={lidarComEnvio} className="mt-8 space-y-5">
             <div>
-              <label htmlFor="nome" className="block text-sm text-slate-300 mb-1.5">
+              <label htmlFor="nome" className="block text-sm text-fg mb-1.5">
                 Nome completo
               </label>
               <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                 <input
                   id="nome"
                   type="text"
@@ -148,11 +148,11 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
             </div>
 
             <div>
-              <label htmlFor="email" className="block text-sm text-slate-300 mb-1.5">
+              <label htmlFor="email" className="block text-sm text-fg mb-1.5">
                 E-mail
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                 <input
                   id="email"
                   type="email"
@@ -167,11 +167,11 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
 
             {modo === 'convite' && (
               <div>
-                <label htmlFor="convite" className="block text-sm text-slate-300 mb-1.5">
+                <label htmlFor="convite" className="block text-sm text-fg mb-1.5">
                   Código de convite
                 </label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                   <input
                     id="convite"
                     type="text"
@@ -186,17 +186,17 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
             )}
 
             {modo === 'fechado' && (
-              <p className="text-sm text-amber-400" role="status">
+              <p className="text-sm text-warn" role="status">
                 O cadastro de novas contas está desativado no momento.
               </p>
             )}
 
             <div>
-              <label htmlFor="senha" className="block text-sm text-slate-300 mb-1.5">
+              <label htmlFor="senha" className="block text-sm text-fg mb-1.5">
                 Senha
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                 <input
                   id="senha"
                   type={mostrarSenha ? 'text' : 'password'}
@@ -209,7 +209,7 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
                 <button
                   type="button"
                   onClick={() => setMostrarSenha(!mostrarSenha)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg transition-colors"
                   aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
                 >
                   {mostrarSenha ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -220,22 +220,22 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
                   <span
                     key={i}
                     className={`h-1 flex-1 rounded-full transition-colors ${
-                      i < forca ? CORES_FORCA[forca - 1] : 'bg-slate-800'
+                      i < forca ? CORES_FORCA[forca - 1] : 'bg-surface-2'
                     }`}
                   />
                 ))}
               </div>
-              <p className="mt-1.5 text-xs text-slate-500">
+              <p className="mt-1.5 text-xs text-fg-subtle">
                 Use 8 ou mais caracteres, com letras e números.
               </p>
             </div>
 
             <div>
-              <label htmlFor="confirmar" className="block text-sm text-slate-300 mb-1.5">
+              <label htmlFor="confirmar" className="block text-sm text-fg mb-1.5">
                 Confirmar senha
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                 <input
                   id="confirmar"
                   type={mostrarConfirmar ? 'text' : 'password'}
@@ -248,7 +248,7 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
                 <button
                   type="button"
                   onClick={() => setMostrarConfirmar(!mostrarConfirmar)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg transition-colors"
                   aria-label={mostrarConfirmar ? 'Ocultar senha' : 'Mostrar senha'}
                 >
                   {mostrarConfirmar ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -256,20 +256,20 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
               </div>
             </div>
 
-            <label className="flex items-start gap-2 text-sm text-slate-400 cursor-pointer select-none">
+            <label className="flex items-start gap-2 text-sm text-fg-muted cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={aceitouTermos}
                 onChange={(e) => setAceitouTermos(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-600 bg-slate-900 text-violet-600 focus:ring-2 focus:ring-violet-500"
+                className="mt-0.5 h-4 w-4 rounded border-line-strong bg-surface text-primary focus:ring-2 focus:ring-primary"
               />
               <span>
                 Li e aceito os{' '}
-                <button type="button" className="text-violet-300 hover:text-violet-200">
+                <button type="button" className="text-primary-text hover:text-primary-text">
                   Termos de uso
                 </button>{' '}
                 e a{' '}
-                <button type="button" className="text-violet-300 hover:text-violet-200">
+                <button type="button" className="text-primary-text hover:text-primary-text">
                   Política de privacidade
                 </button>
                 .
@@ -277,7 +277,7 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
             </label>
 
             {erro && (
-              <p className="text-sm text-rose-400" role="alert">
+              <p className="text-sm text-danger" role="alert">
                 {erro}
               </p>
             )}
@@ -285,7 +285,7 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
             <button
               type="submit"
               disabled={carregando || modo === 'fechado'}
-              className="w-full flex items-center justify-center gap-2 rounded-lg bg-violet-600 py-2.5 text-sm font-medium text-white hover:bg-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-400 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+              className="w-full flex items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-fg hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
             >
               {carregando ? (
                 <>
@@ -297,9 +297,9 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
               )}
             </button>
 
-            <p className="text-center text-sm text-slate-400">
+            <p className="text-center text-sm text-fg-muted">
               Já tem conta?{' '}
-              <a href="#login" className="font-semibold text-violet-300 hover:text-violet-200">
+              <a href="#login" className="font-semibold text-primary-text hover:text-primary-text">
                 Entrar
               </a>
             </p>

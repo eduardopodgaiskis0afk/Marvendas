@@ -3,7 +3,7 @@ import Login from "./pages/auth/Login/Login.jsx";
 import Cadastro from "./pages/auth/register/Register.jsx";
 import RecuperarSenha from "./pages/auth/passaword-reset/password.jsx";
 import RedefinirSenha from "./pages/auth/redefinir-senha/RedefinirSenha.jsx";
-import Home from "./pages/main/Home/Home.jsx";
+import Painel from "./painel/Painel.jsx";
 
 function telaDoHash() {
   const hash = window.location.hash;
@@ -44,7 +44,7 @@ export default function App() {
     }
     setUsuario(null);
     setTelaAtual("Login");
-    window.location.hash = "#login";
+    window.history.replaceState(null, "", "/#login"); // o painel usa caminhos: volta à raiz
   };
 
   // Qualquer chamada da API que receba 401 (sessão expirada/revogada) manda de volta ao login
@@ -52,6 +52,7 @@ export default function App() {
     const aoExpirar = () => {
       setUsuario(null);
       setTelaAtual("Login");
+      window.history.replaceState(null, "", "/");
     };
     window.addEventListener("sessao-expirada", aoExpirar);
     return () => window.removeEventListener("sessao-expirada", aoExpirar);
@@ -92,5 +93,5 @@ export default function App() {
     return <RedefinirSenha />;
   }
 
-  return <Home usuario={usuario} aoSair={sair} />;
+  return <Painel usuario={usuario} aoSair={sair} />;
 }

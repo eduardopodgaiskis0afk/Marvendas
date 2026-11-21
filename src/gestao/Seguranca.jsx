@@ -68,7 +68,7 @@ export default function Seguranca({ usuario, aoSair }) {
     return {};
   });
 
-  if (!conta) return <Moldura titulo="Segurança da conta"><p className="text-center text-slate-400 text-sm">Carregando…</p></Moldura>;
+  if (!conta) return <Moldura titulo="Segurança da conta"><p className="text-center text-fg-muted text-sm">Carregando…</p></Moldura>;
 
   return (
     <Moldura titulo="Segurança da conta" subtitulo={`Conectado como ${usuario}`} largo>
@@ -76,22 +76,22 @@ export default function Seguranca({ usuario, aoSair }) {
         <div className="flex justify-end"><Botao tipo="button" variante="neutro" onClick={() => aoSair(true)}>Sair</Botao></div>
 
         {(conta.chaves.refazer || conta.suspenso) && (
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200">
+          <div className="rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm text-warn">
             {conta.chaves.refazer && <p>Suas chaves de resgate precisam ser refeitas (uma foi usada ou restam poucas). Gere um novo conjunto abaixo.</p>}
           </div>
         )}
 
         <Cartao titulo="Resumo">
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-            <div><dt className="text-slate-500">Usuário</dt><dd className="text-white">{conta.usuario}</dd></div>
-            <div><dt className="text-slate-500">E-mail oficial</dt><dd className="text-white">{conta.email}</dd></div>
-            <div><dt className="text-slate-500">Chaves de resgate restantes</dt><dd className="text-white">{conta.chaves.restantes} de 10 (geradas em {fmt(conta.chaves.geradasEm)})</dd></div>
-            <div><dt className="text-slate-500">E-mail novo</dt><dd className="text-white">{conta.emailPendente ? `${conta.emailPendente.email} (vale a partir de ${fmt(conta.emailPendente.ativaEm)})` : 'nenhuma troca pendente'}</dd></div>
+            <div><dt className="text-fg-subtle">Usuário</dt><dd className="text-fg">{conta.usuario}</dd></div>
+            <div><dt className="text-fg-subtle">E-mail oficial</dt><dd className="text-fg">{conta.email}</dd></div>
+            <div><dt className="text-fg-subtle">Chaves de resgate restantes</dt><dd className="text-fg">{conta.chaves.restantes} de 10 (geradas em {fmt(conta.chaves.geradasEm)})</dd></div>
+            <div><dt className="text-fg-subtle">E-mail novo</dt><dd className="text-fg">{conta.emailPendente ? `${conta.emailPendente.email} (vale a partir de ${fmt(conta.emailPendente.ativaEm)})` : 'nenhuma troca pendente'}</dd></div>
           </dl>
         </Cartao>
 
         <Cartao titulo="Confirme sua identidade para alterar">
-          <p className="text-xs text-slate-400 mb-3">Cada alteração pede a senha atual e um código do aplicativo <strong>novo</strong> (aguarde o código mudar entre uma ação e outra).</p>
+          <p className="text-xs text-fg-muted mb-3">Cada alteração pede a senha atual e um código do aplicativo <strong>novo</strong> (aguarde o código mudar entre uma ação e outra).</p>
           <div className="grid sm:grid-cols-2 gap-4">
             <Campo rotulo="Senha atual" tipo="password" valor={conf.senha} aoMudar={(v) => setConf((c) => ({ ...c, senha: v }))} autoComplete="current-password" />
             <Codigo valor={conf.codigo} aoMudar={(v) => setConf((c) => ({ ...c, codigo: v }))} />
@@ -100,7 +100,7 @@ export default function Seguranca({ usuario, aoSair }) {
         </Cartao>
 
         <Cartao titulo="Meu ambiente">
-          <p className="text-xs text-slate-400 mb-3">Abre o seu próprio negócio (a conta de uso próprio) no app dos compradores. Exige a confirmação de identidade acima e vale só para essa conta.</p>
+          <p className="text-xs text-fg-muted mb-3">Abre o seu próprio negócio (a conta de uso próprio) no app dos compradores. Exige a confirmação de identidade acima e vale só para essa conta.</p>
           <Botao tipo="button" carregando={acao.carregando} onClick={abrirMeuAmbiente}>Abrir meu ambiente</Botao>
         </Cartao>
 
@@ -134,7 +134,7 @@ export default function Seguranca({ usuario, aoSair }) {
             ) : (
               <div className="space-y-3">
                 <img src={qr.qr} alt="QR code do novo aplicativo autenticador" className="mx-auto h-40 w-40 rounded-lg bg-white p-2" />
-                <p className="text-xs text-slate-500 break-all text-center">Manual: {qr.segredo}</p>
+                <p className="text-xs text-fg-subtle break-all text-center">Manual: {qr.segredo}</p>
                 <Codigo rotulo="Primeiro código do aplicativo novo" valor={codigoNovo} aoMudar={setCodigoNovo} />
                 <Botao tipo="button" disabled={codigoNovo.length !== 6} onClick={() => acao.executar(async () => {
                   const r = await chamar('POST', '/conta/2fa/confirmar', { codigo: codigoNovo });
@@ -148,12 +148,12 @@ export default function Seguranca({ usuario, aoSair }) {
         </div>
 
         <Cartao titulo="Chaves de resgate">
-          <p className="text-xs text-slate-400 mb-3">Gerar um novo conjunto invalida todas as chaves anteriores. Elas aparecem só uma vez: guarde fora deste computador.</p>
+          <p className="text-xs text-fg-muted mb-3">Gerar um novo conjunto invalida todas as chaves anteriores. Elas aparecem só uma vez: guarde fora deste computador.</p>
           <Botao tipo="button" carregando={acao.carregando} disabled={!pronto} onClick={() => confirmar('/conta/chaves/regenerar', {}, 'Novas chaves geradas.', (d) => setChaves(d.chaves))}>Gerar novas chaves</Botao>
           {chaves && (
-            <div className="mt-4 rounded-lg border border-violet-500/40 bg-slate-950 p-4">
-              <p className="text-sm text-amber-200 mb-2">Anote agora. Não serão mostradas de novo.</p>
-              <ol className="grid sm:grid-cols-2 gap-1 font-mono text-sm text-white">
+            <div className="mt-4 rounded-lg border border-primary/40 bg-surface p-4">
+              <p className="text-sm text-warn mb-2">Anote agora. Não serão mostradas de novo.</p>
+              <ol className="grid sm:grid-cols-2 gap-1 font-mono text-sm text-fg">
                 {chaves.map((k) => <li key={k.numero}>{String(k.numero).padStart(2, '0')}. {k.chave}</li>)}
               </ol>
               <Botao tipo="button" variante="neutro" className="mt-3" onClick={() => setChaves(null)}>Já guardei</Botao>
@@ -162,10 +162,10 @@ export default function Seguranca({ usuario, aoSair }) {
         </Cartao>
 
         <Cartao titulo="Sessões ativas">
-          <ul className="divide-y divide-slate-800 text-sm">
+          <ul className="divide-y divide-line text-sm">
             {sessoes.map((s) => (
               <li key={s.id} className="flex items-center justify-between gap-3 py-2">
-                <span className="text-slate-300">{s.navegador || 'Navegador'} · rede {s.rede || '?'} · último uso {fmt(s.ultimoUsoEm)}{s.atual && <strong className="ml-2 text-emerald-400">esta sessão</strong>}</span>
+                <span className="text-fg">{s.navegador || 'Navegador'} · rede {s.rede || '?'} · último uso {fmt(s.ultimoUsoEm)}{s.atual && <strong className="ml-2 text-success">esta sessão</strong>}</span>
                 {!s.atual && <Botao tipo="button" variante="neutro" onClick={async () => { await chamar('DELETE', `/sessoes/${s.id}`); await carregar(); }}>Encerrar</Botao>}
               </li>
             ))}
@@ -174,10 +174,10 @@ export default function Seguranca({ usuario, aoSair }) {
         </Cartao>
 
         <Cartao titulo="Histórico de segurança">
-          <ul className="divide-y divide-slate-800 text-sm">
+          <ul className="divide-y divide-line text-sm">
             {eventos.map((e) => (
-              <li key={e.id} className="py-2 text-slate-300">
-                <span className="text-slate-500">{fmt(e.em)}</span> · {ROTULO_EVENTO[e.tipo] || e.tipo}{e.rede ? ` · ${e.rede}` : ''}{e.navegador ? ` · ${e.navegador}` : ''}
+              <li key={e.id} className="py-2 text-fg">
+                <span className="text-fg-subtle">{fmt(e.em)}</span> · {ROTULO_EVENTO[e.tipo] || e.tipo}{e.rede ? ` · ${e.rede}` : ''}{e.navegador ? ` · ${e.navegador}` : ''}
               </li>
             ))}
           </ul>
