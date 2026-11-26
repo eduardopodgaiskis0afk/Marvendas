@@ -45,17 +45,28 @@ export function Selo({ tom = 'neutro', children }) {
   return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${TONS[tom] ?? TONS.neutro}`}>{children}</span>;
 }
 
-export function CartaoNumero({ rotulo, valor, Icone, tom = 'primario', detalhe }) {
-  return (
-    <div className="rounded-2xl border border-line bg-surface p-5 shadow-cartao">
+// Com `aoClicar` vira um botão (mesmo visual; foco visível; Enter/Espaço funcionam). Sem ele continua um bloco comum.
+export function CartaoNumero({ rotulo, valor, Icone, tom = 'primario', detalhe, aoClicar, descricaoClique }) {
+  const miolo = (
+    <>
       <div className="flex items-center gap-3">
         {Icone && <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${TONS[tom] ?? TONS.primario}`}><Icone className="h-5 w-5" aria-hidden="true" /></span>}
         <p className="text-sm text-fg-muted">{rotulo}</p>
       </div>
       <p className="mt-3 text-2xl font-semibold tracking-tight text-fg">{valor}</p>
       {detalhe && <p className="mt-1 text-xs text-fg-subtle">{detalhe}</p>}
-    </div>
+    </>
   );
+  const base = 'rounded-2xl border border-line bg-surface p-5 shadow-cartao';
+  if (aoClicar) {
+    return (
+      <button type="button" onClick={aoClicar} aria-haspopup="dialog" aria-label={descricaoClique ?? `${rotulo}: ${valor}. Abrir a lista`}
+        className={`${base} w-full text-left transition-colors hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}>
+        {miolo}
+      </button>
+    );
+  }
+  return <div className={base}>{miolo}</div>;
 }
 
 export function Vazio({ titulo, texto, Icone = Inbox, acao }) {

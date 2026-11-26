@@ -6,6 +6,7 @@ import { formatarReais } from '../lib/dinheiro.js';
 import { Aviso, Botao, Cartao, CartaoNumero, Pagina, Vazio } from '../ui/blocos.jsx';
 import GraficoBarras, { BarrasHorizontais } from '../ui/Graficos.jsx';
 import { irPara } from '../ui/roteador.js';
+import ListaDashboard from './ListaDashboard.jsx';
 
 // Todos os números vêm de /api/dashboard (uma definição por métrica, no servidor, dia de São Paulo). A tela só mostra.
 const DIAS_ALERTA = 3;
@@ -29,6 +30,7 @@ export default function Dashboard({ clientes, produtos, usuario }) {
   const [erro, setErro] = useState('');
   const [oculto, setOculto] = useState(lerOculto);
   const [serie, setSerie] = useState('pedidos');
+  const [lista, setLista] = useState(null); // 'total' | 'inadimplentes' | 'ativos' | 'expiram-hoje' (modal aberto pelo cartão)
 
   const carregar = useCallback(async () => {
     const r = await chamarApi('/api/dashboard');
@@ -51,34 +53,37 @@ export default function Dashboard({ clientes, produtos, usuario }) {
   const atual = SERIES.find((s) => s.id === serie);
 
   return (
-    <Pagina titulo={primeiroNome ? `Olá, ${primeiroNome}` : 'Dashboard'} descricao="Um resumo do que está acontecendo com os seus clientes e o seu caixa.">
+    <Pagina titulo={primeiroNome ? `Olá, ${primeiroNome}` : 'Dashboard'} descricao="Um resumo do que está acontecendo com os seus clientes e o seu caixa." acoes={f ? <Botao variante="fantasma" onClick={alternarOculto} aria-pressed={oculto}>{oculto ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}{oculto ? 'Mostrar valores' : 'Ocultar valores'}</Botao> : null}>
       {erro && <Aviso tom="erro">{erro}</Aviso>}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <CartaoNumero rotulo="Total de clientes" valor={c ? c.total : '—'} Icone={Users} />
-        <CartaoNumero rotulo="Inadimplentes" valor={c ? c.inadimplentes : '—'} Icone={AlertTriangle} tom="perigo" detalhe="Vencimento já passou" />
-        <CartaoNumero rotulo="Ativos" valor={c ? c.ativos : '—'} Icone={CheckCircle2} tom="sucesso" />
-        <CartaoNumero rotulo="Expiram hoje" valor={c ? c.expiramHoje : '—'} Icone={CalendarClock} tom="alerta" />
+        <CartaoNumero rotulo="Total de clientes" valor={c ? c.total : '—'} Icone={Users} aoClicar={() => setLista('total')} />
+        <CartaoNumero rotulo="Inadimplentes" valor={c ? c.inadimplentes : '—'} Icone={AlertTriangle} tom="perigo" detalhe="Vencimento já passou" aoClicar={() => setLista('inadimplentes')} />
+        <CartaoNumero rotulo="Ativos" valor={c ? c.ativos : '—'} Icone={CheckCircle2} tom="sucesso" aoClicar={() => setLista('ativos')} />
+        <CartaoNumero rotulo="Expiram hoje" valor={c ? c.expiramHoje : '—'} Icone={CalendarClock} tom="alerta" aoClicar={() => setLista('expiram-hoje')} />
       </div>
 
-      {dados && !f && <Aviso>Os valores financeiros (recebido, despesas, lucro e gráficos de ganhos) são visíveis só para o administrador da conta.</Aviso>}
-
-      {f && (
-        <Cartao
-          titulo="Resumo financeiro" descricao={`Mês atual: ${mesPorExtenso(f.mes)}. Receitas × despesas.`}
-          acoes={<Botao variante="fantasma" onClick={alternarOculto} aria-pressed={oculto}>{oculto ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}{oculto ? 'Mostrar valores' : 'Ocultar valores'}</Botao>}
-        >
-          <dl className="grid grid-cols-2 gap-5 lg:grid-cols-4">
-            {[['Recebido', f.recebidoCentavos, 'text-success'], ['Despesas', f.despesasCentavos, 'text-danger'], ['Lucro real', f.lucroCentavos, f.lucroCentavos < 0 ? 'text-danger' : 'text-fg'], ['A receber', f.aReceberCentavos, 'text-warn']].map(([rotulo, valor, cor]) => (
-              <div key={rotulo}>
-                <dt className="text-sm text-fg-muted">{rotulo}</dt>
-                <dd className={`mt-1 text-xl font-semibold tracking-tight ${cor}`}>{dinheiro(valor)}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-4 text-xs text-fg-subtle">A receber = valor dos planos de quem vence até o fim do mês (inclui quem já venceu).</p>
-        </Cartao>
-      )}
+      <Cartao titulo="Próximos vencimentos" acoes={<Botao variante="neutro" onClick={() => irPara('/clientes')}>Ver clientes</Botao>} semPadding>
+        {proximos.length === 0 ? (
+          <Vazio titulo="Nada vence nos próximos dias" texto={`Nenhum cliente vence nos próximos ${DIAS_ALERTA} dias.`} Icone={Bell} />
+        ) : (
+          <ul className="divide-y divide-line">
+            {proximos.map((cl) => {
+              const plano = produtos.find((p) => p.id === cl.produtoId);
+              return (
+                <li key={cl.id} className="flex items-center gap-4 px-5 py-4">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary-text">{iniciais(cl.nome)}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-fg">{cl.nome}</p>
+                    <p className="truncate text-sm text-fg-muted">{plano?.nome || 'Plano removido'} · vence em {formatarData(cl.dataVencimentoEfetivo)}</p>
+                  </div>
+                  <span className={`whitespace-nowrap text-sm font-medium ${cl.diasEfetivos <= 1 ? 'text-warn' : 'text-fg-muted'}`}>{rotuloPrazo(cl.diasEfetivos)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Cartao>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Cartao titulo="Estatísticas detalhadas" descricao="Clientes por situação">
@@ -131,27 +136,25 @@ export default function Dashboard({ clientes, produtos, usuario }) {
         </Cartao>
       )}
 
-      <Cartao titulo="Próximos vencimentos" acoes={<Botao variante="neutro" onClick={() => irPara('/clientes')}>Ver clientes</Botao>} semPadding>
-        {proximos.length === 0 ? (
-          <Vazio titulo="Nada vence nos próximos dias" texto={`Nenhum cliente vence nos próximos ${DIAS_ALERTA} dias.`} Icone={Bell} />
-        ) : (
-          <ul className="divide-y divide-line">
-            {proximos.map((cl) => {
-              const plano = produtos.find((p) => p.id === cl.produtoId);
-              return (
-                <li key={cl.id} className="flex items-center gap-4 px-5 py-4">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary-text">{iniciais(cl.nome)}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-fg">{cl.nome}</p>
-                    <p className="truncate text-sm text-fg-muted">{plano?.nome || 'Plano removido'} · vence em {formatarData(cl.dataVencimentoEfetivo)}</p>
-                  </div>
-                  <span className={`whitespace-nowrap text-sm font-medium ${cl.diasEfetivos <= 1 ? 'text-warn' : 'text-fg-muted'}`}>{rotuloPrazo(cl.diasEfetivos)}</span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Cartao>
+      {f && (
+        <Cartao
+          titulo="Resumo financeiro" descricao={`Mês atual: ${mesPorExtenso(f.mes)}. Receitas × despesas.`}
+          
+        >
+          <dl className="grid grid-cols-2 gap-5 lg:grid-cols-4">
+            {[['Recebido', f.recebidoCentavos, 'text-success'], ['Despesas', f.despesasCentavos, 'text-danger'], ['Lucro real', f.lucroCentavos, f.lucroCentavos < 0 ? 'text-danger' : 'text-fg'], ['A receber', f.aReceberCentavos, 'text-warn']].map(([rotulo, valor, cor]) => (
+              <div key={rotulo}>
+                <dt className="text-sm text-fg-muted">{rotulo}</dt>
+                <dd className={`mt-1 text-xl font-semibold tracking-tight ${cor}`}>{dinheiro(valor)}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-4 text-xs text-fg-subtle">A receber = valor dos planos de quem vence até o fim do mês (inclui quem já venceu).</p>
+        </Cartao>
+      )}
+
+      {dados && !f && <Aviso>Os valores financeiros (recebido, despesas, lucro e gráficos de ganhos) são visíveis só para o administrador da conta.</Aviso>}
+      {lista && <ListaDashboard tipo={lista} oculto={oculto} aoFechar={() => setLista(null)} />}
     </Pagina>
   );
 }
