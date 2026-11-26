@@ -13,6 +13,7 @@ import ImportarClientes from './ImportarClientes.jsx';
 import { avisarNotificacoes } from './notificacoes-evento.js';
 import EnviarMensagem from './EnviarMensagem.jsx';
 import Servicos from './Servicos.jsx';
+import FichaCliente from './FichaCliente.jsx';
 
 const validarEmail = (valor) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
 // Quantos dias antes do vencimento o cliente conta como "vencendo"
@@ -52,6 +53,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   const [mensagemPara, setMensagemPara] = useState(null); // cliente que vai receber uma mensagem manual
   const [duplicado, setDuplicado] = useState(null); // { nome, existentes: [{ id, nome }] } depois de cadastrar um contato que já existe
   const [uso, setUso] = useState(null); // { clientes, limite } da assinatura
+  const [ficha, setFicha] = useState(null); // cliente cuja ficha individual está aberta (clique no nome)
   const [servicosDe, setServicosDe] = useState(null); // cliente cujos serviços estão abertos (tela cheia)
 
   useEffect(() => { chamarApi('/api/conta').then(({ ok, dados }) => { if (ok) setUso(dados.uso); }); }, [clientes.length]);
@@ -160,7 +162,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   };
 
   const colunas = [
-    { id: 'nome', rotulo: 'Cliente', valor: (c) => c.nome, render: (c) => <span className="font-medium">{c.nome}</span> },
+    { id: 'nome', rotulo: 'Cliente', valor: (c) => c.nome, render: (c) => <button type="button" onClick={() => setFicha(c)} aria-haspopup="dialog" title="Abrir a ficha do cliente" className="rounded text-left font-medium text-fg hover:text-primary-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{c.nome}</button> },
     { id: 'contato', rotulo: 'WhatsApp / contato', valor: (c) => formatarContato(c.contato), render: (c) => formatarContato(c.contato) || <span className="text-fg-subtle">—</span> },
     { id: 'plano', rotulo: 'Plano', valor: (c) => planoDe(c)?.nome, render: (c) => planoDe(c)?.nome ?? <span className="text-fg-subtle">Plano removido</span> },
     { id: 'valor', rotulo: 'Valor', valor: (c) => planoDe(c)?.valor, render: (c) => (planoDe(c) ? formatarReais(Math.round(planoDe(c).valor * 100)) : '—'), alinhar: 'right' },
@@ -254,6 +256,8 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
           </form>
         </Modal>
       )}
+
+      {ficha && <FichaCliente cliente={ficha} aoFechar={() => setFicha(null)} aoGerenciarServicos={() => { setServicosDe(ficha); setFicha(null); }} />}
 
       {detalhe && (
         <Modal titulo="Detalhes do cliente" aoFechar={() => setDetalhe(null)} rodape={<Botao variante="neutro" onClick={() => setDetalhe(null)}>Fechar</Botao>}>

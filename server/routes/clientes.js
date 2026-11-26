@@ -2,6 +2,7 @@ import express from 'express';
 import { exigirPermissao } from '../permissoes.js';
 import { normalizarContato } from '../lib/contato.js';
 import { calcularVencimento, dataValida, diferencaDias, hoje, novoVencimento } from '../lib/datas.js';
+import { situacaoDoCliente } from '../services/metricas.js';
 import { montarRotasLote } from './clientes-lote.js';
 import { contratacaoDoCliente, espelharCliente } from '../lib/contratacoes.js';
 import { notificarRenovacao } from '../lib/notificacoes.js';
@@ -80,6 +81,12 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     'SELECT * FROM clientes WHERE owner_id = ? AND excluido_em IS NULL ORDER BY id DESC'
   );
   const buscar = db.prepare('SELECT * FROM clientes WHERE id = ? AND owner_id = ? AND excluido_em IS NULL');
+  const resumoDaFicha = db.prepare(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN status IN ('ATIVA', 'AGENDADA') THEN 1 ELSE 0 END), 0) AS vivos,
+            MIN(CASE WHEN status IN ('ATIVA', 'AGENDADA') THEN proximo_vencimento END) AS vencimento
+       FROM contratacoes WHERE cliente_id = ?`
+  );
   const resumoServicos = db.prepare("SELECT COUNT(*) AS n, MIN(proximo_vencimento) AS vencimento FROM contratacoes WHERE cliente_id = ? AND status IN ('ATIVA', 'AGENDADA')");
   // Mesmo contato na MESMA empresa: só avisa (a pessoa pode ter dois serviços ou ser outra com o mesmo número). Nunca mescla.
   const mesmoContato = db.prepare('SELECT id, nome FROM clientes WHERE owner_id = ? AND contato_hash = ? AND excluido_em IS NULL AND anonimizado_em IS NULL ORDER BY id LIMIT 5');
@@ -261,6 +268,21 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     if (info.changes === 0) return res.status(404).json({ erro: 'Cliente não encontrado.' });
     aoMudarClientes(req.usuario.contaId);
     return res.status(204).end();
+  });
+
+  // Resumo da ficha do cliente (U5): quem é, quantos serviços tem e em que situação está (a MESMA regra dos cartões do Dashboard).
+  // Os serviços em si e o histórico de cada um vêm de /contratacoes (nunca misturados). Sem dinheiro aqui.
+  router.get('/:id/ficha', exigirPermissao('clientes:ler'), (req, res) => {
+    const dono = req.usuario.contaId;
+    const c = buscar.get(req.clienteId, dono);
+    if (!c || c.anonimizado_em) return res.status(404).json({ erro: 'Cliente não encontrado.' });
+    const r = resumoDaFicha.get(req.clienteId);
+    const { contato } = lerContato(cripto, c);
+    return res.json({
+      id: c.id, nome: c.nome, contato, telas: c.telas, notificacoes: c.notificacoes === 1,
+      status: situacaoDoCliente({ vivos: r.vivos, vencimento: r.vencimento }, hoje(relogio())),
+      servicos: { ativos: r.vivos, total: r.total }, proximoVencimento: r.vencimento,
+    });
   });
 
   // LGPD — direito de acesso/portabilidade: todos os dados que o sistema tem deste titular, em JSON.

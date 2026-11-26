@@ -26,6 +26,16 @@ const texto = (v) => (v === null || v === undefined ? null : String(v));
 const dia = (data) => Number(data.slice(8, 10));
 const lista = (t) => { try { return JSON.parse(t); } catch { return []; } };
 
+// O banco guarda o instante do pagamento ora como ISO com Z (pagamento registrado pelo sistema), ora como 'AAAA-MM-DD HH:MM:SS' (UTC do SQLite).
+export function instanteUtc(texto) {
+  if (!texto) return null;
+  const t = String(texto).trim();
+  const iso = t.includes('T') ? t : t.replace(' ', 'T');
+  const comZ = /(Z|[+-]\d{2}:\d{2})$/.test(iso) ? iso : `${iso}Z`;
+  const d = new Date(comZ);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export function criarEdicaoContratacoes(db) {
   const porId = db.prepare('SELECT * FROM contratacoes WHERE id = ? AND owner_id = ?');
   const hist = db.prepare(
@@ -328,7 +338,7 @@ export function criarEdicaoContratacoes(db) {
            FROM cobrancas WHERE owner_id = ? AND contratacao_id = ? ORDER BY id`
       ).all(dono, id).map((b) => ({
         id: b.id, vencimento: b.vencimento_ref, valorCentavos: b.valor_centavos, estado: b.estado, ciclo: b.ciclo, periodoInicio: b.periodo_inicio,
-        periodoFim: b.periodo_fim, canceladaMotivo: b.cancelada_motivo, substituidaPor: b.substituida_por, pagoEm: b.pago_em ? `${b.pago_em.replace(' ', 'T')}Z` : null,
+        periodoFim: b.periodo_fim, canceladaMotivo: b.cancelada_motivo, substituidaPor: b.substituida_por, pagoEm: instanteUtc(b.pago_em),
       }));
     },
   };

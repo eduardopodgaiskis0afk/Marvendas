@@ -38,6 +38,7 @@ const POLITICA = {
   'DELETE /api/produtos/:id/imagem': 'produtos:escrever',
 
   'GET /api/clientes': 'clientes:ler',
+  'GET /api/clientes/:id/ficha': 'clientes:ler',
   'POST /api/clientes': 'clientes:escrever',
   'PUT /api/clientes/:id': 'clientes:escrever',
   'POST /api/clientes/:id/renovar': 'clientes:renovar',
