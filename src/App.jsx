@@ -4,6 +4,7 @@ import Cadastro from "./pages/auth/register/Register.jsx";
 import RecuperarSenha from "./pages/auth/passaword-reset/password.jsx";
 import RedefinirSenha from "./pages/auth/redefinir-senha/RedefinirSenha.jsx";
 import ConviteAtivacao from "./pages/auth/convite/ConviteAtivacao.jsx";
+import Checkout from "./pages/vitrine/Checkout.jsx";
 import Vitrine from "./pages/vitrine/Vitrine.jsx";
 import Painel from "./painel/Painel.jsx";
 
@@ -14,6 +15,7 @@ function telaDoHash() {
   if (hash === "#redefinir" || hash.startsWith("#redefinir/")) return "Redefinir";
   if (hash === "#convite" || hash.startsWith("#convite/")) return "Convite";
   if (hash === "#planos") return "Vitrine";
+  if (hash.startsWith("#comprar/")) return "Checkout";
   return "Login";
 }
 
@@ -96,6 +98,10 @@ export default function App() {
 
   if (telaAtual === "Redefinir") {
     return <RedefinirSenha />;
+  }
+
+  if (telaAtual === "Checkout") {
+    return <Checkout />;
   }
 
   if (telaAtual === "Vitrine") {

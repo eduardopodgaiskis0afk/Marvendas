@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { criarBancoFake } from './lib/bank/fake.js';
 import assert from 'node:assert/strict';
 import { PERMISSOES, pode } from './permissoes.js';
 import { subir, novoProduto, criarCliente } from './test-utils.js';
@@ -16,6 +17,9 @@ const POLITICA = {
   'POST /api/login': 'publica',
   'POST /api/logout': 'publica',
   'GET /api/vitrine': 'publica',
+  'POST /api/checkout': 'publica',
+  'GET /api/checkout/pedido/:token': 'publica',
+  'POST /api/checkout/webhook': 'bilhete' /* assinatura do banco, não sessão */,
   'POST /api/convite/verificar': 'publica',
   'POST /api/convite/aceitar': 'publica',
   'GET /api/me': 'logado',
@@ -105,7 +109,7 @@ const POLITICA = {
 const comId = (rota, id) => rota.replace(':id', String(id));
 
 async function montar() {
-  const s = await subir();
+  const s = await subir(undefined, { banco: criarBancoFake({ segredo: 'segredo-de-teste-do-webhook-0123456789' }) });
   const admin = await s.novoUsuario('ana@b.com');
   await admin('POST', '/api/equipe', { nome: 'Caio Operador', email: 'caio@b.com', senha: 'senha-operador-1' });
   const operador = await s.entrar('caio@b.com', 'senha-operador-1');

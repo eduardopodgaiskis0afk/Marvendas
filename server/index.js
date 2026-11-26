@@ -9,6 +9,8 @@ import { criarCofre, carregarChaveCofre } from './lib/cofre.js';
 import { reconciliarEspelhos } from './lib/contratacoes.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarLogger } from './lib/logger.js';
+import crypto from 'node:crypto';
+import { criarBancoFake } from './lib/bank/fake.js';
 import { criarEmailArquivo, criarEmailNulo, criarEmailSmtp } from './lib/email.js';
 import { protegerContatos } from './lib/protecao-dados.js';
 import { sincronizarContas } from './lib/plataforma.js';
@@ -78,7 +80,15 @@ if (PRODUCAO && process.env.TRUST_PROXY === undefined) {
 const cofre = criarCofre({ db, cripto: criarCripto(carregarChaveCofre({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-cofre-dev'), logger })) });
 const ponte = criarPonte({ chave: carregarChavePonte({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-ponte-dev'), logger }) });
 
+// Banco de pagamento: até a Fase 5 só existe o de TESTE (sem dinheiro). Em produção a venda online fica desligada (503)
+// a menos que BANCO_FAKE=true; o segredo do webhook vem de WEBHOOK_SEGREDO (em dev, um aleatório por execução).
+const banco = !PRODUCAO || process.env.BANCO_FAKE === 'true'
+  ? criarBancoFake({ segredo: process.env.WEBHOOK_SEGREDO || crypto.randomBytes(24).toString('hex') })
+  : null;
+
 const { app } = criarApp({
+  banco,
+  bancoSimulado: !PRODUCAO,
   db,
   plataforma,
   origens: ORIGENS,

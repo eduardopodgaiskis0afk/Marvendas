@@ -68,7 +68,7 @@ test('TABELAS: nenhuma tabela do banco privado existe na conexão do Super ADM (
     // e o inverso: o app dos compradores não tem as tabelas de segurança do Super ADM
     for (const t of tabelasDe(adm.adm).filter((n) => n.startsWith('adm_'))) assert.throws(() => app.db.prepare(`SELECT * FROM "${t}"`).all(), /no such table/, t);
     // a plataforma só tem tabelas conhecidas de metadados/métricas/auditoria
-    for (const t of tabelasDe(app.plataforma)) assert.ok(['contas', 'uso_conta', 'status_servicos', 'audit_log', 'convites_ativacao', 'pagamentos_manuais', 'trocas_email', 'planos_sistema', 'schema_migrations'].includes(t), `tabela inesperada na plataforma: ${t}`);
+    for (const t of tabelasDe(app.plataforma)) assert.ok(['contas', 'uso_conta', 'status_servicos', 'audit_log', 'convites_ativacao', 'pagamentos_manuais', 'trocas_email', 'planos_sistema', 'pedidos_checkout', 'eventos_pagamento', 'schema_migrations'].includes(t), `tabela inesperada na plataforma: ${t}`);
   } finally { app.fechar(); adm.fechar(); }
 });
 

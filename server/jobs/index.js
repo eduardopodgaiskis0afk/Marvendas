@@ -1,3 +1,4 @@
+import { limparPedidos } from '../lib/checkout.js';
 import { anonimizarExcluidosAntigos } from '../lib/protecao-dados.js';
 import { reconciliar } from '../lib/plataforma.js';
 import { registrarBatimento } from '../services/regua.js';
@@ -21,6 +22,13 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
     sincronizarTodas(privado, plataforma, relogio());
     if (expiradas) logger.info('acesso_temporario_expirou', { contas: expiradas });
     return expiradas;
+  };
+
+  // Pedidos de compra sem pagamento: expiram e, depois de uns dias, são apagados.
+  const pedidosAgora = () => {
+    const r = limparPedidos(plataforma, relogio());
+    if (r.expirados || r.apagados) logger.info('pedidos_limpos', r);
+    return r;
   };
 
   // Trocas de e-mail de login pedidas pelo Super ADM: o worker aplica (alcança o privado.db) e avisa o e-mail antigo e o novo.
@@ -66,6 +74,7 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
     reconciliarAgora,
     retencaoAgora,
     assinaturasAgora,
+    pedidosAgora,
     trocasEmailAgora,
     reguaAgora,
     // `manterVivo`: o worker precisa continuar rodando; em testes os timers não seguram o processo.
@@ -73,7 +82,8 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
       reconciliarAgora();
       retencaoAgora();
       assinaturasAgora();
-      timers = [setInterval(reconciliarAgora, reconciliacaoMs), setInterval(retencaoAgora, retencaoMs), setInterval(assinaturasAgora, reguaMs)];
+      pedidosAgora();
+      timers = [setInterval(reconciliarAgora, reconciliacaoMs), setInterval(retencaoAgora, retencaoMs), setInterval(assinaturasAgora, reguaMs), setInterval(pedidosAgora, reguaMs)];
       if (email) { trocasEmailAgora().catch((e) => logger.erro('trocas_email_falhou', { erro: e })); timers.push(setInterval(() => trocasEmailAgora().catch((e) => logger.erro('trocas_email_falhou', { erro: e })), reguaMs)); }
       if (regua) { reguaAgora(); timers.push(setInterval(reguaAgora, reguaMs)); }
       if (!manterVivo) timers.forEach((t) => t.unref());

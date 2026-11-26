@@ -46,7 +46,7 @@ export default function Vitrine() {
                           <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{p.limiteClientes === null ? 'Clientes ilimitados' : `Até ${p.limiteClientes} clientes`}</li>
                           {p.funcionalidades.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{f}</li>)}
                         </ul>
-                        <button type="button" onClick={ir('#cadastro')} className="mt-6 w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-fg transition-colors hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">Quero este plano</button>
+                        <button type="button" onClick={ir(`#comprar/${p.id}`)} className="mt-6 w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-fg transition-colors hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">Quero este plano</button>
                       </li>
                     ))}
                   </ul>
