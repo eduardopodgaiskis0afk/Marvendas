@@ -12,6 +12,10 @@ export function produtoDaApi(p) {
     diaFixoPadrao: p.diaFixoPadrao ?? null,
     intervaloPadrao: p.intervaloPadrao ?? null,
     limiteTelas: p.limiteTelas ?? null, // vazio = sem limite de telas
+    custos: p.custos ?? null, // só o administrador recebe custos e lucro (U7); para os demais é null
+    custoTotalCentavos: p.custoTotalCentavos ?? null,
+    lucroEstimadoCentavos: p.lucroEstimadoCentavos ?? null,
+    margemPercentual: p.margemPercentual ?? null,
     temImagem: p.temImagem === true,
     receitaCentavos: p.receitaCentavos ?? null, // só o admin recebe dinheiro
   };

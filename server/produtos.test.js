@@ -64,7 +64,7 @@ test('criar, listar, editar e remover — e os dados persistem no banco', async 
 
   const criado = await ana('POST', '/api/produtos', plano);
   assert.equal(criado.status, 201);
-  assert.deepEqual(criado.corpo, { id: criado.corpo.id, ...plano, modalidadePadrao: null, diaFixoPadrao: null, intervaloPadrao: null, limiteTelas: null, temImagem: false, clientes: 0, receitaCentavos: 0 });
+  assert.deepEqual(criado.corpo, { id: criado.corpo.id, ...plano, modalidadePadrao: null, diaFixoPadrao: null, intervaloPadrao: null, limiteTelas: null, temImagem: false, clientes: 0, receitaCentavos: 0, custos: [], custoTotalCentavos: 0, lucroEstimadoCentavos: plano.valorCentavos, margemPercentual: plano.valorCentavos > 0 ? 100 : null });
 
   await ana('POST', '/api/produtos', { nome: 'Sem validade', valorCentavos: 500 });
   const lista = await ana('GET', '/api/produtos');

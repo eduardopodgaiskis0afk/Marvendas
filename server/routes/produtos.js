@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { exigirPermissao, pode } from '../permissoes.js';
 import { sanitizarImagem } from '../lib/imagem.js';
 import { MODALIDADES } from '../lib/recorrencia.js';
+import { calcularLucro, validarCustos } from '../lib/custos.js';
 
 const VALOR_MAX_CENTAVOS = 99_999_999; // R$ 999.999,99
 const DIAS_MAX = 3650;
@@ -27,7 +28,9 @@ export function validarProduto(corpo) {
   }
   const padroes = lerPadroes(corpo);
   if (padroes.erro) return { erro: padroes.erro };
-  return { dados: { nome: nome.trim(), valorCentavos, diasValidade, limiteTelas, ...padroes.padroes } };
+  const custos = validarCustos(corpo?.custos); // undefined = não mexe; lista = substitui
+  if (custos.erro) return { erro: custos.erro };
+  return { dados: { nome: nome.trim(), valorCentavos, diasValidade, limiteTelas, custos: custos.custos, ...padroes.padroes } };
 }
 
 // Padrões de recorrência do plano-modelo (opcionais). Só PREENCHEM serviços novos; nunca alteram os que já existem.
@@ -50,7 +53,7 @@ function lerPadroes(corpo) {
 }
 
 // Clientes por plano todos veem; a receita (dinheiro) só quem tem permissão financeira. O id interno do arquivo nunca sai.
-const paraApi = (linha, verDinheiro = true) => ({
+const paraApi = (linha, verDinheiro = true, custos = null) => ({
   id: linha.id,
   nome: linha.nome,
   valorCentavos: linha.valor_centavos,
@@ -62,6 +65,8 @@ const paraApi = (linha, verDinheiro = true) => ({
   temImagem: linha.imagem_arquivo_id !== null,
   clientes: linha.clientes,
   ...(verDinheiro && { receitaCentavos: linha.receita_centavos }),
+  // custos e lucro: administrativo PRIVADO, só com permissão financeira (para os demais os campos nem existem)
+  ...(verDinheiro && custos !== null && { custos, ...calcularLucro(linha.valor_centavos, custos) }),
 });
 
 const SELECT_PLANO = `SELECT p.*,
@@ -92,6 +97,11 @@ export function rotasProdutos(db, sessoes) {
   const atualizar = db.prepare(
     'UPDATE produtos SET nome = ?, valor_centavos = ?, dias_validade = ?, modalidade_padrao = ?, dia_fixo_padrao = ?, intervalo_padrao = ?, limite_telas = ? WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL'
   );
+  const listarCustos = db.prepare('SELECT nome, valor_centavos, descricao FROM produto_custos WHERE produto_id = ? AND owner_id = ? ORDER BY ordem, id');
+  const custosDe = (produtoId, dono) => listarCustos.all(produtoId, dono).map((c) => ({ nome: c.nome, valorCentavos: c.valor_centavos, descricao: c.descricao }));
+  const inserirCusto = db.prepare('INSERT INTO produto_custos (owner_id, produto_id, nome, valor_centavos, descricao, ordem) VALUES (?, ?, ?, ?, ?, ?)');
+  const apagarCustos = db.prepare('DELETE FROM produto_custos WHERE produto_id = ? AND owner_id = ?');
+  const gravarCustos = (produtoId, dono, lista) => lista.forEach((c, i) => inserirCusto.run(dono, produtoId, c.nome, c.valorCentavos, c.descricao, i));
   const contarAcima = db.prepare('SELECT COUNT(*) AS n FROM clientes WHERE produto_id = ? AND owner_id = ? AND excluido_em IS NULL AND telas > ?');
   const arquivar = db.prepare(
     "UPDATE produtos SET arquivado_em = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL"
@@ -106,14 +116,19 @@ export function rotasProdutos(db, sessoes) {
 
   router.get('/', exigirPermissao('produtos:ler'), (req, res) => {
     const dinheiro = pode(req.usuario.papel, 'financeiro:ler');
-    res.json(listar.all(req.usuario.contaId).map((l) => paraApi(l, dinheiro)));
+    res.json(listar.all(req.usuario.contaId).map((l) => paraApi(l, dinheiro, dinheiro ? custosDe(l.id, req.usuario.contaId) : null)));
   });
 
   router.post('/', exigirPermissao('produtos:escrever'), (req, res) => {
     const { dados, erro } = validarProduto(req.body);
     if (erro) return res.status(400).json({ erro });
-    const info = inserir.run(req.usuario.contaId, dados.nome, dados.valorCentavos, dados.diasValidade, dados.modalidadePadrao, dados.diaFixoPadrao, dados.intervaloPadrao, dados.limiteTelas ?? null);
-    return res.status(201).json(paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId), true));
+    const id = transacao(() => {
+      const info = inserir.run(req.usuario.contaId, dados.nome, dados.valorCentavos, dados.diasValidade, dados.modalidadePadrao, dados.diaFixoPadrao, dados.intervaloPadrao, dados.limiteTelas ?? null);
+      const novo = Number(info.lastInsertRowid);
+      if (dados.custos?.length) gravarCustos(novo, req.usuario.contaId, dados.custos);
+      return novo;
+    });
+    return res.status(201).json(paraApi(buscar.get(id, req.usuario.contaId), true, custosDe(id, req.usuario.contaId)));
   });
 
   router.put('/:id', exigirPermissao('produtos:escrever'), (req, res) => {
@@ -123,11 +138,15 @@ export function rotasProdutos(db, sessoes) {
     if (!atual) return res.status(404).json({ erro: 'Produto não encontrado.' });
     // limite de telas: quem não manda o campo NÃO muda o limite que já existe
     const limite = dados.limiteTelas === undefined ? atual.limite_telas : dados.limiteTelas;
-    const info = atualizar.run(dados.nome, dados.valorCentavos, dados.diasValidade, dados.modalidadePadrao, dados.diaFixoPadrao, dados.intervaloPadrao, limite, req.produtoId, req.usuario.contaId);
+    const info = transacao(() => {
+      const r = atualizar.run(dados.nome, dados.valorCentavos, dados.diasValidade, dados.modalidadePadrao, dados.diaFixoPadrao, dados.intervaloPadrao, limite, req.produtoId, req.usuario.contaId);
+      if (r.changes !== 0 && dados.custos !== undefined) { apagarCustos.run(req.produtoId, req.usuario.contaId); gravarCustos(req.produtoId, req.usuario.contaId, dados.custos); } // substitui a lista inteira
+      return r;
+    });
     if (info.changes === 0) return res.status(404).json({ erro: 'Produto não encontrado.' });
     // baixar o limite NÃO mexe em clientes existentes: só avisa quantos ficaram acima dele
     const acima = limite === null ? 0 : Number(contarAcima.get(req.produtoId, req.usuario.contaId, limite).n);
-    return res.json({ ...paraApi(buscar.get(req.produtoId, req.usuario.contaId), true), clientesAcimaDoLimite: acima });
+    return res.json({ ...paraApi(buscar.get(req.produtoId, req.usuario.contaId), true, custosDe(req.produtoId, req.usuario.contaId)), clientesAcimaDoLimite: acima });
   });
 
   router.delete('/:id', exigirPermissao('produtos:escrever'), (req, res) => {

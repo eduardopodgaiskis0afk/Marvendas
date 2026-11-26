@@ -23,10 +23,10 @@ Fonte: solicitação "ATUALIZAÇÃO PONTUAL DO SISTEMA" (13 itens). Plano em **a
 - **Faturamento** = soma do valor das cobranças **PAGAS** no período (data do pagamento).
 - **Pendente** = cobranças PENDENTES (no período de vencimento filtrado).
 - **Despesas gerais** = despesas **sem** vínculo com cliente/serviço.
-- **Custos de serviço** = (a) custos do plano congelados em cada cobrança no momento em que ela é criada (`cobrancas.custo_centavos`, snapshot: mudar o plano depois não reescreve o passado) **mais** (b) despesas lançadas **com** vínculo a cliente/serviço.
+- **Custos de serviço** = (a) custos do plano congelados em cada cobrança no momento em que ela é PAGA (`cobrancas.custo_centavos`, snapshot: mudar o plano depois não reescreve o passado) **mais** (b) despesas lançadas **com** vínculo a cliente/serviço.
 - **Lucro estimado** = faturamento − despesas gerais − custos de serviço.
 - **Sem dupla contagem:** os custos do plano **nunca** são copiados para a tabela de despesas; entram na apuração só pelo snapshot da cobrança. Despesa com vínculo é um lançamento manual à parte e a tela avisa que os custos do plano já são contados sozinhos.
-- Só cobranças **criadas depois** de o plano ter custos recebem snapshot (histórico anterior fica com custo 0: não se inventa dado).
+- Só cobranças **pagas depois** de o plano ter custos recebem snapshot (histórico anterior fica com custo 0: não se inventa dado).
 - Tudo financeiro (custos, lucro, margem, relatório) só para quem tem `financeiro:ler` (admin). O operador não recebe esses campos; nada disso entra em mensagem, link de pagamento, página pública ou WhatsApp (teste dedicado).
 
 ## Análise do item 12 — "Assinatura" (somente explicação, nada será alterado)

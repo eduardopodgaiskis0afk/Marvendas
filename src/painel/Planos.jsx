@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { chamarApi } from '../api.js';
 import { formatarReais, reaisParaCentavos } from '../lib/dinheiro.js';
@@ -8,6 +8,7 @@ import DataTable from '../ui/DataTable.jsx';
 import Modal from '../ui/Modal.jsx';
 import { useToast } from '../ui/toast.js';
 import { produtoDaApi } from './adaptadores.js';
+import { CUSTOS_MAX, calcularLucro, centavosParaCampo, custosDoFormulario, margemTexto } from './custos.js';
 
 // Planos de serviço do revendedor (a API ainda os chama de "produtos"): preço, duração, imagem e quanto cada um rende.
 const TIPOS_IMAGEM = ['image/png', 'image/jpeg', 'image/webp'];
@@ -40,6 +41,9 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
   const [diaPadrao, setDiaPadrao] = useState('');
   const [intPadrao, setIntPadrao] = useState('');
   const [limiteTelas, setLimiteTelas] = useState('');
+  const [custos, setCustos] = useState([]); // linhas { id, nome, valor, descricao } — só o administrador vê e edita (privado)
+  const proximoId = useRef(1);
+  const linhaVazia = () => ({ id: proximoId.current++, nome: '', valor: '', descricao: '' });
   const [arquivo, setArquivo] = useState(null);
   const [previa, setPrevia] = useState('');
   const [removerImagem, setRemoverImagem] = useState(false);
@@ -49,11 +53,11 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
   const [excluindo, setExcluindo] = useState(false);
 
   const limparPrevia = () => { if (previa) URL.revokeObjectURL(previa); setPrevia(''); };
-  const fechar = () => { setAberto(false); setEditando(null); setNome(''); setValor(''); setComValidade(false); setDiasValidade(''); setModPadrao(''); setDiaPadrao(''); setIntPadrao(''); setLimiteTelas(''); setArquivo(null); limparPrevia(); setRemoverImagem(false); setErro(''); };
+  const fechar = () => { setAberto(false); setEditando(null); setNome(''); setValor(''); setComValidade(false); setDiasValidade(''); setModPadrao(''); setDiaPadrao(''); setIntPadrao(''); setLimiteTelas(''); setCustos([]); setArquivo(null); limparPrevia(); setRemoverImagem(false); setErro(''); };
   const abrirNovo = () => { fechar(); setAberto(true); };
   const abrirEdicao = (p) => {
     fechar();
-    setEditando(p); setNome(p.nome); setValor(p.valor.toFixed(2).replace('.', ',')); setComValidade(p.comValidade); setDiasValidade(p.diasValidade ?? ''); setModPadrao(p.modalidadePadrao ?? ''); setDiaPadrao(p.diaFixoPadrao ?? ''); setLimiteTelas(p.limiteTelas ?? ''); setIntPadrao(p.intervaloPadrao ?? ''); setAberto(true);
+    setEditando(p); setNome(p.nome); setValor(p.valor.toFixed(2).replace('.', ',')); setComValidade(p.comValidade); setDiasValidade(p.diasValidade ?? ''); setModPadrao(p.modalidadePadrao ?? ''); setDiaPadrao(p.diaFixoPadrao ?? ''); setLimiteTelas(p.limiteTelas ?? ''); setCustos((p.custos ?? []).map((c) => ({ id: proximoId.current++, nome: c.nome, valor: centavosParaCampo(c.valorCentavos), descricao: c.descricao ?? '' }))); setIntPadrao(p.intervaloPadrao ?? ''); setAberto(true);
   };
 
   const escolherImagem = (e) => {
@@ -73,6 +77,8 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
     const valorCentavos = reaisParaCentavos(valor);
     if (valorCentavos === null) return setErro('Informe um valor válido, como 29,90.');
     if (comValidade && (!diasValidade || parseInt(diasValidade, 10) <= 0)) return setErro('Informe a quantidade de dias de validade.');
+    const custosLidos = podeEscrever ? custosDoFormulario(custos) : { custos: undefined };
+    if (custosLidos.erro) return setErro(custosLidos.erro);
     const limite = String(limiteTelas).trim() === '' ? null : Number(limiteTelas);
     if (limite !== null && (!Number.isInteger(limite) || limite < 1 || limite > 99)) return setErro('O limite de telas deve ser um número de 1 a 99 (ou vazio para sem limite).');
 
@@ -84,7 +90,7 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
     const { ok, dados } = await chamarApi(editando ? `/api/produtos/${editando.id}` : '/api/produtos', {
       metodo: editando ? 'PUT' : 'POST',
       corpo: {
-        nome: nome.trim(), valorCentavos, diasValidade: comValidade ? parseInt(diasValidade, 10) : null, limiteTelas: limite,
+        nome: nome.trim(), valorCentavos, diasValidade: comValidade ? parseInt(diasValidade, 10) : null, limiteTelas: limite, ...(custosLidos.custos !== undefined && { custos: custosLidos.custos }),
         ...(modPadrao && { modalidadePadrao: modPadrao, ...(usaDia && diaPadrao !== '' && { diaFixoPadrao: Number(diaPadrao) }), ...(usaInt && { intervaloPadrao: Number(intPadrao) }) }),
       },
     });
@@ -119,6 +125,9 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
 
   const usoDoPlano = (p) => clientes.filter((c) => c.produtoId === p.id).length;
   const temReceita = produtos.some((p) => p.receitaCentavos !== null);
+  const temCustos = produtos.some((p) => p.custos !== null); // só o administrador recebe custos
+  const vendaCentavos = reaisParaCentavos(valor) ?? 0;
+  const resumo = calcularLucro(vendaCentavos, custosDoFormulario(custos).custos ?? []);
   const colunas = [
     { id: 'imagem', rotulo: 'Imagem', valor: (p) => (p.temImagem ? 1 : 0), render: (p) => <Miniatura plano={p} versao={versoes[p.id]} /> },
     { id: 'nome', rotulo: 'Nome', valor: (p) => p.nome, render: (p) => <span className="font-medium">{p.nome}</span> },
@@ -126,6 +135,11 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
     { id: 'duracao', rotulo: 'Duração', valor: (p) => p.diasValidade, render: (p) => (p.comValidade ? `${p.diasValidade} dias` : <Selo>Sem validade</Selo>) },
     { id: 'telas', rotulo: 'Limite de telas', valor: (p) => p.limiteTelas ?? 0, render: (p) => (p.limiteTelas === null ? <span className="text-fg-subtle">Sem limite</span> : p.limiteTelas), alinhar: 'right' },
     { id: 'clientes', rotulo: 'Clientes', valor: usoDoPlano, render: usoDoPlano, alinhar: 'right' },
+    ...(temCustos ? [
+      { id: 'custo', rotulo: 'Custos', valor: (p) => p.custoTotalCentavos ?? 0, render: (p) => formatarReais(p.custoTotalCentavos ?? 0), alinhar: 'right', oculta: true },
+      { id: 'lucro', rotulo: 'Lucro estimado', valor: (p) => p.lucroEstimadoCentavos ?? 0, render: (p) => formatarReais(p.lucroEstimadoCentavos ?? 0), alinhar: 'right', oculta: true },
+      { id: 'margem', rotulo: 'Margem', valor: (p) => p.margemPercentual ?? -1, render: (p) => margemTexto(p.margemPercentual), alinhar: 'right', oculta: true },
+    ] : []),
     ...(temReceita ? [{ id: 'receita', rotulo: 'Receita', valor: (p) => p.receitaCentavos ?? 0, render: (p) => formatarReais(p.receitaCentavos ?? 0), alinhar: 'right' }] : []),
   ];
   const botaoNovo = podeEscrever && <Botao onClick={abrirNovo}><Plus className="h-4 w-4" aria-hidden="true" />Adicionar plano</Botao>;
@@ -157,6 +171,29 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
             </label>
             {comValidade && <Campo id="plano-dias" rotulo="Validade em dias" type="number" min="1" value={diasValidade} onChange={(e) => setDiasValidade(e.target.value)} placeholder="30" />}
             <Campo id="plano-telas" rotulo="Limite de telas (opcional)" type="number" min="1" max="99" value={limiteTelas} onChange={(e) => setLimiteTelas(e.target.value)} placeholder="Sem limite" ajuda="Quantas telas cada cliente deste plano pode ter. Vazio = sem limite. Baixar o limite não altera clientes que já existem." />
+            {podeEscrever && (
+              <fieldset className="rounded-xl border border-line p-4">
+                <legend className="px-1 text-sm font-medium text-fg">Custos do serviço (opcional)</legend>
+                <p className="mb-3 text-xs text-fg-subtle">Para saber o lucro estimado. É uma informação privada da gestão: não aparece para clientes, em mensagens, no link de pagamento nem para quem não tem acesso financeiro. O custo vale na hora do pagamento.</p>
+                <div className="space-y-3">
+                  {custos.map((c, i) => (
+                    <div key={c.id} className="grid grid-cols-1 gap-2 sm:grid-cols-[1.4fr_0.8fr_1.4fr_auto] sm:items-end">
+                      <Campo id={`custo-nome-${c.id}`} rotulo={i === 0 ? 'Nome do custo' : 'Nome'} value={c.nome} onChange={(e) => setCustos((l) => l.map((x) => (x.id === c.id ? { ...x, nome: e.target.value } : x)))} maxLength={80} placeholder="Ex.: Revisão dos equipamentos" />
+                      <Campo id={`custo-valor-${c.id}`} rotulo="Valor (R$)" value={c.valor} onChange={(e) => setCustos((l) => l.map((x) => (x.id === c.id ? { ...x, valor: e.target.value } : x)))} inputMode="decimal" placeholder="10,00" />
+                      <Campo id={`custo-desc-${c.id}`} rotulo="Descrição (opcional)" value={c.descricao} onChange={(e) => setCustos((l) => l.map((x) => (x.id === c.id ? { ...x, descricao: e.target.value } : x)))} maxLength={200} />
+                      <Botao variante="fantasma" aria-label={`Remover o custo ${c.nome || i + 1}`} title="Remover custo" onClick={() => setCustos((l) => l.filter((x) => x.id !== c.id))}><Trash2 className="h-4 w-4" aria-hidden="true" /></Botao>
+                    </div>
+                  ))}
+                </div>
+                {custos.length < CUSTOS_MAX && <Botao variante="neutro" className="mt-3" onClick={() => setCustos((l) => [...l, linhaVazia()])}><Plus className="h-4 w-4" aria-hidden="true" />Adicionar custo</Botao>}
+                <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-surface-2 p-3 text-sm sm:grid-cols-4" aria-live="polite">
+                  <div><dt className="text-xs text-fg-subtle">Valor de venda</dt><dd className="font-medium text-fg">{formatarReais(vendaCentavos)}</dd></div>
+                  <div><dt className="text-xs text-fg-subtle">Total de custos</dt><dd className="font-medium text-fg">{formatarReais(resumo.custoTotalCentavos)}</dd></div>
+                  <div><dt className="text-xs text-fg-subtle">Lucro estimado</dt><dd className={`font-medium ${resumo.lucroEstimadoCentavos < 0 ? 'text-danger' : 'text-success'}`}>{formatarReais(resumo.lucroEstimadoCentavos)}</dd></div>
+                  <div><dt className="text-xs text-fg-subtle">Margem estimada</dt><dd className="font-medium text-fg">{margemTexto(resumo.margemPercentual)}</dd></div>
+                </dl>
+              </fieldset>
+            )}
             <fieldset className="rounded-xl border border-line p-4">
               <legend className="px-1 text-sm font-medium text-fg">Recorrência padrão (opcional)</legend>
               <p className="mb-3 text-xs text-fg-subtle">Só preenche serviços novos deste plano. Cada cliente pode mudar, e mudar aqui não altera serviços já criados.</p>
