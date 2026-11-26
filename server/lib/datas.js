@@ -11,11 +11,22 @@ export const FUSO_NEGOCIO = 'America/Sao_Paulo';
 
 const REGEX_DATA = /^\d{4}-\d{2}-\d{2}$/;
 
-// Data de "hoje" em São Paulo. `agora` é injetável para testar a virada do dia.
-export function hoje(agora = new Date()) {
+// Fuso IANA válido (ex.: 'America/Sao_Paulo'). Cada empresa tem o seu; o padrão é São Paulo.
+const FUSOS_OK = new Set(); // guarda os já validados: criar um Intl.DateTimeFormat a cada chamada é caro
+export function fusoValido(fuso) {
+  if (typeof fuso !== 'string' || fuso.length === 0 || fuso.length > 64) return false; // (o Intl recusa nome inexistente)
+  if (FUSOS_OK.has(fuso)) return true;
+  try { new Intl.DateTimeFormat('en-CA', { timeZone: fuso }); } catch { return false; }
+  FUSOS_OK.add(fuso);
+  return true;
+}
+
+// Data de "hoje" no fuso da empresa (padrão São Paulo). `agora` é injetável para testar a virada do dia.
+export function hoje(agora = new Date(), fuso = FUSO_NEGOCIO) {
+  if (!fusoValido(fuso)) throw new Error(`Fuso horário inválido: ${String(fuso).slice(0, 64)}`);
   // en-CA formata como YYYY-MM-DD
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: FUSO_NEGOCIO, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(agora);
 }
 

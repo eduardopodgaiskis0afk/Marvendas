@@ -182,7 +182,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 > Cada serviço de cada cliente tem suas regras. Plano = modelo. Detalhe do modelo em `tasks/plan.md` (seção v7). Fixtures de ouro: Cláudia/Yoga e clientes A–E.
 
-- [ ] **S1: Motor de recorrência e fuso da empresa (puro)** (M)
+- [x] **S1: Motor de recorrência e fuso da empresa (puro)** (M)
+  - Feito: `lib/recorrencia.js` (validarRegra, regraPadrao, proximoVencimento, gerarCalendario, valorProporcional, proximoAposPagamento, politicaPadrao), `lib/datas.js` com `hoje(agora, fuso)` e `fusoValido`; 16 testes (Cláudia, clientes A–E, propriedades com 500 sorteios, bissexto 2028, 31→28→31). Mutação 16/16. Decisões assumidas: dia fixo/meses mantêm o calendário; intervalo de dias recomeça no pagamento se atrasado; personalizada = datas informadas.
   - *Aceite:* `lib/recorrencia.js` sem banco: dia fixo (D=29/30/31 ajusta ao fim do mês curto e **volta ao D**: 31/01→28/02→31/03; bissexto), a cada N dias, a cada M meses (30/11+3→fim de fev), pagamento único, personalizada (datas informadas); `lib/datas.js` aceita `fuso` da empresa (validado por `Intl`; padrão São Paulo); **tabela de casos** com ≥ 60 datas (virada de mês/ano, 28/29/30/31, bissexto 2028) + teste de propriedade (a sequência é estritamente crescente e nunca passa do dia pedido); proporcional sugerido = valor × dias ÷ ciclo (arredondamento em centavos, sem perder centavo).
   - Verificação: `node --test server/recorrencia.test.js`; mutação (âncora do dia, clamp, +N/+M).
   - Dependências: T26 · Arquivos: `server/lib/recorrencia.js`, `server/lib/datas.js`, `server/recorrencia.test.js`
