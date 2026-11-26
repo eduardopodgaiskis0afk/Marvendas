@@ -111,7 +111,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Verificação:* `isolamento.test.js`, mutação na ponte (bilhete para outra conta deve falhar).
   - Dependências: T13 · Arquivos: `server/routes/adm/contas.js`, `server/lib/ponte.js`, `server/isolamento.test.js`
 
-- [ ] **T15: Planos do sistema + vitrine pública** (M) — absorve as antigas T19/T20
+- [x] **T15: Planos do sistema + vitrine pública** (M) — absorve as antigas T19/T20
+  - ✔ Feito: `planos_sistema` (plataforma migration 005, CAS por versão), `lib/planos-sistema.js`, `adm/rotas-planos.js`, `GET /api/vitrine` pública (campos fechados, cache 60 s), tela Super ADM `PlanosSistema.jsx`, vitrine `#planos` com link no Login. Limitação: telas do Super ADM com 2FA não vistas no navegador; seletor de plano na ativação manual fica para depois.
   - *Aceite:* Super ADM cria/edita plano (nome, preço em centavos, duração em meses/dias, limite de clientes, ativo, vitrine); vitrine pública lista só planos ativos, mostra "como funciona" e funcionalidades; plano inativo some.
   - *Verificação:* testes de API + navegador (criar plano no ADM → aparece na vitrine).
   - Dependências: T14 · Arquivos: `server/routes/adm/planos.js`, `server/routes/publico/vitrine.js`, `src/pages/vitrine/*`

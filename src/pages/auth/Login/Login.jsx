@@ -162,6 +162,12 @@ export default function PaginaLogin({ onLoginSucesso }) {
               )}
             </button>
           </form>
+          <p className="mt-6 text-center text-sm text-fg-muted">
+            Quer conhecer o sistema?{' '}
+            <button type="button" onClick={() => { window.location.hash = '#planos'; }} className="font-medium text-primary-text hover:underline">
+              Ver planos
+            </button>
+          </p>
         </div>
       </main>
 

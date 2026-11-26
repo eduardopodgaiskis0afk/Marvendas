@@ -45,6 +45,7 @@ const PERMITIDO_ADM = new Set([
   'lib/ponte.js',     // bilhete assinado (a chave não decifra dado de comprador)
   'adm/rotas-auth.js', 'adm/senha.js', 'adm/sessoes.js', 'adm/totp.js', 'adm/verificacao.js',
   'adm/rotas-ativacao.js', 'lib/ativacao.js', // venda direta: só plataforma.db, sem dado de comprador
+  'adm/rotas-planos.js', 'lib/planos-sistema.js', // planos do sistema e vitrine: só plataforma.db
 ]);
 
 test('o processo do Super ADM só carrega módulos da lista fechada (nada de rotas, cofre ou dados de comprador)', () => {

@@ -4,6 +4,7 @@ import Cadastro from "./pages/auth/register/Register.jsx";
 import RecuperarSenha from "./pages/auth/passaword-reset/password.jsx";
 import RedefinirSenha from "./pages/auth/redefinir-senha/RedefinirSenha.jsx";
 import ConviteAtivacao from "./pages/auth/convite/ConviteAtivacao.jsx";
+import Vitrine from "./pages/vitrine/Vitrine.jsx";
 import Painel from "./painel/Painel.jsx";
 
 function telaDoHash() {
@@ -12,6 +13,7 @@ function telaDoHash() {
   if (hash === "#recuperar") return "Recuperar";
   if (hash === "#redefinir" || hash.startsWith("#redefinir/")) return "Redefinir";
   if (hash === "#convite" || hash.startsWith("#convite/")) return "Convite";
+  if (hash === "#planos") return "Vitrine";
   return "Login";
 }
 
@@ -94,6 +96,10 @@ export default function App() {
 
   if (telaAtual === "Redefinir") {
     return <RedefinirSenha />;
+  }
+
+  if (telaAtual === "Vitrine") {
+    return <Vitrine />;
   }
 
   if (telaAtual === "Convite") {
