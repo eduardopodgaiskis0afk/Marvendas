@@ -12,6 +12,7 @@ export const LIMITE_MANUAL_POR_MINUTO = 10;
 const FUTURAS = [1, 2, 3, 5, 7];
 const MENSAGENS = {
   ASSINATURA_INATIVA: 'A assinatura desta conta não está ativa: nenhum envio é feito.',
+  PAUSADO: 'O envio foi pausado automaticamente por muitas falhas. Veja a saúde do WhatsApp e retome quando resolver.',
   DESLIGADO: 'O envio de WhatsApp está desligado. Ligue em WhatsApp.',
   DESCONECTADO: 'O WhatsApp da empresa não está conectado.',
   SEM_CIENCIA: 'Registre a ciência do aviso de risco em WhatsApp antes de enviar.',

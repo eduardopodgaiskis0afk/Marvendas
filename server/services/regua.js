@@ -5,6 +5,7 @@ import { ativarAgendadas } from '../lib/contratacoes.js';
 import { lerContato } from '../lib/protecao-dados.js';
 import { renderizar, resolverTemplate, rotuloFinalidade } from '../lib/templates.js';
 import { avaliarEnvio } from '../lib/whatsapp/conexao.js';
+import { atualizarRampa, avaliarDisjuntor, avisosNoDia, consumirFicha, esperaDoBackoff, MAX_AVISOS_POR_DESTINATARIO_DIA, situacaoRampa } from '../lib/whatsapp/saude.js';
 import { cobrancasDevidas, gerarCobrancasDevidas, sincronizarCobrancas } from './cobranca-ciclo.js';
 import { dadosDaMensagem } from './mensagens.js';
 
@@ -55,7 +56,10 @@ export function registrarBatimento(db, { agora, duracaoMs, erro = null }) {
 }
 export const lerBatimento = (db) => db.prepare('SELECT em, duracao_ms, ciclos, ultimo_erro, erro_em FROM automacao_heartbeat WHERE id = 1').get() ?? null;
 
-export function criarRegua(db, { provedores, cripto, relogio = () => new Date() }) {
+// Ritmo e proteção (T36): balde de fichas com jitter, rampa de número novo, 1 aviso por destinatário a cada 24 h, backoff por aviso e
+// disjuntor (pausa por taxa de falha). `dormir` espaça os envios reais (1–3 s, só em provedor com risco); `aleatorio` sorteia o jitter.
+const dormirReal = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+export function criarRegua(db, { provedores, cripto, relogio = () => new Date(), dormir = dormirReal, aleatorio = Math.random }) {
   const donosSql = db.prepare("SELECT DISTINCT owner_id FROM cobrancas WHERE estado IN ('PENDENTE', 'PAGA') AND (? IS NULL OR owner_id = ?)");
   const pendentes = db.prepare(
     `SELECT b.id AS cobranca_id, b.cliente_id, b.contratacao_id, b.valor_centavos, b.vencimento_ref, k.nome_servico, k.produto_id, k.aviso_antes, k.aviso_no_vencimento, k.aviso_apos, k.proximo_vencimento
@@ -73,7 +77,7 @@ export function criarRegua(db, { provedores, cripto, relogio = () => new Date() 
   const cliente = db.prepare('SELECT * FROM clientes WHERE id = ? AND owner_id = ?');
   const plano = db.prepare('SELECT id, nome, imagem_arquivo_id FROM produtos WHERE id = ? AND owner_id = ?');
   const jaSaiu = db.prepare("SELECT 1 FROM mensagens_outbox WHERE cobranca_id = ? AND tipo = ? AND finalidade = ? AND vencimento_ref = ? AND estado IN ('PENDENTE', 'ENVIADA')");
-  const falhas = db.prepare("SELECT COUNT(*) AS n FROM mensagens_outbox WHERE cobranca_id = ? AND tipo = ? AND finalidade = ? AND vencimento_ref = ? AND estado = 'FALHOU'");
+  const falhas = db.prepare("SELECT COUNT(*) AS n, MAX(criada_em) AS ultima FROM mensagens_outbox WHERE cobranca_id = ? AND tipo = ? AND finalidade = ? AND vencimento_ref = ? AND estado = 'FALHOU'");
   const inserir = db.prepare(
     `INSERT INTO mensagens_outbox (owner_id, cliente_id, contratacao_id, cobranca_id, tipo, finalidade, template_id, template_versao, hash_texto, com_imagem, estado, criada_em, vencimento_ref)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?, ?)`
@@ -85,7 +89,12 @@ export function criarRegua(db, { provedores, cripto, relogio = () => new Date() 
     const cfg = lerConfig(db, dono);
     const hojeData = hoje(agora, cfg.fuso);
     const hora = horaLocal(agora, cfg.fuso);
+    if (enviar) avaliarDisjuntor(db, dono, agora); // pode abrir o disjuntor ANTES de qualquer envio desta passada
     const geral = avaliarEnvio(db, provedores, dono);
+    const risco = geral.ok ? geral.provedor.riscoBanimento === true : false;
+    if (enviar && geral.ok && risco) atualizarRampa(db, dono, agora);
+    const rampa = geral.ok ? situacaoRampa(db, dono, agora, risco) : null;
+    let pausadoNoMeio = false;
     const foraDaJanela = !ignorarJanela && (hora < JANELA.inicio || hora >= JANELA.fim);
     const r = { planejadas: [], enviadas: [], falhas: 0, bloqueadas: {}, bloqueioGeral: !geral.ok ? geral.motivo : foraDaJanela ? 'FORA_DA_JANELA' : null };
     const bloquear = (m) => { r.bloqueadas[m] = (r.bloqueadas[m] ?? 0) + 1; };
@@ -96,14 +105,16 @@ export function criarRegua(db, { provedores, cripto, relogio = () => new Date() 
       const etapa = etapaAtual(l, l.vencimento_ref, hojeData);
       if (!etapa) continue;
       if (jaSaiu.get(l.cobranca_id, 'AVISO', etapa.finalidade, l.vencimento_ref)) continue;
-      if (falhas.get(l.cobranca_id, 'AVISO', etapa.finalidade, l.vencimento_ref).n >= MAX_FALHAS) continue;
-      itens.push({ tipo: 'AVISO', finalidade: etapa.finalidade, l, vencimento: l.vencimento_ref, dias: diferencaDias(hojeData, l.vencimento_ref), data: l.vencimento_ref });
+      const f = falhas.get(l.cobranca_id, 'AVISO', etapa.finalidade, l.vencimento_ref);
+      if (f.n >= MAX_FALHAS) continue;
+      itens.push({ tipo: 'AVISO', espera: esperaDoBackoff(f.n, f.ultima), finalidade: etapa.finalidade, l, vencimento: l.vencimento_ref, dias: diferencaDias(hojeData, l.vencimento_ref), data: l.vencimento_ref });
     }
     const desde = new Date(agora.getTime() - CONFIRMACAO_JANELA_MS).toISOString();
     for (const l of pagas.all(dono, desde)) {
       if (jaSaiu.get(l.cobranca_id, 'CONFIRMACAO', 'pagamento_confirmado', l.vencimento_ref)) continue;
-      if (falhas.get(l.cobranca_id, 'CONFIRMACAO', 'pagamento_confirmado', l.vencimento_ref).n >= MAX_FALHAS) continue;
-      itens.push({ tipo: 'CONFIRMACAO', finalidade: 'pagamento_confirmado', l, vencimento: l.vencimento_ref, dias: null, data: l.proximo_vencimento });
+      const f = falhas.get(l.cobranca_id, 'CONFIRMACAO', 'pagamento_confirmado', l.vencimento_ref);
+      if (f.n >= MAX_FALHAS) continue;
+      itens.push({ tipo: 'CONFIRMACAO', espera: esperaDoBackoff(f.n, f.ultima), finalidade: 'pagamento_confirmado', l, vencimento: l.vencimento_ref, dias: null, data: l.proximo_vencimento });
     }
 
     for (const it of itens) {
@@ -121,6 +132,11 @@ export function criarRegua(db, { provedores, cripto, relogio = () => new Date() 
       if (c.notificacoes === 0) { bloquear('SEM_NOTIFICACOES'); continue; }  // o automático NUNCA passa por cima: só o manual, com confirmação
       if (!cfg.nome_empresa) { bloquear('SEM_EMPRESA'); continue; }
       if (r.enviadas.length >= LIMITE_POR_EXECUCAO) { bloquear('LIMITE_EXECUCAO'); continue; }
+      if (pausadoNoMeio) { bloquear('PAUSADO'); continue; }
+      if (it.espera > agora.getTime()) { bloquear('BACKOFF'); continue; }                                   // espera crescente depois de falha
+      if (risco && rampa.usado + r.enviadas.length >= rampa.limite) { bloquear('RAMPA'); continue; }       // número novo: teto diário
+      if (it.tipo === 'AVISO' && avisosNoDia(db, dono, c.id, agora, cfg.fuso) >= MAX_AVISOS_POR_DESTINATARIO_DIA) { bloquear('LIMITE_DESTINATARIO'); continue; }
+      if (!consumirFicha(db, dono, agora, aleatorio)) { bloquear('RITMO'); continue; }                    // balde de fichas com jitter
 
       const modelo = resolverTemplate(db, dono, it.finalidade, p?.id ?? null);
       const ctx = { c, p, cfg, servico: it.l.nome_servico, vencimento: it.data, dias: it.dias, valorCentavos: it.l.valor_centavos };
@@ -136,7 +152,10 @@ export function criarRegua(db, { provedores, cripto, relogio = () => new Date() 
       }
       let ok;
       try { ok = (await geral.provedor.enviarTexto({ dono, tipo: it.tipo === 'CONFIRMACAO' ? 'CONFIRMACAO' : 'COBRANCA', para: contato, texto, comImagem: usarImagem, clienteId: c.id }))?.ok === true; } catch { ok = false; }
-      if (ok) { concluir.run('ENVIADA', null, agoraIso, usarImagem ? 1 : 0, id); r.enviadas.push(resumo); } else { concluir.run('FALHOU', 'PROVEDOR', null, 0, id); r.falhas += 1; }
+      if (ok) { concluir.run('ENVIADA', null, agoraIso, usarImagem ? 1 : 0, id); r.enviadas.push(resumo); if (risco) await dormir(1000 + Math.floor(aleatorio() * 2000)); } else {
+        concluir.run('FALHOU', 'PROVEDOR', null, 0, id); r.falhas += 1;
+        if (avaliarDisjuntor(db, dono, agora).pausado) { pausadoNoMeio = true; r.bloqueioGeral = 'PAUSADO'; }
+      }
     }
     return r;
   }

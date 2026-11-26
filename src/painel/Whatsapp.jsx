@@ -4,6 +4,7 @@ import { chamarApi } from '../api.js';
 import { Aviso, Botao, Cartao, Pagina, Selo, Vazio } from '../ui/blocos.jsx';
 import { useToast } from '../ui/toast.js';
 import Automacao from './Automacao.jsx';
+import SaudeWhatsapp from './SaudeWhatsapp.jsx';
 
 const quando = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
 const TIPOS = { TESTE: 'Teste', MANUAL: 'Manual', COBRANCA: 'Cobrança', CONFIRMACAO: 'Confirmação' };
@@ -85,6 +86,8 @@ export default function Whatsapp() {
           </div>
         </div>
       </Cartao>
+
+      <SaudeWhatsapp aoMudar={carregar} />
 
       <Automacao aoExecutar={carregar} />
 

@@ -3,11 +3,14 @@ import { exigirPermissao } from '../permissoes.js';
 import { avaliarEnvio, cancelarFilaPendente, lerConexao } from '../lib/whatsapp/conexao.js';
 import { RISCO_HASH, RISCO_TEXTO, RISCO_VERSAO, cienciaVigente } from '../lib/whatsapp/risco.js';
 import { lerConfig } from '../lib/config-conta.js';
+import { reiniciarRampa, retomar, saudeDaEmpresa } from '../lib/whatsapp/saude.js';
+import { registrarRespostaRecebida } from '../lib/whatsapp/opt-out.js';
 
 // Conexão de WhatsApp da empresa (só o admin). Tudo da empresa da sessão: o QR é gerado e conferido só para ela, nunca gravado.
 // Interruptor: desligado ou desconectado = zero envios. Provedor com risco de banimento exige ciência registrada (versão + hash).
 const MOTIVOS = {
   ASSINATURA_INATIVA: 'A assinatura desta conta não está ativa: nenhum envio é feito.',
+  PAUSADO: 'O envio foi pausado automaticamente por muitas falhas. Veja a saúde e retome quando resolver.',
   DESLIGADO: 'O envio está desligado. Ligue o interruptor para enviar.',
   DESCONECTADO: 'O WhatsApp não está conectado. Conecte o número primeiro.',
   SEM_CIENCIA: 'Registre a ciência do aviso de risco antes de ligar o envio.',
@@ -15,7 +18,7 @@ const MOTIVOS = {
 };
 const LISTA_MAX = 100;
 
-export function rotasWhatsapp(db, sessoes, { provedores, cofre, limitadores, relogio = () => new Date() }) {
+export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio = () => new Date() }) {
   const router = express.Router();
   router.use(sessoes.exigirLogin, exigirPermissao('whatsapp:gerenciar'));
   const limite = limitadores?.alterar ? [limitadores.alterar] : [];
@@ -73,6 +76,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, limitadores, rel
     lerConexao(db, dono);
     atualizar.run('DESCONECTADO', null, 0, dono);
     cancelarFilaPendente(db, dono);
+    reiniciarRampa(db, dono); // outro número = rampa de novo desde o começo
     return res.json(paraApi(dono));
   });
 
@@ -112,6 +116,29 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, limitadores, rel
     const texto = `Teste de conexão enviado por ${cfg.nome_empresa ?? 'sua empresa'}. Se você recebeu esta mensagem, está tudo certo.`;
     const r = await g.provedor.enviarTexto({ dono, tipo: 'TESTE', para: cfg.whatsapp_empresa, texto });
     return res.json({ ok: r?.ok === true });
+  });
+
+  // Painel de saúde: enviadas, falhas, bloqueios, opt-outs, rampa e se a fila está pausada (disjuntor). Só números.
+  router.get('/saude', (req, res) => {
+    const dono = req.usuario.contaId;
+    const p = provedorDe(lerConexao(db, dono));
+    return res.json(saudeDaEmpresa(db, dono, relogio(), p?.riscoBanimento === true));
+  });
+
+  // Retomar a fila depois de uma pausa automática: decisão do admin (nunca volta sozinha). A contagem do disjuntor recomeça daqui.
+  router.post('/saude/retomar', ...limite, (req, res) => {
+    const dono = req.usuario.contaId;
+    if (!retomar(db, dono, relogio())) return res.status(409).json({ erro: 'A fila não está pausada.' });
+    return res.json({ ok: true });
+  });
+
+  // Só no provedor de teste: faz de conta que um cliente respondeu (ex.: PARAR). No provedor real isto vem do webhook (T37).
+  router.post('/simular-resposta', ...limite, (req, res) => {
+    const dono = req.usuario.contaId;
+    const p = provedorDe(lerConexao(db, dono));
+    if (p?.simulavel !== true) return res.status(409).json({ erro: 'Só disponível no modo de simulação.' });
+    const r = registrarRespostaRecebida(db, cripto, { dono, de: req.body?.de, texto: req.body?.texto, agora: relogio() });
+    return res.json(r);
   });
 
   router.get('/simulacao', (req, res) => {

@@ -234,7 +234,7 @@ export function criarApp({
   app.use('/api', rotasContratacoes(db, sessoes, { relogio }));
   app.use('/api/templates', rotasTemplates(db, sessoes));
   const provedores = provedoresWhatsapp ?? { MOCK: criarMockProvider({ db, relogio }) };
-  app.use('/api/whatsapp', rotasWhatsapp(db, sessoes, { provedores, cofre, limitadores, relogio }));
+  app.use('/api/whatsapp', rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio }));
   app.use('/api/automacao', rotasAutomacao(db, sessoes, { provedores, cripto, limitadores, relogio }));
   app.use('/api', rotasMensagens(db, sessoes, { provedores, cripto, limitadores, relogio }));
   app.use('/api/cobrancas', rotasCobrancas(db, sessoes));

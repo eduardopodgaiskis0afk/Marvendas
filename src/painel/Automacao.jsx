@@ -11,6 +11,8 @@ const MOTIVOS = {
   PROVEDOR_INDISPONIVEL: 'O provedor de WhatsApp não está disponível.', FORA_DA_JANELA: 'Fora do horário de envio.', OPT_OUT: 'Cliente pediu para não receber',
   SEM_NOTIFICACOES: 'Cliente com notificações desligadas', SEM_WHATSAPP: 'Cliente sem WhatsApp cadastrado', SEM_EMPRESA: 'Falta o nome da empresa em Configurações',
   LIMITE_EXECUCAO: 'Limite de envios por passada (o resto sai na próxima)',
+  PAUSADO: 'Envios pausados por muitas falhas (veja a saúde do envio)', RITMO: 'Ritmo de envio (o resto sai nos próximos minutos)', RAMPA: 'Limite diário do número novo (continua amanhã)',
+  LIMITE_DESTINATARIO: 'Cliente já recebeu um aviso hoje (o próximo sai amanhã)', BACKOFF: 'Aguardando para tentar de novo depois de uma falha',
 };
 const quando = (s) => (s === null ? '' : s < 60 ? 'agora há pouco' : `há ${Math.round(s / 60)} min`);
 

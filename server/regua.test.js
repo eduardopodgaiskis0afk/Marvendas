@@ -234,7 +234,7 @@ test('guarda da empresa e liberação: sem nome da empresa nada sai; com tudo ce
   } finally { s.fechar(); }
 });
 
-test('limite por passada: no máximo 30 envios por empresa; o resto sai na passada seguinte, sem repetir ninguém', async () => {
+test('ritmo por passada: rajada de no máximo 10 (balde de fichas); o resto sai nas passadas seguintes, sem repetir ninguém', async () => {
   const { s, admin, plano, dia, rodar, caixa } = await cenario();
   try {
     for (let i = 0; i < 31; i += 1) {
@@ -243,12 +243,19 @@ test('limite por passada: no máximo 30 envios por empresa; o resto sai na passa
     }
     dia('2026-12-07');
     const a = await rodar();
-    assert.equal(a.enviadas.length, LIMITE_POR_EXECUCAO);
-    assert.ok(a.bloqueadas.LIMITE_EXECUCAO >= 1);
+    assert.equal(a.enviadas.length, 10);
+    assert.ok(a.bloqueadas.RITMO >= 1);
+    assert.ok(LIMITE_POR_EXECUCAO >= a.enviadas.length, 'o teto por passada continua existindo como segunda trava');
+    clock.agora = new Date(clock.agora.getTime() + 2 * 60_000); // as fichas voltam com o tempo
     const b = await rodar();
-    assert.ok(b.enviadas.length >= 1);
+    assert.equal(b.enviadas.length, 10);
+    clock.agora = new Date(clock.agora.getTime() + 2 * 60_000);
     const c = await rodar();
-    assert.equal(c.enviadas.length, 0);
+    assert.equal(c.enviadas.length, 10);
+    clock.agora = new Date(clock.agora.getTime() + 2 * 60_000);
+    assert.equal((await rodar()).enviadas.length, 2, 'terminam os 32 (Cláudia + 31 novos)');
+    clock.agora = new Date(clock.agora.getTime() + 2 * 60_000);
+    assert.equal((await rodar()).enviadas.length, 0);
     const destinos = caixa().map((m) => m.para);
     assert.equal(new Set(destinos).size, destinos.length, 'ninguém recebeu duas vezes');
   } finally { s.fechar(); }
@@ -260,7 +267,10 @@ test('falha do provedor: tenta de novo nas passadas seguintes, desiste depois de
     dia('2026-12-07');
     const original = provedores.MOCK.enviarTexto;
     provedores.MOCK.enviarTexto = () => { throw new Error('caiu'); };
-    for (let i = 1; i <= MAX_FALHAS; i += 1) assert.equal((await rodar()).falhas, 1, `tentativa ${i}`);
+    for (let i = 1; i <= MAX_FALHAS; i += 1) {
+      assert.equal((await rodar()).falhas, 1, `tentativa ${i}`);
+      clock.agora = new Date(clock.agora.getTime() + 5 * 60_000); // espera do backoff (2, 4 min) passou
+    }
     assert.equal((await rodar()).falhas, 0, 'desistiu');
     assert.deepEqual(outbox().map((x) => [x.estado, x.motivo]), Array(MAX_FALHAS).fill(['FALHOU', 'PROVEDOR']));
     assert.equal(caixa().length, 0);
