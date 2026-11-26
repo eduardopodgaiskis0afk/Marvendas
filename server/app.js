@@ -245,7 +245,7 @@ export function criarApp({
   app.use('/api/notificacoes', rotasNotificacoes(db, sessoes, { relogio }));
   app.use('/api/config', rotasConfig(db, sessoes, { cofre, appUrl, limitadores }));
   app.use('/api/equipe', rotasEquipe(db, sessoes, { hashSenha }));
-  app.use('/api/dashboard', rotasDashboard(db, sessoes, { relogio }));
+  app.use('/api/dashboard', rotasDashboard(db, sessoes, { relogio, cripto }));
   app.use('/api/despesas', rotasDespesas(db, sessoes, { relogio }));
   if (cofre) {
     const aoMudarCofre = (contaId, tipo, configurado) => {
