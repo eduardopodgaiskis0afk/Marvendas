@@ -1,4 +1,4 @@
-import { hoje } from './datas.js';
+import { hoje, somarDias } from './datas.js';
 
 // Contratações (S2). Enquanto a tela de Clientes ainda grava "cliente + plano" direto no cadastro, cada cliente com plano
 // tem UMA contratação-espelho (origem CLIENTE_LEGADO) que acompanha o cadastro: criar, trocar de plano, renovar, importar.
@@ -98,4 +98,30 @@ export function reconciliarEspelhos(db, agora = new Date()) {
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
   return total;
+}
+
+// Quando a cobrança de um vencimento deve NASCER: na data do primeiro aviso (o mais distante) ou no próprio vencimento se não há
+// aviso antecipado, e nunca antes do início do serviço. A criação do serviço não gera cobrança; quem gera é a régua (T35b).
+export function dataDeGeracao({ inicio, vencimento, antes }) {
+  const maior = antes.length ? Math.max(...antes) : 0;
+  const alvo = somarDias(vencimento, -maior);
+  return alvo < inicio ? inicio : alvo;
+}
+
+// Serviços com início no futuro viram ATIVA quando o dia chega (dia de São Paulo; padrão até a empresa ter fuso próprio).
+export function ativarAgendadas(db, agora = new Date()) {
+  const dia = hoje(agora);
+  const lista = db.prepare("SELECT id, owner_id FROM contratacoes WHERE status = 'AGENDADA' AND inicio <= ?").all(dia);
+  if (lista.length === 0) return 0;
+  const atualizar = db.prepare("UPDATE contratacoes SET status = 'ATIVA', versao = versao + 1, atualizada_em = CURRENT_TIMESTAMP WHERE id = ? AND status = 'AGENDADA'");
+  const hist = db.prepare("INSERT INTO contratacao_historico (owner_id, contratacao_id, usuario_id, em, acao, campo, antes, depois, motivo) VALUES (?, ?, NULL, ?, 'ALTERADA', 'status', 'AGENDADA', 'ATIVA', 'Início do serviço')");
+  let n = 0;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const k of lista) {
+      if (Number(atualizar.run(k.id).changes) === 1) { hist.run(k.owner_id, k.id, agora.toISOString()); n += 1; }
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return n;
 }

@@ -10,9 +10,10 @@ export const PERMISSOES = Object.freeze({
     'dashboard:ler', 'financeiro:ler', // dinheiro do Dashboard: só o admin
     'despesas:ler', 'despesas:escrever',
     'cofre:gerenciar', // credenciais de pagamento/WhatsApp: só o admin da conta
+    'contratacoes:ler', 'contratacoes:escrever',
   ]),
   // Operador: consulta e cobrança (renovar). Não cadastra/edita/exclui nada nem gerencia a equipe.
-  operador: new Set(['produtos:ler', 'clientes:ler', 'clientes:renovar', 'dashboard:ler']), // vê contadores, nunca dinheiro
+  operador: new Set(['produtos:ler', 'clientes:ler', 'clientes:renovar', 'dashboard:ler', 'contratacoes:ler']), // vê contadores, nunca dinheiro
 });
 
 export function pode(papel, permissao) {

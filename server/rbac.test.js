@@ -28,10 +28,10 @@ const foto = (db, ...tabelas) =>
 
 // ---------- matriz de permissões ----------
 
-test('matriz: operador tem EXATAMENTE leitura + renovar; admin tem tudo; resto é negado', () => {
-  assert.deepEqual([...PERMISSOES.operador].sort(), ['clientes:ler', 'clientes:renovar', 'dashboard:ler', 'produtos:ler']);
+test('matriz: operador tem EXATAMENTE leitura (clientes, planos, serviços, contadores) + renovar; admin tem tudo; resto é negado', () => {
+  assert.deepEqual([...PERMISSOES.operador].sort(), ['clientes:ler', 'clientes:renovar', 'contratacoes:ler', 'dashboard:ler', 'produtos:ler']);
   for (const p of PERMISSOES.admin) assert.equal(pode('admin', p), true, p);
-  for (const p of ['produtos:escrever', 'clientes:escrever', 'clientes:excluir', 'clientes:exportar', 'clientes:anonimizar', 'equipe:gerenciar', 'financeiro:ler', 'despesas:ler', 'despesas:escrever']) {
+  for (const p of ['produtos:escrever', 'clientes:escrever', 'clientes:excluir', 'clientes:exportar', 'clientes:anonimizar', 'equipe:gerenciar', 'financeiro:ler', 'despesas:ler', 'despesas:escrever', 'contratacoes:escrever', 'cofre:gerenciar']) {
     assert.equal(pode('operador', p), false, p);
   }
 });
