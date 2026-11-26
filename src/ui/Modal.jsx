@@ -7,6 +7,12 @@ const FOCAVEIS = 'a[href],button:not([disabled]),input:not([disabled]),select:no
 export default function Modal({ titulo, descricao, aoFechar, children, rodape, largura = 'max-w-lg' }) {
   const idTitulo = useId();
   const caixa = useRef(null);
+  // `aoFechar` costuma chegar como função NOVA a cada render (ex.: () => setAberto(false)). Se ele ficasse nas dependências do efeito
+  // abaixo, cada tecla digitada re-renderizaria a tela e o efeito rodaria de novo: devolveria o foco ao botão que abriu o modal e
+  // focaria o campo inicial (o Nome), jogando o que se digita para o campo errado. O efeito roda só ao ABRIR e ao FECHAR; a versão
+  // mais recente de `aoFechar` fica numa ref.
+  const fecharRef = useRef(aoFechar);
+  useEffect(() => { fecharRef.current = aoFechar; });
 
   useEffect(() => {
     const anterior = document.activeElement;
@@ -16,7 +22,7 @@ export default function Modal({ titulo, descricao, aoFechar, children, rodape, l
     primeiro?.focus();
 
     const aoTeclar = (e) => {
-      if (e.key === 'Escape') { e.stopPropagation(); aoFechar(); return; }
+      if (e.key === 'Escape') { e.stopPropagation(); fecharRef.current(); return; }
       if (e.key !== 'Tab' || !caixa.current) return;
       const itens = [...caixa.current.querySelectorAll(FOCAVEIS)];
       if (itens.length === 0) return;
@@ -31,7 +37,7 @@ export default function Modal({ titulo, descricao, aoFechar, children, rodape, l
       document.body.style.overflow = rolagem;
       if (anterior instanceof HTMLElement) anterior.focus();
     };
-  }, [aoFechar]);
+  }, []);
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-8">
