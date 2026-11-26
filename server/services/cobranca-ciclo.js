@@ -13,7 +13,8 @@ function sql(db) {
     preparados.set(db, {
       ativas: db.prepare(
         `SELECT k.* FROM contratacoes k JOIN clientes c ON c.id = k.cliente_id
-          WHERE k.status = 'ATIVA' AND k.proximo_vencimento IS NOT NULL AND c.excluido_em IS NULL AND c.anonimizado_em IS NULL AND (? IS NULL OR k.owner_id = ?)`
+          WHERE k.status = 'ATIVA' AND k.proximo_vencimento IS NOT NULL AND c.excluido_em IS NULL AND c.anonimizado_em IS NULL AND (? IS NULL OR k.owner_id = ?)
+            AND NOT EXISTS (SELECT 1 FROM assinatura_local a WHERE a.owner_id = k.owner_id AND a.status IN ('PENDENTE', 'DESATIVADO'))`
       ),
       desatualizadas: db.prepare(
         `SELECT b.id, b.owner_id, b.contratacao_id, b.vencimento_ref, b.provider_txid, k.proximo_vencimento AS proximo

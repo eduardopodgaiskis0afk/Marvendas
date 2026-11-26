@@ -3,6 +3,7 @@ import { dataValida, calcularVencimento } from '../lib/datas.js';
 import { desneutralizar, lerCsv, montarCsv } from '../lib/csv.js';
 import { lerContato, protegerContato } from '../lib/protecao-dados.js';
 import { espelharCliente } from '../lib/contratacoes.js';
+import { traduzirErroAssinatura, vagasRestantes } from '../lib/assinatura.js';
 
 // T25: exportar/importar CSV e excluir em lote. Montado dentro de rotasClientes (usa o mesmo router, db, cripto).
 export const LOTE_MAX = 500;
@@ -72,12 +73,21 @@ export function montarRotasLote(router, { db, cripto, relogio, validarCliente, l
     });
 
     const validos = resultado.filter((r) => r.ok);
+    const vagas = vagasRestantes(db, dono); // null = sem limite
     let importados = 0;
     if (gravar && validos.length) {
-      transacao(() => { for (const r of validos) espelharCliente(db, Number(inserir.run(...r.grava).lastInsertRowid), relogio(), usuarioId); });
+      if (vagas !== null && validos.length > vagas) return { limite: { vagas, validos: validos.length } }; // tudo ou nada: nada é importado
+      try {
+        transacao(() => { for (const r of validos) espelharCliente(db, Number(inserir.run(...r.grava).lastInsertRowid), relogio(), usuarioId); });
+      } catch (e) {
+        const t = traduzirErroAssinatura(e, db, dono);
+        if (t) return { traduzido: t };
+        throw e;
+      }
       importados = validos.length;
     }
     return {
+      vagas,
       total: resultado.length, validos: validos.length, invalidos: resultado.length - validos.length, importados,
       linhas: resultado.map(({ linha, ok, nome, erro }) => ({ linha, ok, nome, ...(erro && { erro }) })),
     };
@@ -100,6 +110,8 @@ export function montarRotasLote(router, { db, cripto, relogio, validarCliente, l
     if (typeof csv !== 'string') return res.status(400).json({ erro: 'Envie o conteúdo do arquivo CSV.' });
     const r = processar(req.usuario.contaId, csv, confirmar === true, req.usuario.id);
     if (r.erro) return res.status(400).json({ erro: r.erro });
+    if (r.traduzido) return res.status(r.traduzido.status).json(r.traduzido.corpo);
+    if (r.limite) return res.status(409).json({ erro: `Seu limite permite mais ${r.limite.vagas} cliente(s) e o arquivo tem ${r.limite.validos} linhas válidas. Nada foi importado: reduza o arquivo ou peça para ampliar o limite.`, codigo: 'LIMITE_CLIENTES', vagas: r.limite.vagas, validos: r.limite.validos });
     if (r.importados) aoMudarClientes(req.usuario.contaId);
     return res.json(r);
   });

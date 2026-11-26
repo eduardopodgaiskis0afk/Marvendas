@@ -14,6 +14,7 @@ export async function chamarApi(caminho, { metodo = 'GET', corpo } = {}) {
   }
 
   if (resposta.status === 401) window.dispatchEvent(new Event('sessao-expirada'));
+  if (resposta.status === 402) window.dispatchEvent(new Event('assinatura-inativa')); // conta pendente/desativada: o painel mostra a tela de renovação
 
   let dados;
   try {

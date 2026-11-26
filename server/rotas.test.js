@@ -16,6 +16,7 @@ const POLITICA = {
   'POST /api/login': 'publica',
   'POST /api/logout': 'publica',
   'GET /api/me': 'logado',
+  'GET /api/conta': 'logado',
   'POST /api/senha/esqueci': 'publica',
   'POST /api/senha/redefinir': 'publica',
   'POST /api/senha/alterar': 'logado',

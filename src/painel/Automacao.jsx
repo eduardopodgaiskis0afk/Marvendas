@@ -6,6 +6,7 @@ import { Aviso, Botao, Cartao, Selo } from '../ui/blocos.jsx';
 import { useToast } from '../ui/toast.js';
 
 const MOTIVOS = {
+  ASSINATURA_INATIVA: 'A assinatura da conta não está ativa.',
   DESLIGADO: 'O envio está desligado.', DESCONECTADO: 'O WhatsApp não está conectado.', SEM_CIENCIA: 'Falta registrar a ciência do aviso de risco.',
   PROVEDOR_INDISPONIVEL: 'O provedor de WhatsApp não está disponível.', FORA_DA_JANELA: 'Fora do horário de envio.', OPT_OUT: 'Cliente pediu para não receber',
   SEM_NOTIFICACOES: 'Cliente com notificações desligadas', SEM_WHATSAPP: 'Cliente sem WhatsApp cadastrado', SEM_EMPRESA: 'Falta o nome da empresa em Configurações',

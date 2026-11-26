@@ -59,6 +59,7 @@ export default function ImportarClientes({ aoFechar, aoImportar }) {
           {nomeArquivo && <span className="text-sm text-fg-muted">{nomeArquivo}</span>}
         </div>
         {erro && <Aviso tom="erro">{erro}</Aviso>}
+        {previa && typeof previa.vagas === 'number' && previa.validos > previa.vagas && <Aviso tom="alerta">Seu limite de clientes permite mais {previa.vagas}, mas o arquivo tem {previa.validos} linhas válidas. Nada será importado até caber no limite.</Aviso>}
         {previa && (
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2 text-sm">

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BellOff, CalendarClock, Download, Eye, Layers, MessageSquare, Pencil, Plus, RefreshCw, Trash2, Upload, Users } from 'lucide-react';
 import { chamarApi } from '../api.js';
 import { formatarData, formatarContato } from '../lib/datas.js';
@@ -51,7 +51,10 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   const [excluindo, setExcluindo] = useState(false);
   const [mensagemPara, setMensagemPara] = useState(null); // cliente que vai receber uma mensagem manual
   const [duplicado, setDuplicado] = useState(null); // { nome, existentes: [{ id, nome }] } depois de cadastrar um contato que já existe
+  const [uso, setUso] = useState(null); // { clientes, limite } da assinatura
   const [servicosDe, setServicosDe] = useState(null); // cliente cujos serviços estão abertos (tela cheia)
+
+  useEffect(() => { chamarApi('/api/conta').then(({ ok, dados }) => { if (ok) setUso(dados.uso); }); }, [clientes.length]);
 
   const planoDe = (c) => produtos.find((p) => p.id === c.produtoId);
   const vencendo = (c) => c.diasEfetivos !== null && c.diasEfetivos <= DIAS_ALERTA;
@@ -181,6 +184,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
         <CartaoNumero rotulo="Total de clientes" valor={clientes.length} Icone={Users} />
         <CartaoNumero rotulo="Vencidos e vencendo" valor={totalVencendo} Icone={CalendarClock} tom="alerta" detalhe={`Vencidos ou nos próximos ${DIAS_ALERTA} dias`} />
         <CartaoNumero rotulo="Renovados" valor={totalRenovados} Icone={RefreshCw} tom="sucesso" />
+        {uso && uso.limite !== null && <CartaoNumero rotulo="Limite de clientes" valor={`${uso.clientes} / ${uso.limite}`} Icone={Users} tom={uso.clientes >= uso.limite ? 'perigo' : uso.clientes >= uso.limite * 0.9 ? 'alerta' : 'primario'} detalhe={uso.clientes >= uso.limite ? 'Limite atingido: fale com o suporte' : `${uso.limite - uso.clientes} vaga(s) restante(s)`} />}
       </div>
 
       <DataTable

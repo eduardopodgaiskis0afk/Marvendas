@@ -127,7 +127,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Verificação:* testes de concorrência/idempotência + fluxo no navegador.
   - Dependências: T15, T16 · Arquivos: `server/routes/publico/checkout.js`, `server/lib/bank/{provider,fake}.js`, `server/routes/publico/convite.js`
 
-- [ ] **T18: Limite atômico, `uso_conta`/`status_servicos`, `TEMPORARIO`/`DESATIVADO` e expiração** (M)
+- [x] **T18: Limite atômico, `uso_conta`/`status_servicos`, `TEMPORARIO`/`DESATIVADO` e expiração** (M)
+  - *Feito (26/11/2026):* migração 022 (`assinatura_local` = cópia de status/limite do plataforma.db + gatilhos no `clientes`: assinatura inativa e limite impostos NA instrução que grava — 20 cadastros simultâneos com 1 vaga = 1 sucesso; vale para cadastro, importação e restauração); `lib/assinatura.js` (sincroniza a cada requisição e no worker; TEMPORARIO vencido já conta como DESATIVADO); middleware: conta PENDENTE/DESATIVADA só acessa /me, /conta, /logout, /login, senha (402 nas demais; nada apagado; conta de uso próprio/ponte nunca bloqueada); `GET /api/conta`; importação tudo-ou-nada pelas vagas; sem WhatsApp, régua nem cobranças para conta sem acesso (`ASSINATURA_INATIVA`); job `assinaturasAgora` (expira TEMPORARIO → DESATIVADO e sincroniza); painel: cartão "Limite de clientes", tela de renovação e aviso na importação. Mutação 12/12. **Falta (T22/T17):** o fluxo de renovar/pagar pela tela (hoje: "fale com o suporte"). A conta de uso próprio não pode ser desativada (trava do banco, confirmada na demonstração).
   - *Aceite:* criar/importar/restaurar cliente confere `assinatura ativa` e `contagem < limite` **na mesma transação** (no `privado.db`); 20 criações simultâneas no limite−1 resultam em exatamente 1 sucesso; `TEMPORARIO` vira `DESATIVADO` sozinho; desativado: login só para renovar, sem WhatsApp/automações, **nada apagado**; contadores só números/booleanos.
   - Dependências: T12, T17 · Arquivos: `server/services/limite.js`, `server/jobs/expiracao.js`, `server/routes/clientes.js`
 
@@ -305,7 +306,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 ### Checkpoint F — WhatsApp
 - [ ] Mensagem de teste ponta a ponta com imagem + link; com interruptor desligado, desconectado, sem ciência, `notificações=Não`, opt-out ou assinatura vencida ⇒ **zero chamadas ao provedor**; QR visível só para o dono; envio cruzado impossível; revisão do `security-auditor`.
 
-- [ ] **★V2 — Revisão visual e funcional com o usuário:** dashboard, clientes, envio manual e simulação ponta a ponta (antes de T18–T20 e da Fase V).
+- [x] **★V2 — Revisão visual e funcional com o usuário:** dashboard, clientes, envio manual e simulação ponta a ponta (antes de T18–T20 e da Fase V).
   - *Parte técnica feita (26/11/2026):* suíte 518, lint, build, `npm audit` (0 vulnerabilidades, app e servidor), varredura de segredos limpa, sondagem das rotas novas (CSRF por origem, corpo gigante, JSON quebrado, busca com SQL, parâmetros inválidos, XSS, sem login) sem falhas. **Falta só a validação visual do usuário** (roteiro na conversa).
 
 ## Fase 7 — Painel IPTV *(BLOQUEADA até a documentação do FPanel/Qpanel)*

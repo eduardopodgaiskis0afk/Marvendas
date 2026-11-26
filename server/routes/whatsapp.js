@@ -7,6 +7,7 @@ import { lerConfig } from '../lib/config-conta.js';
 // Conexão de WhatsApp da empresa (só o admin). Tudo da empresa da sessão: o QR é gerado e conferido só para ela, nunca gravado.
 // Interruptor: desligado ou desconectado = zero envios. Provedor com risco de banimento exige ciência registrada (versão + hash).
 const MOTIVOS = {
+  ASSINATURA_INATIVA: 'A assinatura desta conta não está ativa: nenhum envio é feito.',
   DESLIGADO: 'O envio está desligado. Ligue o interruptor para enviar.',
   DESCONECTADO: 'O WhatsApp não está conectado. Conecte o número primeiro.',
   SEM_CIENCIA: 'Registre a ciência do aviso de risco antes de ligar o envio.',

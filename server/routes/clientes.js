@@ -5,6 +5,7 @@ import { calcularVencimento, dataValida, diferencaDias, hoje, novoVencimento } f
 import { montarRotasLote } from './clientes-lote.js';
 import { contratacaoDoCliente, espelharCliente } from '../lib/contratacoes.js';
 import { notificarRenovacao } from '../lib/notificacoes.js';
+import { traduzirErroAssinatura } from '../lib/assinatura.js';
 import { apagarSimulacaoDeAnonimizados, lerContato, protegerContato, SQL_ANONIMIZAR } from '../lib/protecao-dados.js';
 
 // Valida o corpo de criação/edição. Devolve { dados } ou { erro }.
@@ -133,7 +134,14 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     const vencimento = dados.vencimento ?? calcularVencimento(produto.dias_validade, relogio());
     const { contato, contatoHash } = protegerContato(cripto, dados.contato, req.usuario.contaId);
     const possiveisDuplicados = contatoHash ? mesmoContato.all(req.usuario.contaId, contatoHash).map((d) => ({ id: d.id, nome: d.nome })) : [];
-    const info = inserir.run(req.usuario.contaId, dados.nome, contato, contatoHash, dados.produtoId, vencimento, dados.notificacoes === false ? 0 : 1, dados.telas ?? null, dados.notas ?? null);
+    let info;
+    try {
+      info = inserir.run(req.usuario.contaId, dados.nome, contato, contatoHash, dados.produtoId, vencimento, dados.notificacoes === false ? 0 : 1, dados.telas ?? null, dados.notas ?? null);
+    } catch (e) {
+      const t = traduzirErroAssinatura(e, db, req.usuario.contaId); // limite de clientes / assinatura inativa (gatilhos do banco)
+      if (t) return res.status(t.status).json(t.corpo);
+      throw e;
+    }
     espelharCliente(db, Number(info.lastInsertRowid), relogio(), req.usuario.id);
     aoMudarClientes(req.usuario.contaId);
     return res.status(201).json({ ...paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId), hoje(relogio())), possiveisDuplicados });

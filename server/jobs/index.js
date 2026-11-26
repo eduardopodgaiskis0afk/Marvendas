@@ -1,6 +1,8 @@
 import { anonimizarExcluidosAntigos } from '../lib/protecao-dados.js';
 import { reconciliar } from '../lib/plataforma.js';
 import { registrarBatimento } from '../services/regua.js';
+import { expirarTemporarias } from '../lib/contas.js';
+import { sincronizarTodas } from '../lib/assinatura.js';
 
 // Tarefas periódicas do worker. Cada uma só registra NÚMEROS no log (nunca dado de comprador).
 // `regua` (opcional): { executar() } da régua de cobrança; roda a cada minuto e deixa um batimento para a tela mostrar "automação ativa".
@@ -10,6 +12,14 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
     if (r.contasCriadas || r.usosCorrigidos) logger.info('reconciliacao', { contasCriadas: r.contasCriadas, usosCorrigidos: r.usosCorrigidos });
     if (r.contasSemAdmin.length) logger.warn('contas_orfas', { total: r.contasSemAdmin.length });
     return r;
+  };
+
+  // Acesso temporário vencido vira DESATIVADO sozinho (nada é apagado) e a cópia local da assinatura acompanha a plataforma.
+  const assinaturasAgora = () => {
+    const expiradas = expirarTemporarias(plataforma, relogio());
+    sincronizarTodas(privado, plataforma, relogio());
+    if (expiradas) logger.info('acesso_temporario_expirou', { contas: expiradas });
+    return expiradas;
   };
 
   // Política de retenção (docs/privacidade.md): cliente excluído é anonimizado após `retencaoDias`
@@ -46,12 +56,14 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
   return {
     reconciliarAgora,
     retencaoAgora,
+    assinaturasAgora,
     reguaAgora,
     // `manterVivo`: o worker precisa continuar rodando; em testes os timers não seguram o processo.
     iniciar({ reconciliacaoMs = 10 * 60 * 1000, retencaoMs = 24 * 60 * 60 * 1000, reguaMs = 60 * 1000, manterVivo = false } = {}) {
       reconciliarAgora();
       retencaoAgora();
-      timers = [setInterval(reconciliarAgora, reconciliacaoMs), setInterval(retencaoAgora, retencaoMs)];
+      assinaturasAgora();
+      timers = [setInterval(reconciliarAgora, reconciliacaoMs), setInterval(retencaoAgora, retencaoMs), setInterval(assinaturasAgora, reguaMs)];
       if (regua) { reguaAgora(); timers.push(setInterval(reguaAgora, reguaMs)); }
       if (!manterVivo) timers.forEach((t) => t.unref());
     },

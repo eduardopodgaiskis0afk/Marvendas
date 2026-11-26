@@ -18,6 +18,7 @@ import Notificacoes from './Notificacoes.jsx';
 import Planos from './Planos.jsx';
 import Sino from './Sino.jsx';
 import Whatsapp from './Whatsapp.jsx';
+import ContaInativa from './ContaInativa.jsx';
 import Templates from './Templates.jsx';
 
 // Painel (layout ÚNICO para revendedor e Super Admin). O Super Admin recebe `menuExtra` (seção Plataforma, vinda do
@@ -26,10 +27,21 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   definirPrefixo(prefixo); // antes de ler o caminho: as telas só conhecem caminhos relativos ("/clientes")
   const caminho = useCaminho();
   const [alterandoSenha, setAlterandoSenha] = useState(false);
+  const [inativa, setInativa] = useState(null); // { status } quando a assinatura está pendente ou desativada
   const [produtos, setProdutos] = useState([]);
   const [erroProdutos, setErroProdutos] = useState('');
   const [clientes, setClientes] = useState([]);
   const [erroClientes, setErroClientes] = useState('');
+
+  // Assinatura sem acesso: ao abrir e sempre que qualquer chamada responder 402, o painel mostra só a tela de renovação.
+  useEffect(() => {
+    let vivo = true;
+    const checar = async () => { const { ok, dados } = await chamarApi('/api/conta'); if (vivo && ok && dados.ativa === false) setInativa({ status: dados.status }); };
+    checar();
+    const aoInativar = () => checar();
+    window.addEventListener('assinatura-inativa', aoInativar);
+    return () => { vivo = false; window.removeEventListener('assinatura-inativa', aoInativar); };
+  }, []);
 
   useEffect(() => {
     let cancelado = false;
@@ -54,7 +66,8 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   useEffect(() => { document.title = `${item?.rotulo ?? 'Página não encontrada'} · Recarga`; }, [item]);
 
   let tela;
-  if (!item) {
+  if (inativa) tela = <ContaInativa status={inativa.status} aoSair={aoSair} />;
+  else if (!item) {
     tela = (
       <Pagina titulo="Página não encontrada">
         <Cartao semPadding><Vazio Icone={SearchX} titulo="Essa página não existe" texto="Use o menu ou a busca (Ctrl+/) para ir a outra tela." acao={<Botao onClick={() => irPara('/')}>Ir para o Dashboard</Botao>} /></Cartao>

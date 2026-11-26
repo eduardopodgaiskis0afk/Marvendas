@@ -19,6 +19,7 @@ import { rotasCobrancas } from './routes/cobrancas.js';
 import { rotasWhatsapp } from './routes/whatsapp.js';
 import { rotasMensagens } from './routes/mensagens.js';
 import { rotasAutomacao } from './routes/automacao.js';
+import { assinaturaAtiva, clientesEmUso, lerAssinatura, sincronizarAssinatura, statusEfetivo } from './lib/assinatura.js';
 import { criarMockProvider } from './lib/whatsapp/mock.js';
 import { criarEmailNulo } from './lib/email.js';
 import { validarNovaConta, EMAIL_MAX, SENHA_MAX_BYTES } from './lib/conta.js';
@@ -103,6 +104,17 @@ export function criarApp({
   app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/clientes/importar' ? jsonImportacao : jsonPadrao)(req, res, next));
   app.use(sessoes.verificarOrigem);
   app.use(sessoes.carregarSessao);
+
+  // Assinatura da conta (T18). Sem acesso (pendente de pagamento ou desativada): o login continua valendo, mas só para renovar —
+  // nada é apagado e nenhuma outra rota responde. A conta de uso próprio do Super ADM (sessão da ponte) nunca é bloqueada.
+  const LIBERADAS_SEM_ASSINATURA = new Set(['/me', '/logout', '/login', '/cadastro', '/conta']);
+  app.use('/api', (req, res, next) => {
+    if (!req.usuario || req.usuario.origem === 'ponte') return next();
+    let a;
+    try { a = sincronizarAssinatura(db, plataforma, req.usuario.contaId, relogio()); } catch (e) { registrarErro(e); a = lerAssinatura(db, req.usuario.contaId); }
+    if (assinaturaAtiva(a, relogio()) || LIBERADAS_SEM_ASSINATURA.has(req.path) || req.path.startsWith('/senha')) return next();
+    return res.status(402).json({ erro: 'A assinatura desta conta não está ativa. Renove para voltar a usar.', codigo: 'ASSINATURA_INATIVA', status: statusEfetivo(a, relogio()) });
+  });
 
   const buscarUsuarioCompleto = db.prepare('SELECT id, nome, email, senha_hash, papel FROM usuarios WHERE email = ?');
   const inserirUsuario = db.prepare('INSERT INTO usuarios (nome, email, senha_hash) VALUES (?, ?, ?)');
@@ -194,6 +206,13 @@ export function criarApp({
   app.get('/api/me', sessoes.exigirLogin, (req, res) => {
     const { id, nome, email, papel } = req.usuario;
     res.json({ id, nome, email, papel });
+  });
+
+  // Situação da assinatura e uso do limite (qualquer papel): o painel decide o que mostrar com isto.
+  app.get('/api/conta', sessoes.exigirLogin, (req, res) => {
+    const dono = req.usuario.contaId;
+    const a = req.usuario.origem === 'ponte' ? null : sincronizarAssinatura(db, plataforma, dono, relogio());
+    return res.json({ status: statusEfetivo(a, relogio()), ativa: assinaturaAtiva(a, relogio()), temporarioAte: a?.temporario_ate ?? null, uso: { clientes: clientesEmUso(db, dono), limite: a?.limite ?? null } });
   });
 
   app.post('/api/logout', (req, res) => {
