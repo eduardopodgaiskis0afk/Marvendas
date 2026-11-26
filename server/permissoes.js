@@ -16,6 +16,7 @@ export const PERMISSOES = Object.freeze({
     'notificacoes:ler', 'notificacoes:marcar',
     'whatsapp:gerenciar', // conexão, interruptor e ciência de risco do WhatsApp: só o admin
     'mensagens:enviar', // envio manual de mensagem a um cliente: só o admin
+    'automacao:gerenciar', // status, simulação e execução da régua: só o admin
   ]),
   // Operador: consulta e cobrança (renovar). Não cadastra/edita/exclui nada nem gerencia a equipe.
   operador: new Set(['produtos:ler', 'clientes:ler', 'clientes:renovar', 'dashboard:ler', 'contratacoes:ler', 'notificacoes:ler', 'notificacoes:marcar']), // vê contadores, nunca dinheiro

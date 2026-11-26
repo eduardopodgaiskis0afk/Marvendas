@@ -284,8 +284,12 @@ test('banco: gatilhos da fila — cliente, serviço e cobrança sempre da mesma 
     // manual repete; automática é única por (cobrança, tipo)
     ins({}); ins({});
     const cob = Number(db.prepare("INSERT INTO cobrancas (owner_id, cliente_id, contratacao_id, valor_centavos, vencimento_ref, estado) VALUES (?, ?, ?, 100, '2027-01-10', 'PENDENTE')").run(dono, claudia.id, yoga.id).lastInsertRowid);
-    ins({ tipo: 'AVISO', cobranca_id: cob });
-    assert.throws(() => ins({ tipo: 'AVISO', cobranca_id: cob }), /UNIQUE/);
-    ins({ tipo: 'CONFIRMACAO', cobranca_id: cob });
+    const aviso = { tipo: 'AVISO', cobranca_id: cob, finalidade: 'dias_futuro_3', vencimento_ref: '2027-01-10', estado: 'ENVIADA', enviada_em: '2026-12-08T15:00:00Z' };
+    ins(aviso);
+    assert.throws(() => ins(aviso), /UNIQUE/, 'o mesmo aviso (cobrança, etapa, vencimento) não sai duas vezes');
+    ins({ ...aviso, finalidade: 'dias_futuro_1' }); // outra etapa
+    ins({ ...aviso, vencimento_ref: '2027-01-15' }); // vencimento reprogramado
+    ins({ ...aviso, estado: 'FALHOU', enviada_em: null }); // tentativa que falhou não ocupa a chave
+    ins({ ...aviso, tipo: 'CONFIRMACAO', finalidade: 'pagamento_confirmado' });
   } finally { s.fechar(); }
 });

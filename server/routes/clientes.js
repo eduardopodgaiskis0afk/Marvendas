@@ -203,9 +203,18 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
       const info = renovar.run(novo, req.clienteId, req.usuario.contaId, vencimentoAtual);
       if (info.changes === 0) { db.exec('ROLLBACK'); return jaMudou(); } // perdeu a corrida para outro pedido idêntico
       espelharCliente(db, cliente.id, agora, req.usuario.id); // a contratação-espelho acompanha a nova data
-      const cobranca = db.prepare(
-        "INSERT INTO cobrancas (owner_id, cliente_id, produto_id, contratacao_id, valor_centavos, vencimento_ref, estado, pago_em) VALUES (?, ?, ?, ?, ?, ?, 'PAGA', ?)"
-      ).run(req.usuario.contaId, cliente.id, produto.id, contratacaoDoCliente(db, cliente.id), produto.valor_centavos, vencimentoAtual, agora.toISOString());
+      const idServico = contratacaoDoCliente(db, cliente.id);
+      const aberta = idServico === null ? undefined : db.prepare("SELECT id, estado FROM cobrancas WHERE contratacao_id = ? AND vencimento_ref = ? AND estado IN ('PENDENTE', 'REVISAO_MANUAL')").get(idServico, vencimentoAtual);
+      if (aberta?.estado === 'REVISAO_MANUAL') { db.exec('ROLLBACK'); return res.status(409).json({ erro: 'Há uma cobrança em revisão manual para este vencimento. Resolva a revisão antes de renovar.' }); }
+      let cobranca;
+      if (aberta) {
+        db.prepare("UPDATE cobrancas SET estado = 'PAGA', pago_em = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND estado = 'PENDENTE'").run(agora.toISOString(), aberta.id);
+        cobranca = { lastInsertRowid: aberta.id };
+      } else {
+        cobranca = db.prepare(
+          "INSERT INTO cobrancas (owner_id, cliente_id, produto_id, contratacao_id, valor_centavos, vencimento_ref, estado, pago_em) VALUES (?, ?, ?, ?, ?, ?, 'PAGA', ?)"
+        ).run(req.usuario.contaId, cliente.id, produto.id, idServico, produto.valor_centavos, vencimentoAtual, agora.toISOString());
+      }
       // aviso no painel, na MESMA transação: se o pagamento desfaz, ele some junto
       notificarRenovacao(db, { dono: req.usuario.contaId, clienteId: cliente.id, cobrancaId: Number(cobranca.lastInsertRowid), servico: produto.nome, valorCentavos: produto.valor_centavos, pagoEm: agora, vencimentoRef: vencimentoAtual, vencimentoNovo: novo, origem: 'MANUAL' });
       db.exec('COMMIT');

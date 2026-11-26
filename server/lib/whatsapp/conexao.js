@@ -19,6 +19,9 @@ export function lerConexao(db, dono) {
   return c;
 }
 
+// Desligar/desconectar: o que estava PENDENTE na fila é cancelado (nunca sai depois, nem quando ligar de novo).
+export const cancelarFilaPendente = (db, dono) => Number(db.prepare("UPDATE mensagens_outbox SET estado = 'CANCELADA_INTERRUPTOR', motivo = 'INTERRUPTOR' WHERE owner_id = ? AND estado = 'PENDENTE'").run(dono).changes);
+
 // { ok: true } ou { ok: false, motivo } — motivos: DESLIGADO, DESCONECTADO, SEM_CIENCIA, PROVEDOR_INDISPONIVEL.
 // Desligado ou desconectado = ZERO envios. Provedor com risco sem ciência vigente = ZERO envios.
 export function avaliarEnvio(db, provedores, dono) {

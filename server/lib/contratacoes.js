@@ -109,9 +109,9 @@ export function dataDeGeracao({ inicio, vencimento, antes }) {
 }
 
 // Serviços com início no futuro viram ATIVA quando o dia chega (dia de São Paulo; padrão até a empresa ter fuso próprio).
-export function ativarAgendadas(db, agora = new Date()) {
+export function ativarAgendadas(db, agora = new Date(), dono = null) {
   const dia = hoje(agora);
-  const lista = db.prepare("SELECT id, owner_id FROM contratacoes WHERE status = 'AGENDADA' AND inicio <= ?").all(dia);
+  const lista = db.prepare("SELECT id, owner_id FROM contratacoes WHERE status = 'AGENDADA' AND inicio <= ? AND (? IS NULL OR owner_id = ?)").all(dia, dono, dono);
   if (lista.length === 0) return 0;
   const atualizar = db.prepare("UPDATE contratacoes SET status = 'ATIVA', versao = versao + 1, atualizada_em = CURRENT_TIMESTAMP WHERE id = ? AND status = 'AGENDADA'");
   const hist = db.prepare("INSERT INTO contratacao_historico (owner_id, contratacao_id, usuario_id, em, acao, campo, antes, depois, motivo) VALUES (?, ?, NULL, ?, 'ALTERADA', 'status', 'AGENDADA', 'ATIVA', 'Início do serviço')");

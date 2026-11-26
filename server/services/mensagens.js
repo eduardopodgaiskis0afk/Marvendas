@@ -30,6 +30,13 @@ export function finalidadeSugerida(dias) {
   return `dias_atraso_${[...FUTURAS].reverse().find((n) => n <= -dias) ?? 1}`;
 }
 
+// Dados que preenchem as variáveis do modelo. Sem página de pagamento ainda: com chave Pix, o "link" é a chave da empresa.
+export const dadosDaMensagem = (ctx) => ({
+  nome: ctx.c.nome, servico: ctx.servico ?? DADOS_FICTICIOS.servico, plano: ctx.p?.nome ?? ctx.servico, data: ctx.vencimento ?? undefined,
+  valorCentavos: ctx.valorCentavos ?? undefined, diasRestantes: ctx.dias ?? undefined,
+  link: ctx.cfg.chave_pix ? `Chave Pix: ${ctx.cfg.chave_pix}` : '', empresa: ctx.cfg.nome_empresa ?? '',
+});
+
 export function criarServicoMensagens(db, { provedores, cripto, relogio = () => new Date() }) {
   const cliente = db.prepare('SELECT * FROM clientes WHERE id = ? AND owner_id = ? AND excluido_em IS NULL AND anonimizado_em IS NULL');
   const contratacaoDe = db.prepare('SELECT * FROM contratacoes WHERE id = ? AND owner_id = ? AND cliente_id = ?');
@@ -74,13 +81,6 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
     if (ctx.c.notificacoes === 0) avisos.push({ codigo: 'SEM_NOTIFICACOES', erro: 'Este cliente está com notificações desligadas. Envie só se for combinado com ele.' });
     return { bloqueios, avisos, provedor: g.ok ? g.provedor : null };
   }
-
-  const dadosDaMensagem = (ctx) => ({
-    nome: ctx.c.nome, servico: ctx.servico ?? DADOS_FICTICIOS.servico, plano: ctx.p?.nome ?? ctx.servico, data: ctx.vencimento ?? undefined,
-    valorCentavos: ctx.valorCentavos ?? undefined, diasRestantes: ctx.dias ?? undefined,
-    // Sem página de pagamento ainda: com pagamento manual, o "link" é a chave Pix da empresa
-    link: ctx.cfg.chave_pix ? `Chave Pix: ${ctx.cfg.chave_pix}` : '', empresa: ctx.cfg.nome_empresa ?? '',
-  });
 
   return {
     // Mensagem JÁ ESCOLHIDA e preenchida para este cliente (e serviço), mais tudo que a tela precisa para decidir.

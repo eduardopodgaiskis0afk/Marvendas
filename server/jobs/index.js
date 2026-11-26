@@ -1,8 +1,10 @@
 import { anonimizarExcluidosAntigos } from '../lib/protecao-dados.js';
 import { reconciliar } from '../lib/plataforma.js';
+import { registrarBatimento } from '../services/regua.js';
 
 // Tarefas periódicas do worker. Cada uma só registra NÚMEROS no log (nunca dado de comprador).
-export function criarJobs({ privado, plataforma, logger, relogio = () => new Date(), retencaoDias = 30 }) {
+// `regua` (opcional): { executar() } da régua de cobrança; roda a cada minuto e deixa um batimento para a tela mostrar "automação ativa".
+export function criarJobs({ privado, plataforma, logger, relogio = () => new Date(), retencaoDias = 30, regua = null }) {
   const reconciliarAgora = () => {
     const r = reconciliar(plataforma, privado, relogio());
     if (r.contasCriadas || r.usosCorrigidos) logger.info('reconciliacao', { contasCriadas: r.contasCriadas, usosCorrigidos: r.usosCorrigidos });
@@ -17,15 +19,40 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
     return n;
   };
 
+  // Uma passada da régua. Nunca derruba o worker: erro vira registro (sem dado de cliente) e o batimento segue.
+  let rodando = false;
+  const reguaAgora = async () => {
+    if (!regua || rodando) return null;
+    rodando = true;
+    const inicio = Date.now();
+    let relatorio = null;
+    let erro = null;
+    try {
+      relatorio = await regua.executar();
+      const enviadas = Object.values(relatorio.porDono).reduce((t, d) => t + d.enviadas.length, 0);
+      const falhas = Object.values(relatorio.porDono).reduce((t, d) => t + d.falhas, 0);
+      if (enviadas || falhas || relatorio.geradas || relatorio.ativadas) logger.info('regua', { enviadas, falhas, cobrancasGeradas: relatorio.geradas, servicosAtivados: relatorio.ativadas });
+    } catch (e) {
+      erro = e.message ?? 'erro';
+      logger.erro('regua_falhou', { erro: e });
+    } finally {
+      try { registrarBatimento(privado, { agora: relogio(), duracaoMs: Date.now() - inicio, erro }); } catch (e) { logger.erro('batimento_falhou', { erro: e }); }
+      rodando = false;
+    }
+    return relatorio;
+  };
+
   let timers = [];
   return {
     reconciliarAgora,
     retencaoAgora,
+    reguaAgora,
     // `manterVivo`: o worker precisa continuar rodando; em testes os timers não seguram o processo.
-    iniciar({ reconciliacaoMs = 10 * 60 * 1000, retencaoMs = 24 * 60 * 60 * 1000, manterVivo = false } = {}) {
+    iniciar({ reconciliacaoMs = 10 * 60 * 1000, retencaoMs = 24 * 60 * 60 * 1000, reguaMs = 60 * 1000, manterVivo = false } = {}) {
       reconciliarAgora();
       retencaoAgora();
       timers = [setInterval(reconciliarAgora, reconciliacaoMs), setInterval(retencaoAgora, retencaoMs)];
+      if (regua) { reguaAgora(); timers.push(setInterval(reguaAgora, reguaMs)); }
       if (!manterVivo) timers.forEach((t) => t.unref());
     },
     parar() { timers.forEach(clearInterval); timers = []; },

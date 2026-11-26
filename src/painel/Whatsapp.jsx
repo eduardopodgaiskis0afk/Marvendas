@@ -3,6 +3,7 @@ import { MessageSquare, QrCode, ShieldAlert, Trash2 } from 'lucide-react';
 import { chamarApi } from '../api.js';
 import { Aviso, Botao, Cartao, Pagina, Selo, Vazio } from '../ui/blocos.jsx';
 import { useToast } from '../ui/toast.js';
+import Automacao from './Automacao.jsx';
 
 const quando = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
 const TIPOS = { TESTE: 'Teste', MANUAL: 'Manual', COBRANCA: 'Cobrança', CONFIRMACAO: 'Confirmação' };
@@ -84,6 +85,8 @@ export default function Whatsapp() {
           </div>
         </div>
       </Cartao>
+
+      <Automacao aoExecutar={carregar} />
 
       <Cartao titulo="Conexão" descricao={conectado ? 'O número está pareado.' : 'Gere um QR e leia com o celular do número da empresa.'}>
         {conectado ? (

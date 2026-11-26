@@ -18,6 +18,7 @@ import { rotasNotificacoes } from './routes/notificacoes.js';
 import { rotasCobrancas } from './routes/cobrancas.js';
 import { rotasWhatsapp } from './routes/whatsapp.js';
 import { rotasMensagens } from './routes/mensagens.js';
+import { rotasAutomacao } from './routes/automacao.js';
 import { criarMockProvider } from './lib/whatsapp/mock.js';
 import { criarEmailNulo } from './lib/email.js';
 import { validarNovaConta, EMAIL_MAX, SENHA_MAX_BYTES } from './lib/conta.js';
@@ -206,6 +207,7 @@ export function criarApp({
   app.use('/api/templates', rotasTemplates(db, sessoes));
   const provedores = provedoresWhatsapp ?? { MOCK: criarMockProvider({ db, relogio }) };
   app.use('/api/whatsapp', rotasWhatsapp(db, sessoes, { provedores, cofre, limitadores, relogio }));
+  app.use('/api/automacao', rotasAutomacao(db, sessoes, { provedores, cripto, limitadores, relogio }));
   app.use('/api', rotasMensagens(db, sessoes, { provedores, cripto, limitadores, relogio }));
   app.use('/api/cobrancas', rotasCobrancas(db, sessoes));
   app.use('/api/notificacoes', rotasNotificacoes(db, sessoes, { relogio }));

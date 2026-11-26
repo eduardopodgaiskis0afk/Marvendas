@@ -1,6 +1,6 @@
 import express from 'express';
 import { exigirPermissao } from '../permissoes.js';
-import { avaliarEnvio, lerConexao } from '../lib/whatsapp/conexao.js';
+import { avaliarEnvio, cancelarFilaPendente, lerConexao } from '../lib/whatsapp/conexao.js';
 import { RISCO_HASH, RISCO_TEXTO, RISCO_VERSAO, cienciaVigente } from '../lib/whatsapp/risco.js';
 import { lerConfig } from '../lib/config-conta.js';
 
@@ -71,6 +71,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, limitadores, rel
     const dono = req.usuario.contaId;
     lerConexao(db, dono);
     atualizar.run('DESCONECTADO', null, 0, dono);
+    cancelarFilaPendente(db, dono);
     return res.json(paraApi(dono));
   });
 
@@ -86,6 +87,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, limitadores, rel
       if (p.riscoBanimento && !cienciaVigente(c)) return res.status(409).json({ erro: MOTIVOS.SEM_CIENCIA, codigo: 'SEM_CIENCIA' });
     }
     ligar.run(alvo ? 1 : 0, dono);
+    if (!alvo) cancelarFilaPendente(db, dono);
     return res.json(paraApi(dono));
   });
 

@@ -38,7 +38,7 @@ test('gerar: a cobrança nasce na data do primeiro aviso, uma por ciclo, só de 
     const [c] = cobs(s, k.id);
     assert.deepEqual([c.estado, c.valor_centavos, c.vencimento_ref, c.ciclo, c.periodo_inicio, c.periodo_fim, c.cliente_id, c.provider_txid], ['PENDENTE', 10000, '2026-12-10', 1, '2026-12-01', '2026-12-31', cliente.id, null]);
 
-    // espelho do cadastro (legado), suspensa e cancelada: não geram
+    // suspensa, cancelada e agendada não geram
     const susp = (await admin('POST', `/api/clientes/${cliente.id}/contratacoes`, { ...CLAUDIA, nomeServico: 'Susp' })).corpo;
     s.db.prepare("UPDATE contratacoes SET status = 'SUSPENSA' WHERE id = ?").run(susp.id);
     const canc = (await admin('POST', `/api/clientes/${cliente.id}/contratacoes`, { ...CLAUDIA, nomeServico: 'Canc' })).corpo;
@@ -46,9 +46,9 @@ test('gerar: a cobrança nasce na data do primeiro aviso, uma por ciclo, só de 
     const agend = (await admin('POST', `/api/clientes/${cliente.id}/contratacoes`, { ...CLAUDIA, nomeServico: 'Agend', inicio: '2026-12-09' })).corpo;
     assert.equal(agend.status, 'AGENDADA');
     assert.deepEqual(gerar(s), { criadas: 0 });
-    clock.agora = new Date('2027-01-05T15:00:00Z'); // o espelho (vence 31/12) já estaria na data de gerar, mas não é gerado aqui
+    clock.agora = new Date('2027-01-05T15:00:00Z'); // o espelho do cadastro (vence em janeiro) também gera, como qualquer serviço ativo (T35b)
     gerar(s);
-    assert.equal(s.db.prepare("SELECT COUNT(*) n FROM cobrancas WHERE contratacao_id IN (SELECT id FROM contratacoes WHERE origem = 'CLIENTE_LEGADO')").get().n, 0);
+    assert.equal(s.db.prepare("SELECT COUNT(*) n FROM cobrancas WHERE contratacao_id IN (SELECT id FROM contratacoes WHERE origem = 'CLIENTE_LEGADO')").get().n, 1);
   } finally { s.fechar(); }
 });
 

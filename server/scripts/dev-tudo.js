@@ -25,7 +25,12 @@ const encerrar = (codigo = 0) => {
   setTimeout(() => process.exit(codigo), 300);
 };
 
-for (const p of processos) {
+// O worker é reiniciado sozinho se cair (a régua não pode parar por um erro isolado): espera 2 s e tenta de novo, no máximo
+// 5 vezes em 5 minutos; passou disso, é um defeito de verdade e tudo é encerrado. App e adm continuam encerrando tudo.
+const REINICIOS = { max: 5, janelaMs: 5 * 60 * 1000, esperaMs: 2000 };
+const reinicios = [];
+
+function iniciar(p) {
   const env = { ...process.env };
   for (const k of p.proibidas) delete env[k];
   const filho = spawn(process.execPath, [`--env-file-if-exists=${p.envFile}`, p.arquivo], { cwd: RAIZ, env, stdio: 'pipe' });
@@ -35,10 +40,26 @@ for (const p of processos) {
   filho.stderr.on('data', imprimir);
   filho.on('exit', (codigo) => {
     console.log(`${prefixo}encerrou (código ${codigo})`);
+    const i = filhos.indexOf(filho);
+    if (i >= 0) filhos.splice(i, 1);
+    if (encerrando) return;
+    if (p.nome === 'worker') {
+      const agora = Date.now();
+      while (reinicios.length && agora - reinicios[0] > REINICIOS.janelaMs) reinicios.shift();
+      if (reinicios.length < REINICIOS.max) {
+        reinicios.push(agora);
+        console.log(`${prefixo}reiniciando em ${REINICIOS.esperaMs / 1000}s (${reinicios.length}/${REINICIOS.max})`);
+        setTimeout(() => { if (!encerrando) iniciar(p); }, REINICIOS.esperaMs);
+        return;
+      }
+      console.log(`${prefixo}caiu ${REINICIOS.max} vezes em 5 minutos: encerrando tudo`);
+    }
     encerrar(codigo || 0);
   });
   filhos.push(filho);
 }
+
+for (const p of processos) iniciar(p);
 
 process.on('SIGINT', () => encerrar(0));
 process.on('SIGTERM', () => encerrar(0));

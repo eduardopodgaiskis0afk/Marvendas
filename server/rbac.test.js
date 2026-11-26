@@ -302,7 +302,7 @@ test('migração 005 adota usuários antigos como admin da própria conta', () =
   db.prepare("INSERT INTO usuarios (nome, email, senha_hash) VALUES ('Bia Silva', 'b@b.com', 'h')").run();
   db.prepare("INSERT INTO produtos (owner_id, nome, valor_centavos) VALUES (1, 'P', 100)").run();
 
-  assert.deepEqual(migrar(db), ['005_papeis.sql', '006_contato_protegido.sql', '007_senha_resets.sql', '008_ponte.sql', '009_sessao_origem.sql', '010_despesas.sql', '011_cofre.sql', '012_clientes_campos.sql', '013_arquivos.sql', '014_contratacoes.sql', '015_contratacao_ajustes.sql', '016_templates.sql', '017_config_conta.sql', '018_notificacoes.sql', '019_whatsapp.sql', '020_outbox.sql']); // aplica só as novas, por cima dos dados
+  assert.deepEqual(migrar(db), ['005_papeis.sql', '006_contato_protegido.sql', '007_senha_resets.sql', '008_ponte.sql', '009_sessao_origem.sql', '010_despesas.sql', '011_cofre.sql', '012_clientes_campos.sql', '013_arquivos.sql', '014_contratacoes.sql', '015_contratacao_ajustes.sql', '016_templates.sql', '017_config_conta.sql', '018_notificacoes.sql', '019_whatsapp.sql', '020_outbox.sql', '021_regua.sql']); // aplica só as novas, por cima dos dados
   const us = db.prepare('SELECT id, papel, conta_id FROM usuarios ORDER BY id').all().map((u) => ({ ...u }));
   assert.deepEqual(us, [{ id: 1, papel: 'admin', conta_id: 1 }, { id: 2, papel: 'admin', conta_id: 2 }]);
   assert.equal(db.prepare('SELECT count(*) n FROM produtos').get().n, 1); // dados preservados
