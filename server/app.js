@@ -31,6 +31,7 @@ import { criarLogger } from './lib/logger.js';
 import { abrirBanco } from './db.js';
 import { MIGRACOES } from './bancos.js';
 import { garantirConta, publicarUso, publicarServico } from './lib/plataforma.js';
+import { semearTemplates } from './lib/semear-templates.js';
 import {
   criarBloqueioConta, criarLimitadores, conviteConfere, mensagemBloqueio, modoCadastro, tratadoresDeErro,
 } from './seguranca.js';
@@ -159,7 +160,7 @@ export function criarApp({
     const senhaHash = await hashSenha(dados.senha);
     try {
       const novo = inserirUsuario.run(dados.nome, dados.email, senhaHash);
-      seguro('criar_conta_plataforma_falhou', () => garantirConta(plataforma, { id: Number(novo.lastInsertRowid), nome: dados.nome }, relogio()));
+      seguro('criar_conta_plataforma_falhou', () => { garantirConta(plataforma, { id: Number(novo.lastInsertRowid), nome: dados.nome }, relogio()); semearTemplates(db, plataforma, Number(novo.lastInsertRowid)); });
     } catch (erro) {
       if (erro.errcode !== 2067 /* SQLITE_CONSTRAINT_UNIQUE */) throw erro;
       // e-mail já existe: segue como se tivesse criado. A conta existente fica intacta.

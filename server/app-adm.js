@@ -11,6 +11,7 @@ import { criarRotasConta } from './adm/rotas-conta.js';
 import { criarRotasContas } from './adm/rotas-contas.js';
 import { criarRotasAtivacao } from './adm/rotas-ativacao.js';
 import { criarRotasPlanos } from './adm/rotas-planos.js';
+import { criarRotasTemplates } from './adm/rotas-templates.js';
 import { criarRotasRecuperacao } from './adm/rotas-recuperacao.js';
 import { criarSessoesAdm } from './adm/sessoes.js';
 import { CUSTO_PRODUCAO } from './adm/senha.js';
@@ -54,6 +55,7 @@ export function criarAppAdm({
   app.use('/api/adm', criarRotasRecuperacao({ adm, cripto, nucleo, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, relogio, limites, agendar }));
   app.use('/api/adm', criarRotasContas({ plataforma, ponte, sessoes, bloqueio, verificacao, eventos, alertas, origens, ipsPermitidos, relogio, limites }));
   app.use('/api/adm', criarRotasPlanos({ plataforma, sessoes, origens, ipsPermitidos, relogio, limites }));
+  app.use('/api/adm', criarRotasTemplates({ plataforma, sessoes, origens, ipsPermitidos, relogio, limites }));
   app.use('/api/adm', criarRotasAtivacao({ plataforma, sessoes, bloqueio, verificacao, eventos, alertas, origens, ipsPermitidos, relogio, limites, email, appUrl, agendar, logger }));
   app.use('/api/adm', criarRotasConta({ nucleo, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, limites }));
 

@@ -1,12 +1,13 @@
+import { FORMATOS_DATA, TAMANHO_MAXIMO_DATA, formatarData } from './formato-data.js';
 // Modelos de mensagem (T27). Texto com variáveis {nome}; NADA além disso: sem lógica, sem HTML, sem expressões.
 // A mensagem é montada no ENVIO com dados da cobrança; o que vem dos dados nunca é interpretado de novo.
 export const VARIAVEIS = Object.freeze(['nome', 'servico', 'plano', 'data', 'valor', 'dias_restantes', 'link_pagamento', 'empresa']);
 export const LIMITE_COM_IMAGEM = 1024; // legenda de imagem no WhatsApp
 export const LIMITE_SEM_IMAGEM = 4096;
-export const FORMATOS_DATA = Object.freeze(['DD/MM/AAAA', 'DD-MM-AAAA', 'AAAA-MM-DD']);
+export { FORMATOS_DATA };
 
 // Tamanho máximo de cada variável (para o pior caso do comprimento). Nome do cliente até 100; serviço/plano/empresa até 80.
-const MAXIMO = { nome: 100, servico: 80, plano: 80, data: 10, valor: 13, dias_restantes: 5, link_pagamento: 120, empresa: 80 };
+const MAXIMO = { nome: 100, servico: 80, plano: 80, data: TAMANHO_MAXIMO_DATA, valor: 13, dias_restantes: 5, link_pagamento: 120, empresa: 80 };
 
 const ATRASO = /^dias_atraso_([1-9]\d?)$/;
 const FUTURO = /^dias_futuro_([1-9]\d?)$/;
@@ -84,12 +85,6 @@ export function validarConteudo(conteudo, { comImagem }) {
 
 // ---------- renderização ----------
 const limpar = (v) => [...String(v ?? '').replace(/[\r\n\t]+/g, ' ')].filter((c) => !controle(c)).join('');
-function formatarData(iso, formato) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
-  if (!m) return '';
-  if (formato === 'AAAA-MM-DD') return iso;
-  return formato === 'DD-MM-AAAA' ? `${m[3]}-${m[2]}-${m[1]}` : `${m[3]}/${m[2]}/${m[1]}`;
-}
 function formatarValor(centavos) {
   if (!Number.isSafeInteger(centavos) || centavos < 0) return '';
   const reais = String(Math.floor(centavos / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');

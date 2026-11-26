@@ -68,7 +68,7 @@ test('TABELAS: nenhuma tabela do banco privado existe na conexão do Super ADM (
     // e o inverso: o app dos compradores não tem as tabelas de segurança do Super ADM
     for (const t of tabelasDe(adm.adm).filter((n) => n.startsWith('adm_'))) assert.throws(() => app.db.prepare(`SELECT * FROM "${t}"`).all(), /no such table/, t);
     // a plataforma só tem tabelas conhecidas de metadados/métricas/auditoria
-    for (const t of tabelasDe(app.plataforma)) assert.ok(['contas', 'uso_conta', 'status_servicos', 'audit_log', 'convites_ativacao', 'pagamentos_manuais', 'trocas_email', 'planos_sistema', 'pedidos_checkout', 'eventos_pagamento', 'schema_migrations'].includes(t), `tabela inesperada na plataforma: ${t}`);
+    for (const t of tabelasDe(app.plataforma)) assert.ok(['contas', 'uso_conta', 'status_servicos', 'audit_log', 'convites_ativacao', 'pagamentos_manuais', 'trocas_email', 'planos_sistema', 'pedidos_checkout', 'eventos_pagamento', 'templates_sistema', 'schema_migrations'].includes(t), `tabela inesperada na plataforma: ${t}`);
   } finally { app.fechar(); adm.fechar(); }
 });
 
@@ -106,6 +106,7 @@ test('ROTAS: o Super ADM tem lista FECHADA; nenhuma rota dele existe no app dos 
       'POST /api/adm/conta/usuario': 'sessao', 'POST /api/adm/conta/senha': 'sessao', 'POST /api/adm/conta/email': 'sessao', 'POST /api/adm/conta/email/cancelar': 'sessao',
       'POST /api/adm/conta/2fa/iniciar': 'sessao', 'POST /api/adm/conta/2fa/confirmar': 'sessao', 'POST /api/adm/conta/chaves/regenerar': 'sessao',
       'GET /api/adm/contas': 'sessao', 'POST /api/adm/contas/:id/status': 'sessao', 'POST /api/adm/contas/:id/assinatura': 'sessao', 'GET /api/adm/contas/:id/historico': 'sessao',
+      'GET /api/adm/textos-padrao': 'sessao', 'POST /api/adm/textos-padrao/previa': 'sessao', 'PUT /api/adm/textos-padrao/:finalidade': 'sessao', 'DELETE /api/adm/textos-padrao/:finalidade': 'sessao',
       'GET /api/adm/planos': 'sessao', 'POST /api/adm/planos': 'sessao', 'PUT /api/adm/planos/:id': 'sessao',
       'GET /api/adm/ativacoes': 'sessao', 'POST /api/adm/ativacoes': 'sessao', 'POST /api/adm/ativacoes/:id/reenviar': 'sessao', 'POST /api/adm/ativacoes/:id/cancelar': 'sessao',
       'GET /api/adm/contas/:id/pagamentos': 'sessao', 'POST /api/adm/contas/:id/pagamentos': 'sessao', 'GET /api/adm/contas/:id/trocas-email': 'sessao', 'POST /api/adm/contas/:id/trocar-email': 'sessao', 'POST /api/adm/meu-ambiente': 'sessao',

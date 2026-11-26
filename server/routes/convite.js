@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { validarSenha } from '../lib/conta.js';
 import { garantirConta } from '../lib/plataforma.js';
+import { semearTemplates } from '../lib/semear-templates.js';
 
 // Aceite do convite de ativação manual (T20). PÚBLICO (quem recebe o link ainda não tem conta). O comprador escolhe a PRÓPRIA senha:
 // o Super ADM nunca a vê nem a define. O token (256 bits) só existe no e-mail e como hash na plataforma; uso único, com validade.
@@ -52,6 +53,7 @@ export function rotasConvite(db, plataforma, { limitadores, hashSenha, relogio =
     }
     try {
       garantirConta(plataforma, { id: usuarioId, nome: c.nome, origem: 'manual' }, agora);
+      try { semearTemplates(db, plataforma, usuarioId); } catch (e) { logger?.erro('semear_templates_falhou', { erro: e }); }
       const pag = pagamento.get(c.id);
       const periodo = pag?.referencia_dias ?? c.duracao_dias;
       const venceEm = c.vence_em ?? (pag && periodo ? somarDias(pag.recebido_em, periodo) : null);
