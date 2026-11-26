@@ -6,7 +6,7 @@ import {
 
 // Regras de negócio das contratações (S3). O plano só PREENCHE padrões; cada campo pode ser personalizado por cliente.
 // Tudo é validado aqui, no servidor; o front só ajuda a digitar. Datas são de calendário (fuso da empresa).
-const VALOR_MAX = 99_999_999;
+export const VALOR_MAX = 99_999_999;
 const ANO_MIN = 2020;
 const ANO_MAX = 2100;
 const AVISOS_LISTA_MAX = 10;
@@ -15,8 +15,8 @@ export const PERIODOS_INICIAIS = Object.freeze(['INTEGRAL', 'PROPORCIONAL', 'COR
 export const STATUS_VALIDOS = Object.freeze(['AGENDADA', 'ATIVA', 'SUSPENSA', 'CANCELADA', 'ENCERRADA']);
 
 const nulo = (v) => v === undefined || v === null;
-const inteiro = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
-const dataNoIntervalo = (d) => dataValida(d) && Number(d.slice(0, 4)) >= ANO_MIN && Number(d.slice(0, 4)) <= ANO_MAX;
+export const inteiro = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+export const dataNoIntervalo = (d) => dataValida(d) && Number(d.slice(0, 4)) >= ANO_MIN && Number(d.slice(0, 4)) <= ANO_MAX;
 
 function lerLista(valor, padrao, max, rotulo) {
   if (nulo(valor)) return { lista: padrao };
@@ -27,7 +27,7 @@ function lerLista(valor, padrao, max, rotulo) {
   return { lista: [...valor] };
 }
 
-function lerAvisos(entrada) {
+export function lerAvisos(entrada) {
   if (nulo(entrada)) entrada = {};
   if (typeof entrada !== 'object' || Array.isArray(entrada)) return { erro: 'Os avisos devem ser um objeto.' };
   const antes = lerLista(entrada.antes, [3, 1], 60, 'antes do vencimento');

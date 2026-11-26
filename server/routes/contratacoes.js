@@ -1,6 +1,7 @@
 import express from 'express';
 import { exigirPermissao } from '../permissoes.js';
 import { hoje } from '../lib/datas.js';
+import { criarEdicaoContratacoes } from '../services/contratacao-edicao.js';
 import { STATUS_VALIDOS, contratacaoParaApi, criarServicoContratacoes, interpretarContratacao, montarPrevia } from '../services/contratacoes.js';
 
 // Contratações = os serviços de cada cliente, com regras próprias. Toda consulta filtra pela empresa da sessão
@@ -12,6 +13,7 @@ const QUANTIDADE_PADRAO = 6;
 export function rotasContratacoes(db, sessoes, { relogio = () => new Date() } = {}) {
   const router = express.Router();
   const servico = criarServicoContratacoes(db);
+  const edicao = criarEdicaoContratacoes(db);
   const clienteVivo = db.prepare('SELECT id FROM clientes WHERE id = ? AND owner_id = ? AND excluido_em IS NULL AND anonimizado_em IS NULL');
   const planoAtivo = db.prepare('SELECT * FROM produtos WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL');
   const logado = sessoes.exigirLogin;
@@ -54,6 +56,37 @@ export function rotasContratacoes(db, sessoes, { relogio = () => new Date() } = 
     const k = ID.test(req.params.id) ? servico.porId(req.usuario.contaId, Number(req.params.id)) : undefined;
     if (!k) return res.status(404).json({ erro: 'Serviço não encontrado.' });
     return res.json(contratacaoParaApi(k, hoje(relogio())));
+  });
+
+  // Quatro operações com o mesmo contorno: erro (com o estado atual no 409) ou { contratacao, cobranca? }
+  const responder = (res, r) => {
+    const hojeData = hoje(relogio());
+    if (r.erro) return res.status(r.status).json({ erro: r.erro, ...(r.atual && { contratacao: contratacaoParaApi(r.atual, hojeData) }) });
+    return res.json({ contratacao: contratacaoParaApi(r.k, hojeData), ...(r.cobranca && { cobranca: r.cobranca }) });
+  };
+  const idValido = (req, res) => {
+    if (ID.test(req.params.id)) return true;
+    res.status(404).json({ erro: 'Serviço não encontrado.' });
+    return false;
+  };
+
+  router.patch('/contratacoes/:id', logado, exigirPermissao('contratacoes:escrever'), (req, res) => {
+    if (!idValido(req, res)) return undefined;
+    return responder(res, edicao.alterar(req.usuario.contaId, Number(req.params.id), req.body, req.usuario.id, relogio()));
+  });
+  for (const acao of ['suspender', 'reativar', 'cancelar']) {
+    router.post(`/contratacoes/:id/${acao}`, logado, exigirPermissao('contratacoes:escrever'), (req, res) => {
+      if (!idValido(req, res)) return undefined;
+      return responder(res, edicao[acao](req.usuario.contaId, Number(req.params.id), req.body, req.usuario.id, relogio()));
+    });
+  }
+  router.get('/contratacoes/:id/historico', logado, exigirPermissao('contratacoes:ler'), (req, res) => {
+    const h = ID.test(req.params.id) ? edicao.historico(req.usuario.contaId, Number(req.params.id)) : null;
+    return h ? res.json(h) : res.status(404).json({ erro: 'Serviço não encontrado.' });
+  });
+  router.get('/contratacoes/:id/cobrancas', logado, exigirPermissao('financeiro:ler'), (req, res) => {
+    const c = ID.test(req.params.id) ? edicao.cobrancas(req.usuario.contaId, Number(req.params.id)) : null;
+    return c ? res.json(c) : res.status(404).json({ erro: 'Serviço não encontrado.' });
   });
 
   router.get('/clientes/:id/contratacoes', logado, exigirPermissao('contratacoes:ler'), (req, res) => {
