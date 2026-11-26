@@ -270,7 +270,7 @@ function bancoAntigo() {
 
 test('migração: cada cliente com plano vira 1 contratação sem mudar nenhum vencimento; cobranças ganham vínculo; nada vira de outra empresa', () => {
   const db = bancoAntigo();
-  assert.deepEqual(migrar(db), ['014_contratacoes.sql', '015_contratacao_ajustes.sql', '016_templates.sql']);
+  assert.deepEqual(migrar(db), ['014_contratacoes.sql', '015_contratacao_ajustes.sql', '016_templates.sql', '017_config_conta.sql']);
   const k = (id) => db.prepare('SELECT * FROM contratacoes WHERE cliente_id = ?').get(id);
   const a = k(1);
   assert.deepEqual([a.owner_id, a.nome_servico, a.valor_centavos, a.modalidade, a.intervalo, a.validade_dias, a.proximo_vencimento, a.status, a.origem, a.politica_atraso, a.produto_id],

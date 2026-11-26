@@ -8,6 +8,7 @@ import { definirPrefixo, irPara, useCaminho } from '../ui/roteador.js';
 import { clienteDaApi, produtoDaApi } from './adaptadores.js';
 import AlterarSenha from './AlterarSenha.jsx';
 import Clientes from './Clientes.jsx';
+import Configuracoes from './Configuracoes.jsx';
 import Dashboard from './Dashboard.jsx';
 import Despesas from './Despesas.jsx';
 import EmBreve from './EmBreve.jsx';
@@ -67,6 +68,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   } else if (item.id === 'dashboard') tela = <Dashboard clientes={clientes} produtos={produtos} usuario={usuario} />;
   else if (item.id === 'clientes') tela = <Clientes clientes={clientes} definirClientes={setClientes} produtos={produtos} usuario={usuario} erroCarga={erroClientes} podeEscrever={podeEscrever} />;
   else if (item.id === 'despesas') tela = <Despesas />;
+  else if (item.id === 'configuracoes') tela = <Configuracoes />;
   else if (item.id === 'templates') tela = <Templates produtos={produtos} />;
   else if (item.id === 'planos') tela = <Planos produtos={produtos} definirProdutos={setProdutos} clientes={clientes} erroCarga={erroProdutos} podeEscrever={podeEscrever} />;
   else tela = <EmBreve item={item} />;

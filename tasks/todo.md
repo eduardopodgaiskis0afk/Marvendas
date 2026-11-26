@@ -230,7 +230,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - **v7:** variáveis novas `{servico}` e `{empresa}`; a validação **exige `{empresa}`** (ou injeta o cabeçalho com o nome da empresa) para o cliente com serviços de duas empresas no mesmo WhatsApp saber quem cobra.
   - Dependências: T21, T26, **S4** · Arquivos: `server/routes/templates.js`, `server/lib/templates.js`
 
-- [ ] **T28: Configurações** (M)
+- [x] **T28: Configurações** (M)
+  - *Feito (26/11/2026):* migração 017 (`config_conta`: empresa, WhatsApp, fuso do Brasil, formato de data, método de pagamento, chave Pix, token de webhook por conta, logos/favicon com gatilho de empresa); `GET/PUT /api/config` parcial e validado, `POST /api/config/webhook/regenerar` (pede senha), imagens pelo upload seguro, status das integrações lido do cofre (segredo nunca volta); tela Configurações; prévia dos templates usa nome e formato da empresa. Mutação 7/7. **Fica para depois:** o fuso configurado ainda não é lido pelas rotinas de data (T35); logos ainda não aparecem no menu; a rota do webhook em si é da Fase 5.
   - *Aceite:* dados da empresa, logos claro/escuro e favicon (mesmo upload seguro), formato de data, pagamento via **cofre** (campo em branco = manter; nunca devolvido), chave PIX manual, URL de webhook com segredo por conta, status das integrações.
   - Dependências: T16, T26 · Arquivos: `server/routes/config.js`, `src/pages/main/Configuracoes.jsx`
 

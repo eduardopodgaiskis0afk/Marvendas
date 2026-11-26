@@ -3,6 +3,7 @@ import { exigirPermissao } from '../permissoes.js';
 import {
   DADOS_FICTICIOS, FORMATOS_DATA, LIMITE_COM_IMAGEM, LIMITE_SEM_IMAGEM, VARIAVEIS, finalidadeValida, listaPadroes, renderizar, resolverTemplate, rotuloFinalidade, validarConteudo,
 } from '../lib/templates.js';
+import { lerConfig } from '../lib/config-conta.js';
 
 // Modelos de mensagem da empresa (só o admin). Toda consulta filtra pela empresa da sessão; id de outra empresa = 404.
 // Finalidade e plano de um modelo não mudam depois de criado (é outro modelo): só texto, imagem e ativo.
@@ -35,18 +36,20 @@ export function rotasTemplates(db, sessoes) {
     variaveis: VARIAVEIS,
     limites: { comImagem: LIMITE_COM_IMAGEM, semImagem: LIMITE_SEM_IMAGEM },
     formatosData: FORMATOS_DATA,
+    formatoDataPadrao: lerConfig(db, req.usuario.contaId).formato_data,
   }));
 
   // Prévia: valida do mesmo jeito que o salvar e monta o texto com dados fictícios.
   router.post('/previa', (req, res) => {
     const c = ehObjeto(req.body) ? req.body : {};
     if (c.comImagem !== undefined && typeof c.comImagem !== 'boolean') return res.status(400).json({ erro: 'Com imagem deve ser sim ou não.' });
-    const formatoData = c.formatoData ?? 'DD/MM/AAAA';
+    const cfg = lerConfig(db, req.usuario.contaId);
+    const formatoData = c.formatoData ?? cfg.formato_data;
     if (!FORMATOS_DATA.includes(formatoData)) return res.status(400).json({ erro: 'Formato de data inválido.' });
     const comImagem = c.comImagem === true;
     const v = validarConteudo(c.conteudo, { comImagem });
     if (v.erro) return res.status(400).json({ erro: v.erro });
-    const texto = renderizar(c.conteudo, DADOS_FICTICIOS, { formatoData });
+    const texto = renderizar(c.conteudo, { ...DADOS_FICTICIOS, empresa: cfg.nome_empresa ?? DADOS_FICTICIOS.empresa }, { formatoData });
     return res.json({ texto, tamanho: texto.length, piorCaso: v.piorCaso, limite: comImagem ? LIMITE_COM_IMAGEM : LIMITE_SEM_IMAGEM });
   });
 

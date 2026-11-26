@@ -14,7 +14,7 @@ const resumo = (t) => (t.length > 90 ? `${t.slice(0, 90)}…` : t);
 // a tela só ajuda: chips para inserir variáveis, prévia ao vivo com dados fictícios e contador do pior caso.
 function Editor({ base, aoFechar, aoSalvo, produtos, info }) {
   const editando = Boolean(base.id);
-  const [f, setF] = useState({ finalidade: base.finalidade, produtoId: base.produtoId ?? '', conteudo: base.conteudo, comImagem: base.comImagem, ativo: base.ativo, formatoData: 'DD/MM/AAAA' });
+  const [f, setF] = useState({ finalidade: base.finalidade, produtoId: base.produtoId ?? '', conteudo: base.conteudo, comImagem: base.comImagem, ativo: base.ativo, formatoData: info.formatoDataPadrao ?? 'DD/MM/AAAA' });
   const [previa, setPrevia] = useState(null);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);

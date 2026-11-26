@@ -12,6 +12,7 @@ export const PERMISSOES = Object.freeze({
     'cofre:gerenciar', // credenciais de pagamento/WhatsApp: só o admin da conta
     'contratacoes:ler', 'contratacoes:escrever',
     'templates:gerenciar', // modelos de mensagem da empresa: só o admin
+    'config:gerenciar', // configurações da empresa (dados, logos, pagamento): só o admin
   ]),
   // Operador: consulta e cobrança (renovar). Não cadastra/edita/exclui nada nem gerencia a equipe.
   operador: new Set(['produtos:ler', 'clientes:ler', 'clientes:renovar', 'dashboard:ler', 'contratacoes:ler']), // vê contadores, nunca dinheiro
