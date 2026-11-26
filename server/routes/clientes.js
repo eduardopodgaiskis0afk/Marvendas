@@ -3,6 +3,7 @@ import { exigirPermissao } from '../permissoes.js';
 import { normalizarContato } from '../lib/contato.js';
 import { calcularVencimento, dataValida, diferencaDias, hoje, novoVencimento } from '../lib/datas.js';
 import { montarRotasLote } from './clientes-lote.js';
+import { contratacaoDoCliente, espelharCliente } from '../lib/contratacoes.js';
 import { lerContato, protegerContato, SQL_ANONIMIZAR } from '../lib/protecao-dados.js';
 
 // Valida o corpo de criação/edição. Devolve { dados } ou { erro }.
@@ -123,6 +124,7 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     const vencimento = dados.vencimento ?? calcularVencimento(produto.dias_validade, relogio());
     const { contato, contatoHash } = protegerContato(cripto, dados.contato, req.usuario.contaId);
     const info = inserir.run(req.usuario.contaId, dados.nome, contato, contatoHash, dados.produtoId, vencimento, dados.notificacoes === false ? 0 : 1, dados.telas ?? null, dados.notas ?? null);
+    espelharCliente(db, Number(info.lastInsertRowid), relogio(), req.usuario.id);
     aoMudarClientes(req.usuario.contaId);
     return res.status(201).json(paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId), hoje(relogio())));
   });
@@ -154,6 +156,7 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
       dados.notas === undefined ? atual.notas : dados.notas,
       req.clienteId, req.usuario.contaId,
     );
+    espelharCliente(db, req.clienteId, relogio(), req.usuario.id);
     return res.json(paraApi(buscar.get(req.clienteId, req.usuario.contaId), hoje(relogio())));
   });
 
@@ -189,9 +192,10 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     try {
       const info = renovar.run(novo, req.clienteId, req.usuario.contaId, vencimentoAtual);
       if (info.changes === 0) { db.exec('ROLLBACK'); return jaMudou(); } // perdeu a corrida para outro pedido idêntico
+      espelharCliente(db, cliente.id, agora, req.usuario.id); // a contratação-espelho acompanha a nova data
       db.prepare(
-        "INSERT INTO cobrancas (owner_id, cliente_id, produto_id, valor_centavos, vencimento_ref, estado, pago_em) VALUES (?, ?, ?, ?, ?, 'PAGA', ?)"
-      ).run(req.usuario.contaId, cliente.id, produto.id, produto.valor_centavos, vencimentoAtual, agora.toISOString());
+        "INSERT INTO cobrancas (owner_id, cliente_id, produto_id, contratacao_id, valor_centavos, vencimento_ref, estado, pago_em) VALUES (?, ?, ?, ?, ?, ?, 'PAGA', ?)"
+      ).run(req.usuario.contaId, cliente.id, produto.id, contratacaoDoCliente(db, cliente.id), produto.valor_centavos, vencimentoAtual, agora.toISOString());
       db.exec('COMMIT');
     } catch (e) {
       db.exec('ROLLBACK');

@@ -188,7 +188,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - Verificação: `node --test server/recorrencia.test.js`; mutação (âncora do dia, clamp, +N/+M).
   - Dependências: T26 · Arquivos: `server/lib/recorrencia.js`, `server/lib/datas.js`, `server/recorrencia.test.js`
 
-- [ ] **S2: Modelo de dados das contratações + migração do legado** (M)
+- [x] **S2: Modelo de dados das contratações + migração do legado** (M)
+  - Feito: migração 014 (`contratacoes`, `contratacao_historico` append-only, vínculo/ciclo/motivo na cobrança, padrões no plano), backfill sem mudar vencimento (validado no banco do demo: 0 divergências, cobranças ligadas), gatilhos de empresa/PAGA imutável/ciclo único/remoção do cliente, `lib/contratacoes.js` (espelho + reconciliar na inicialização). Mutação 25/25. Decisões: "SUBSTITUIDA" virou **motivo** de cobrança CANCELADA (`cancelada_motivo`); intervalo de dias até 3650; o espelho (1 por cliente) vale até a S6 inverter a fonte da verdade.
   - *Aceite:* migração `contratacoes`, `contratacao_historico` (append-only por gatilho), `cobrancas.{contratacao_id, periodo_inicio, periodo_fim, ciclo}`, `UNIQUE(contratacao_id, vencimento_ref)` para cobranças vivas, **PAGA imutável** (gatilhos recusam UPDATE de valor/vencimento/vínculo e DELETE), CHECKs de modalidade/status/datas; `produtos` ganha os padrões; **backfill**: cada cliente com plano vira 1 contratação sem mudar nenhum vencimento; `clientes.vencimento` vira cache derivado; teste da migração sobre banco com dados antigos; ids gerados pelo servidor; nenhum índice/consulta sem `owner_id`.
   - Dependências: S1 · Arquivos: `server/migrations/privado/014_contratacoes.sql`, `server/lib/contratacoes.js`
 

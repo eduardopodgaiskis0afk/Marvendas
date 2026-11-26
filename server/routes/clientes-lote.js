@@ -2,6 +2,7 @@ import { exigirPermissao } from '../permissoes.js';
 import { dataValida, calcularVencimento } from '../lib/datas.js';
 import { desneutralizar, lerCsv, montarCsv } from '../lib/csv.js';
 import { lerContato, protegerContato } from '../lib/protecao-dados.js';
+import { espelharCliente } from '../lib/contratacoes.js';
 
 // T25: exportar/importar CSV e excluir em lote. Montado dentro de rotasClientes (usa o mesmo router, db, cripto).
 export const LOTE_MAX = 500;
@@ -25,7 +26,7 @@ export function montarRotasLote(router, { db, cripto, relogio, validarCliente, l
   };
 
   // Valida linha a linha e (se `gravar`) insere só as válidas, numa transação. Nunca devolve contato na resposta.
-  function processar(dono, texto, gravar) {
+  function processar(dono, texto, gravar, usuarioId = null) {
     let linhas;
     try { linhas = lerCsv(texto); } catch (e) { return { erro: e.message }; }
     if (linhas.length < 2) return { erro: 'O arquivo precisa ter o cabeçalho e ao menos um cliente.' };
@@ -73,7 +74,7 @@ export function montarRotasLote(router, { db, cripto, relogio, validarCliente, l
     const validos = resultado.filter((r) => r.ok);
     let importados = 0;
     if (gravar && validos.length) {
-      transacao(() => { for (const r of validos) inserir.run(...r.grava); });
+      transacao(() => { for (const r of validos) espelharCliente(db, Number(inserir.run(...r.grava).lastInsertRowid), relogio(), usuarioId); });
       importados = validos.length;
     }
     return {
@@ -97,7 +98,7 @@ export function montarRotasLote(router, { db, cripto, relogio, validarCliente, l
   router.post('/importar', exigirPermissao('clientes:escrever'), (req, res) => {
     const { csv, confirmar } = req.body ?? {};
     if (typeof csv !== 'string') return res.status(400).json({ erro: 'Envie o conteúdo do arquivo CSV.' });
-    const r = processar(req.usuario.contaId, csv, confirmar === true);
+    const r = processar(req.usuario.contaId, csv, confirmar === true, req.usuario.id);
     if (r.erro) return res.status(400).json({ erro: r.erro });
     if (r.importados) aoMudarClientes(req.usuario.contaId);
     return res.json(r);

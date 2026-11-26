@@ -37,7 +37,7 @@ export function validarRegra(entrada) {
     case 'DATA_FIXA_MENSAL':
       return inteiroEntre(diaFixo, 1, 31) ? { regra: { modalidade, diaFixo } } : { erro: 'O dia fixo deve estar entre 1 e 31.' };
     case 'INTERVALO_DIAS':
-      return inteiroEntre(intervalo, 1, 365) ? { regra: { modalidade, intervalo } } : { erro: 'O intervalo deve ser de 1 a 365 dias.' };
+      return inteiroEntre(intervalo, 1, 3650) ? { regra: { modalidade, intervalo } } : { erro: 'O intervalo deve ser de 1 a 3650 dias.' };
     case 'INTERVALO_MESES':
       if (!inteiroEntre(intervalo, 1, 24)) return { erro: 'O intervalo deve ser de 1 a 24 meses.' };
       return inteiroEntre(diaFixo, 1, 31) ? { regra: { modalidade, intervalo, diaFixo } } : { erro: 'O dia de referência deve estar entre 1 e 31.' };

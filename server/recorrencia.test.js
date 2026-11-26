@@ -122,7 +122,7 @@ test('validarRegra: recusa regra inventada, dia/intervalo fora do limite e datas
   assert.deepEqual(MODALIDADES, ['DATA_FIXA_MENSAL', 'INTERVALO_DIAS', 'INTERVALO_MESES', 'UNICA', 'PERSONALIZADA']);
   const ruins = [
     null, {}, { modalidade: 'QUINZENAL' }, fixa(0), fixa(32), fixa(1.5), { modalidade: 'DATA_FIXA_MENSAL' },
-    dias(0), dias(366), dias(-1), dias('7'), { modalidade: 'INTERVALO_DIAS' },
+    dias(0), dias(3651), dias(-1), dias('7'), { modalidade: 'INTERVALO_DIAS' },
     meses(0, 10), meses(25, 10), meses(3, 0), meses(3, 40), { modalidade: 'INTERVALO_MESES', intervalo: 3 },
     { modalidade: 'PERSONALIZADA' }, { modalidade: 'PERSONALIZADA', datas: [] }, { modalidade: 'PERSONALIZADA', datas: ['2026-02-30'] },
     { modalidade: 'PERSONALIZADA', datas: ['2026-12-20', '2026-12-10'] }, { modalidade: 'PERSONALIZADA', datas: ['2026-12-20', '2026-12-20'] },

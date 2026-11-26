@@ -6,6 +6,7 @@ import { criarApp } from './app.js';
 import { carregarChavePonte, criarPonte } from './lib/ponte.js';
 import { criarCripto } from './lib/cripto.js';
 import { criarCofre, carregarChaveCofre } from './lib/cofre.js';
+import { reconciliarEspelhos } from './lib/contratacoes.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarLogger } from './lib/logger.js';
 import { criarEmailArquivo, criarEmailNulo, criarEmailSmtp } from './lib/email.js';
@@ -59,6 +60,8 @@ const { privado: db, plataforma } = abrirBancos({ dir: DIR_DADOS, processo: 'app
 
 // Antes de atender qualquer requisição: contatos antigos em claro são cifrados (e recifrados se a chave girou)
 const protecao = protegerContatos(db, cripto);
+const espelhos = reconciliarEspelhos(db);
+if (espelhos.criados || espelhos.corrigidos) logger.info('contratacoes_reconciliadas', espelhos);
 if (protecao.cifrados || protecao.recifrados) logger.info('contatos_protegidos', protecao);
 
 // A plataforma passa a conhecer as contas que já existiam (ids preservados).
