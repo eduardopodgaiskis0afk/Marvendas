@@ -9,6 +9,7 @@ import { rotasEquipe } from './routes/equipe.js';
 import { rotasSenha } from './routes/senha.js';
 import { rotasPonte } from './routes/ponte.js';
 import { rotasDashboard } from './routes/dashboard.js';
+import { rotasFinanceiro } from './routes/financeiro.js';
 import { rotasDespesas } from './routes/despesas.js';
 import { rotasCofre } from './routes/cofre.js';
 import { rotasContratacoes } from './routes/contratacoes.js';
@@ -247,6 +248,7 @@ export function criarApp({
   app.use('/api/equipe', rotasEquipe(db, sessoes, { hashSenha }));
   app.use('/api/dashboard', rotasDashboard(db, sessoes, { relogio, cripto }));
   app.use('/api/despesas', rotasDespesas(db, sessoes, { relogio }));
+  app.use('/api/financeiro', rotasFinanceiro(db, sessoes, { relogio }));
   if (cofre) {
     const aoMudarCofre = (contaId, tipo, configurado) => {
       if (tipo === 'pagamento_token') seguro('publicar_servico_falhou', () => publicarServico(plataforma, contaId, 'pagamento_configurado', configurado ? 1 : 0, relogio()));

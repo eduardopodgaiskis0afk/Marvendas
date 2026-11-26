@@ -59,7 +59,7 @@ test('o Super ADM não alcança nenhum módulo que toque tabela privada', () => 
   const carregados = alcancaveis('index-adm.js');
   const proibidos = ['app.js', 'routes/clientes.js', 'routes/produtos.js', 'routes/equipe.js', 'routes/senha.js',
     'lib/protecao-dados.js', 'lib/chaves.js', 'lib/plataforma.js', 'sessao.js', 'jobs/index.js',
-    'lib/cofre.js', 'routes/cofre.js', 'routes/despesas.js', 'routes/dashboard.js']; // cofre: a chave dele nunca chega ao api-adm
+    'lib/cofre.js', 'routes/cofre.js', 'routes/despesas.js', 'routes/dashboard.js', 'routes/financeiro.js', 'services/financeiro.js']; // cofre: a chave dele nunca chega ao api-adm
   for (const m of proibidos) assert.ok(!carregados.has(m), `index-adm.js alcança ${m}`);
 });
 

@@ -107,6 +107,7 @@ const POLITICA = {
 
   'GET /api/dashboard': 'dashboard:ler',
   'GET /api/dashboard/lista': 'dashboard:ler',
+  'GET /api/financeiro/relatorio': 'financeiro:ler',
   'GET /api/despesas': 'despesas:ler',
   'POST /api/despesas': 'despesas:escrever',
   'DELETE /api/despesas/:id': 'despesas:escrever',
