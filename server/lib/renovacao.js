@@ -73,6 +73,7 @@ export function processarRenovacao(plataforma, evento, opcoes = {}) {
 
 function aplicarRenovacao(plataforma, evento, agora) {
   const p = plataforma.prepare('SELECT * FROM pedidos_renovacao WHERE id_externo = ?').get(evento.idExterno);
+  if (p?.estado === 'PAGO') plataforma.prepare('INSERT INTO audit_log (em, ator, acao, conta_id, detalhe) VALUES (?, ?, ?, ?, ?)').run(agora.toISOString(), 'sistema', 'pagamento_duplicado', p.conta_id, `renovação ${p.id}: novo evento para pedido já pago`);
   if (!p || p.estado === 'PAGO' || p.estado === 'REVISAO_MANUAL') return { resultado: 'ignorado' };
   if (evento.valorCentavos !== p.preco_centavos) { revisar(plataforma, p, 'valor pago diferente do pedido', evento.valorCentavos, agora); return { resultado: 'revisao' }; }
   if (p.estado === 'EXPIRADO' || p.expira_em <= agora.toISOString()) { revisar(plataforma, p, 'pago depois de o pedido expirar', evento.valorCentavos, agora); return { resultado: 'revisao' }; }

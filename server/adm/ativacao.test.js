@@ -5,7 +5,8 @@ import { SENHA, subirAdm } from './teste-util.js';
 import { subir } from '../test-utils.js';
 import { garantirConta } from '../lib/plataforma.js';
 import { alterarStatus } from '../lib/contas.js';
-import { aplicarTrocasEmail } from '../lib/troca-email.js';
+import { aplicarTrocasEmail, avisarTrocasPendentes } from '../lib/troca-email.js';
+import { enviarConvitesPendentes } from '../lib/ativacao.js';
 
 // T20: venda direta. O Super ADM cria um CONVITE (nunca vê nem define a senha do comprador); o comprador escolhe a senha pelo link.
 // Faturamento manual idempotente e imutável; troca do e-mail de login só pedida pelo Super ADM (aplicada e avisada pelo app).
@@ -19,6 +20,9 @@ const BASE = { chave: 'venda-0001-ana', nome: 'Ana Silva', email: 'Ana@Loja.com'
 // a caixa também recebe avisos de login do Super ADM: só os e-mails de convite interessam
 const convites = (caixa) => caixa.filter((m) => /#convite\//.test(m.texto));
 const tokenDoEmail = (caixa) => /#convite\/([A-Za-z0-9_-]+)/.exec(convites(caixa).at(-1).texto)?.[1];
+
+// O Super ADM NUNCA envia nem conhece o token do convite: o worker (app) gera o token real e manda ao e-mail do comprador.
+const despachar = (s) => enviarConvitesPendentes({ plataforma: s.plataforma, email: { enviar: async (m) => { s.caixa.push(m); } }, appUrl: 'http://localhost:5173', agora: s.relogio.agora });
 
 // o app dos compradores e o api-adm compartilham o MESMO plataforma.db e o mesmo relógio
 async function ambiente() {
@@ -39,7 +43,10 @@ test('criar ativação: exige sessão e confirmação; cria só o convite (token
     const r = await c('POST', '/api/adm/ativacoes', { ...BASE, ...confirma() });
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
     assert.deepEqual([r.corpo.repetido, r.corpo.estado], [false, 'PENDENTE']);
-    await s.esperar();
+    assert.equal(convites(s.caixa).length, 0, 'o processo do Super ADM não envia o convite');
+    assert.deepEqual({ ...s.plataforma.prepare('SELECT envio_pendente, enviado_em FROM convites_ativacao').get() }, { envio_pendente: 1, enviado_em: null });
+    await despachar(s);
+    assert.equal(s.plataforma.prepare('SELECT envio_pendente FROM convites_ativacao').get().envio_pendente, 0);
     assert.equal(convites(s.caixa).length, 1);
     const email = convites(s.caixa)[0];
     assert.equal(email.para, 'ana@loja.com');
@@ -96,11 +103,11 @@ test('idempotência: repetir a mesma chave com os mesmos dados não cria outro n
     const { c, confirma } = await logado(s);
     livre(s);
     const a = await c('POST', '/api/adm/ativacoes', { ...BASE, ...confirma() });
-    await s.esperar();
+    await despachar(s);
     livre(s);
     const b = await c('POST', '/api/adm/ativacoes', { ...BASE, ...confirma() });
     assert.deepEqual([b.status, b.corpo.repetido, b.corpo.id], [200, true, a.corpo.id]);
-    await s.esperar();
+    await despachar(s);
     assert.equal(convites(s.caixa).length, 1, 'não reenviou');
     assert.equal(s.plataforma.prepare('SELECT count(*) n FROM convites_ativacao').get().n, 1);
     livre(s);
@@ -117,7 +124,7 @@ test('aceite ponta a ponta: o comprador escolhe a PRÓPRIA senha; contrato e pag
     livre(s);
     const pagamento = { valorCentavos: 9900, referenciaDias: 30, recebidoEm: '2026-11-20' };
     assert.equal((await c('POST', '/api/adm/ativacoes', { ...BASE, plano: { ...BASE.plano, vencimento: undefined }, pagamento, ...confirma() })).status, 201);
-    await s.esperar();
+    await despachar(s);
     const token = tokenDoEmail(s.caixa);
     const anon = await app.entrar('ninguem@x.com', 'nada-nada-1');
     // verificar: mostra só o que o comprador já sabe; token errado → resposta neutra
@@ -160,7 +167,7 @@ test('aceite: 5 pedidos simultâneos = 1 conta; e-mail já em uso devolve o conv
     const { c, confirma } = await logado(s);
     livre(s);
     await c('POST', '/api/adm/ativacoes', { ...BASE, ...confirma() });
-    await s.esperar();
+    await despachar(s);
     const token = tokenDoEmail(s.caixa);
     const anon = await app.entrar('ninguem@x.com', 'nada-nada-1');
     const rs = await Promise.all(Array.from({ length: 5 }, () => anon('POST', '/api/convite/aceitar', { token, senha: 'minha-senha-forte-1' })));
@@ -171,7 +178,7 @@ test('aceite: 5 pedidos simultâneos = 1 conta; e-mail já em uso devolve o conv
     livre(s);
     await app.novoUsuario('bia@loja.com');
     await c('POST', '/api/adm/ativacoes', { ...BASE, chave: 'venda-0009-bia', email: 'bia@loja.com', ...confirma() });
-    await s.esperar();
+    await despachar(s);
     const tBia = tokenDoEmail(s.caixa);
     const conflito = await anon('POST', '/api/convite/aceitar', { token: tBia, senha: 'minha-senha-forte-1' });
     assert.equal(conflito.status, 409);
@@ -181,7 +188,7 @@ test('aceite: 5 pedidos simultâneos = 1 conta; e-mail já em uso devolve o conv
     livre(s);
     const id = s.plataforma.prepare("SELECT id FROM convites_ativacao WHERE estado = 'PENDENTE'").get().id;
     assert.equal((await c('POST', `/api/adm/ativacoes/${id}/reenviar`, { motivo: 'não chegou', ...confirma() })).status, 200);
-    await s.esperar();
+    await despachar(s);
     assert.equal((await anon('POST', '/api/convite/verificar', { token: tBia })).status, 400);
     const novo = tokenDoEmail(s.caixa);
     assert.notEqual(novo, tBia);
@@ -198,7 +205,7 @@ test('aceite: 5 pedidos simultâneos = 1 conta; e-mail já em uso devolve o conv
     // vencimento do link (7 dias)
     livre(s);
     await c('POST', '/api/adm/ativacoes', { ...BASE, chave: 'venda-0010-cai', email: 'cai@loja.com', ...confirma() });
-    await s.esperar();
+    await despachar(s);
     const tCai = tokenDoEmail(s.caixa);
     s.avancar(8 * 24 * 3600 * 1000);
     assert.equal((await anon('POST', '/api/convite/verificar', { token: tCai })).status, 400);
@@ -276,20 +283,30 @@ test('troca de e-mail de login: o Super ADM só PEDE; o app aplica, encerra sess
 
     const enviados = [];
     const email = { enviar: async (m) => { enviados.push(m); } };
+    const depois = new Date(s.relogio.agora.getTime() + 73 * 3_600_000); // passou a carência de 72 h
+    const ciclo = async (em) => { await avisarTrocasPendentes({ privado: app.db, plataforma: s.plataforma, email: em, appUrl: 'http://localhost:5173', agora: s.relogio.agora }); return aplicarTrocasEmail({ privado: app.db, plataforma: s.plataforma, email: em, agora: depois }); };
     assert.equal((await u('GET', '/api/me')).status, 200, 'logada antes da troca');
-    const r = await aplicarTrocasEmail({ privado: app.db, plataforma: s.plataforma, email, agora: s.relogio.agora });
+    // CARÊNCIA: antes de 72 h nada é aplicado, mesmo com o aviso enviado ao e-mail antigo
+    await avisarTrocasPendentes({ privado: app.db, plataforma: s.plataforma, email, appUrl: 'http://localhost:5173', agora: s.relogio.agora });
+    assert.equal(enviados.length, 1);
+    assert.equal(enviados[0].para, 'ana@antigo.com');
+    assert.match(enviados[0].texto, /#cancelar-troca\/[A-Za-z0-9_-]{43}/);
+    assert.ok(!enviados[0].texto.includes('ana@novo.com'));
+    assert.deepEqual(await aplicarTrocasEmail({ privado: app.db, plataforma: s.plataforma, email, agora: new Date(s.relogio.agora.getTime() + 71 * 3_600_000) }), { aplicadas: 0, falhas: 0 }, 'dentro da carência');
+    assert.equal(app.db.prepare('SELECT email FROM usuarios WHERE id = ?').get(dono).email, 'ana@antigo.com');
+    const r = await ciclo(email);
     assert.deepEqual(r, { aplicadas: 1, falhas: 0 });
     assert.equal(app.db.prepare('SELECT email FROM usuarios WHERE id = ?').get(dono).email, 'ana@novo.com');
     assert.equal((await u('GET', '/api/me')).status, 401, 'sessões encerradas');
-    assert.deepEqual(enviados.map((m) => m.para).sort(), ['ana@antigo.com', 'ana@novo.com']);
-    const aviso = enviados.find((m) => m.para === 'ana@antigo.com');
+    assert.deepEqual(enviados.map((m) => m.para).sort(), ['ana@antigo.com', 'ana@antigo.com', 'ana@novo.com']);
+    const aviso = enviados.find((m) => m.para === 'ana@antigo.com' && /foi alterado/.test(m.assunto));
     assert.match(aviso.texto, /a@\*\*\*@?novo\.com|a\*\*\*@novo\.com/, 'o aviso ao e-mail antigo mostra o novo mascarado');
     assert.ok(!aviso.texto.includes('ana@novo.com'));
     assert.equal(s.plataforma.prepare('SELECT estado FROM trocas_email').get().estado, 'APLICADA');
     assert.ok(s.plataforma.prepare("SELECT 1 FROM audit_log WHERE acao = 'troca_email_aplicada' AND ator = 'sistema'").get());
     // idempotente
-    assert.deepEqual(await aplicarTrocasEmail({ privado: app.db, plataforma: s.plataforma, email, agora: s.relogio.agora }), { aplicadas: 0, falhas: 0 });
-    assert.equal(enviados.length, 2);
+    assert.deepEqual(await ciclo(email), { aplicadas: 0, falhas: 0 });
+    assert.equal(enviados.length, 3);
     // entra com o e-mail novo e não mais com o antigo
     assert.equal((await app.entrar('ana@novo.com', '12345678').then((x) => x('GET', '/api/me'))).status, 200);
     assert.equal((await app.entrar('ana@antigo.com', '12345678').then((x) => x('GET', '/api/me'))).status, 401);
@@ -297,15 +314,17 @@ test('troca de e-mail de login: o Super ADM só PEDE; o app aplica, encerra sess
     await app.novoUsuario('ocupado@x.com');
     livre(s);
     await c('POST', `/api/adm/contas/${dono}/trocar-email`, { novoEmail: 'ocupado@x.com', motivo: 'tentativa', ...confirma() });
-    const f = await aplicarTrocasEmail({ privado: app.db, plataforma: s.plataforma, email, agora: s.relogio.agora });
+    const f = await ciclo(email);
     assert.deepEqual(f, { aplicadas: 0, falhas: 1 });
     assert.equal(s.plataforma.prepare("SELECT falha FROM trocas_email WHERE estado = 'FALHOU'").get().falha, 'EMAIL_EM_USO');
     assert.equal(app.db.prepare('SELECT email FROM usuarios WHERE id = ?').get(dono).email, 'ana@novo.com');
-    // falha ao enviar o aviso não desfaz a troca
+    // sem conseguir AVISAR o e-mail antigo, a troca NÃO é aplicada (nunca troca sem avisar); quando o envio volta, aplica
     livre(s);
     await c('POST', `/api/adm/contas/${dono}/trocar-email`, { novoEmail: 'terceiro@novo.com', motivo: 'mais uma', ...confirma() });
-    const r3 = await aplicarTrocasEmail({ privado: app.db, plataforma: s.plataforma, email: { enviar: async () => { throw new Error('smtp caiu'); } }, agora: s.relogio.agora });
-    assert.equal(r3.aplicadas, 1);
+    const r3 = await ciclo({ enviar: async () => { throw new Error('smtp caiu'); } });
+    assert.equal(r3.aplicadas, 0);
+    assert.equal(app.db.prepare('SELECT email FROM usuarios WHERE id = ?').get(dono).email, 'ana@novo.com');
+    assert.equal((await ciclo(email)).aplicadas, 1);
     assert.equal(app.db.prepare('SELECT email FROM usuarios WHERE id = ?').get(dono).email, 'terceiro@novo.com');
   } finally { fechar(); }
 });

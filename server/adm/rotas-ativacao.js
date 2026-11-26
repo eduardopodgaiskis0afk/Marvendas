@@ -2,16 +2,15 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { ErroConta } from '../lib/contas.js';
 import {
-  CONVITE_VALIDADE_DIAS, cancelarConvite, criarConvite, listarConvites, listarPagamentos, listarTrocasEmail, marcarConviteEnviado, registrarPagamentoManual, reenviarConvite, solicitarTrocaEmail,
+  cancelarConvite, criarConvite, listarConvites, listarPagamentos, listarTrocasEmail, registrarPagamentoManual, reenviarConvite, solicitarTrocaEmail,
 } from '../lib/ativacao.js';
-import { mensagemConvite } from '../lib/email.js';
 import { criarConfirmacao } from './confirmacao.js';
 import { protecoesBasicas } from './rotas-auth.js';
 
 // Venda direta, faturamento manual e troca de e-mail (T20). Só plataforma.db: o Super ADM nunca vê nem define a senha do
 // comprador (ele cria um CONVITE e o comprador escolhe a senha pelo link) e nunca alcança o e-mail de login (só PEDE a troca).
 // Toda escrita exige senha + código 2FA + motivo, é idempotente por chave e fica na auditoria.
-export function criarRotasAtivacao({ plataforma, sessoes, bloqueio, verificacao, eventos, alertas, origens, ipsPermitidos, relogio = () => new Date(), limites = {}, email, appUrl = 'http://localhost:5173', agendar = (t) => setImmediate(t), logger }) {
+export function criarRotasAtivacao({ plataforma, sessoes, bloqueio, verificacao, eventos, alertas, origens, ipsPermitidos, relogio = () => new Date(), limites = {} }) {
   const router = express.Router();
   router.use(...protecoesBasicas({ origens, ipsPermitidos }));
   router.use(sessoes.carregar);
@@ -21,46 +20,35 @@ export function criarRotasAtivacao({ plataforma, sessoes, bloqueio, verificacao,
     handler: (_req, res) => res.status(429).json({ erro: 'Muitas requisições. Aguarde um pouco e tente novamente.' }),
   });
   router.use('/ativacoes', limitador);
+  router.use('/contas', limitador);
 
   const { executar, contexto } = criarConfirmacao({
     verificacao, bloqueio, eventos, alertas,
     tratarErro: (e, res) => (e instanceof ErroConta ? (res.status(e.status).json({ erro: e.message }), true) : false),
   });
-  const base = appUrl.replace(/\/+$/, '');
   const idDe = (req) => { const id = Number(req.params.id); if (!Number.isInteger(id) || id <= 0) throw new ErroConta('Identificador inválido.'); return id; };
   const campos = (corpo, proibidas) => Object.fromEntries(Object.entries(corpo ?? {}).filter(([k]) => !proibidas.includes(k)));
   const CONFIRMACAO = ['senha', 'codigo'];
 
-  // O envio roda depois da resposta (o Super ADM não espera o SMTP). O link usa APP_URL (configuração), nunca o cabeçalho Host,
-  // e o token vai no FRAGMENTO: não é enviado a servidores, proxies nem ao Referer.
-  const enviarConvite = (id, token) => {
-    const c = plataforma.prepare('SELECT nome, email FROM convites_ativacao WHERE id = ?').get(id);
-    agendar(async () => {
-      try {
-        await email.enviar({ para: c.email, ...mensagemConvite({ nome: c.nome, link: `${base}/#convite/${token}`, dias: CONVITE_VALIDADE_DIAS }) });
-        marcarConviteEnviado(plataforma, id, relogio());
-      } catch (e) { logger?.erro('convite_email_falhou', { erro: e }); }
-    });
-  };
+  // O Super ADM NUNCA conhece o token do convite: ele só PEDE o envio (envio_pendente). O worker do app gera o token real e manda
+  // direto ao e-mail do comprador (lib/ativacao.js: enviarConvitesPendentes).
 
   router.get('/ativacoes', (_req, res) => res.json({ convites: listarConvites(plataforma, relogio()) }));
 
   router.post('/ativacoes', executar(async (req, res) => {
     const c = campos(req.body, CONFIRMACAO);
-    const r = criarConvite(plataforma, { chave: c.chave, nome: c.nome, email: c.email, plano: c.plano, pagamento: c.pagamento ?? null, motivo: c.motivo, agora: relogio() });
+    const r = criarConvite(plataforma, { chave: c.chave, nome: c.nome, email: c.email, plano: c.plano, pagamento: c.pagamento ?? null, motivo: c.motivo, agora: relogio(), adiarToken: true });
     const ctx = contexto(req);
     if (r.repetido) return res.json({ id: r.id, repetido: true, estado: r.estado });
     eventos.registrar({ tipo: 'ativacao_criada', rede: ctx.rede, ua: ctx.ua, detalhe: `convite ${r.id}` });
-    enviarConvite(r.id, r.token);
     return res.status(201).json({ id: r.id, repetido: false, estado: r.estado });
   }));
 
   router.post('/ativacoes/:id/reenviar', executar(async (req, res) => {
     const id = idDe(req);
-    const { token } = reenviarConvite(plataforma, { id, motivo: req.body?.motivo, agora: relogio() });
+    reenviarConvite(plataforma, { id, motivo: req.body?.motivo, agora: relogio(), adiarToken: true });
     const ctx = contexto(req);
     eventos.registrar({ tipo: 'ativacao_reenviada', rede: ctx.rede, ua: ctx.ua, detalhe: `convite ${id}` });
-    enviarConvite(id, token);
     return res.json({ ok: true });
   }));
 

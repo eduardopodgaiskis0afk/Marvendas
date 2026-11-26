@@ -82,7 +82,10 @@ export function processarPagamento(plataforma, evento, { emailJaTemConta, agora 
 function aplicarPagamento(plataforma, evento, emailJaTemConta, agora) {
   const p = plataforma.prepare('SELECT * FROM pedidos_checkout WHERE id_externo = ?').get(evento.idExterno);
   if (!p) return { resultado: 'ignorado' };
-  if (p.estado === 'PAGO' || p.estado === 'REVISAO_MANUAL') return { resultado: 'ignorado' };
+  if (p.estado === 'PAGO' || p.estado === 'REVISAO_MANUAL') {
+    if (p.estado === 'PAGO') plataforma.prepare('INSERT INTO audit_log (em, ator, acao, conta_id, detalhe) VALUES (?, ?, ?, NULL, ?)').run(agora.toISOString(), 'sistema', 'pagamento_duplicado', `pedido ${p.id}: novo evento para pedido já pago`); // trilha: dinheiro a mais para devolver
+    return { resultado: 'ignorado' };
+  }
   if (evento.valorCentavos !== p.preco_centavos) { revisar(plataforma, p, 'valor pago diferente do pedido', evento.valorCentavos, agora); return { resultado: 'revisao' }; }
   if (p.estado === 'EXPIRADO' || p.expira_em <= agora.toISOString()) { revisar(plataforma, p, 'pago depois de o pedido expirar', evento.valorCentavos, agora); return { resultado: 'revisao' }; }
   if (emailJaTemConta(p.email)) { revisar(plataforma, p, 'e-mail já possui conta', evento.valorCentavos, agora); return { resultado: 'revisao' }; }
@@ -99,7 +102,7 @@ function aplicarPagamento(plataforma, evento, emailJaTemConta, agora) {
     revisar(plataforma, p, 'não foi possível criar o convite', evento.valorCentavos, agora);
     return { resultado: 'revisao' };
   }
-  const r = plataforma.prepare("UPDATE pedidos_checkout SET estado = 'PAGO', convite_id = ?, valor_pago_centavos = ?, pago_em = ? WHERE id = ? AND estado = 'AGUARDANDO'").run(convite.id, evento.valorCentavos, agora.toISOString(), p.id);
+  const r = plataforma.prepare("UPDATE pedidos_checkout SET estado = 'PAGO', whatsapp = '0000000000', convite_id = ?, valor_pago_centavos = ?, pago_em = ? WHERE id = ? AND estado = 'AGUARDANDO'").run(convite.id, evento.valorCentavos, agora.toISOString(), p.id);
   if (Number(r.changes) !== 1) return { resultado: 'ignorado' };
   plataforma.prepare('INSERT INTO audit_log (em, ator, acao, conta_id, detalhe) VALUES (?, ?, ?, NULL, ?)').run(agora.toISOString(), 'sistema', 'pedido_pago', `pedido ${p.id}: convite ${convite.id}`);
   return { resultado: 'pago', convite: { id: convite.id, token: convite.token, nome: p.nome, email: p.email } };

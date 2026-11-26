@@ -109,6 +109,21 @@ Não encaminhe este e-mail a ninguém.`,
 // O endereço novo aparece mascarado no aviso ao e-mail antigo (quem lê pode não ser o dono atual).
 export const mascararEmail = (e) => { const [u = '', d = ''] = String(e).split('@'); return `${u.slice(0, 1)}***@${d}`; };
 
+export function mensagemTrocaEmailPedida({ nome, novo, link, horas }) {
+  return {
+    assunto: 'Pediram para trocar o e-mail de acesso da sua conta',
+    texto:
+`Olá${nome ? `, ${primeiroNome(nome)}` : ''}!
+
+A administração da plataforma pediu para trocar o e-mail de acesso da sua conta para ${mascararEmail(novo)}.
+A troca só acontece daqui a ${horas} horas. Se você NÃO reconhece este pedido, cancele agora pelo link abaixo (uso único):
+
+${link}
+
+Se você pediu ou concorda, não precisa fazer nada. Não encaminhe este e-mail a ninguém.`,
+  };
+}
+
 export function mensagemTrocaEmailAntigo({ nome, novo }) {
   return {
     assunto: 'O e-mail de acesso da sua conta foi alterado',

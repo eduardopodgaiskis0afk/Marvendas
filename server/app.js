@@ -22,6 +22,7 @@ import { rotasAutomacao } from './routes/automacao.js';
 import { rotasConvite } from './routes/convite.js';
 import { rotasCheckout } from './routes/checkout.js';
 import { rotasAssinatura } from './routes/assinatura.js';
+import { rotasTrocaEmail } from './routes/troca-email.js';
 import { rotasVitrine } from './routes/vitrine.js';
 import { assinaturaAtiva, clientesEmUso, lerAssinatura, sincronizarAssinatura, statusEfetivo } from './lib/assinatura.js';
 import { criarMockProvider } from './lib/whatsapp/mock.js';
@@ -251,6 +252,7 @@ export function criarApp({
   app.use('/api/vitrine', rotasVitrine(plataforma));
   app.use('/api/assinatura', rotasAssinatura(plataforma, sessoes, { banco, limitadores, relogio, simulacao: bancoSimulado && !producao }));
   app.use('/api/checkout', rotasCheckout(db, plataforma, { banco, limitadores, email, appUrl, relogio, logger, agendar, simulacao: bancoSimulado && !producao }));
+  app.use('/api/troca-email', rotasTrocaEmail(plataforma, { limitadores, relogio }));
   app.use('/api/convite', rotasConvite(db, plataforma, { limitadores, hashSenha, relogio, logger }));
   app.use('/api/senha', rotasSenha(db, sessoes, { limitadores, bloqueio, hashSenha, email, appUrl, relogio, logger, agendar }));
 

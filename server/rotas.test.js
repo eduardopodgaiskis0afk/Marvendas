@@ -22,6 +22,7 @@ const POLITICA = {
   'POST /api/checkout/webhook': 'bilhete' /* assinatura do banco, não sessão */,
   'POST /api/convite/verificar': 'publica',
   'POST /api/convite/aceitar': 'publica',
+  'POST /api/troca-email/cancelar': 'publica',
   'GET /api/me': 'logado',
   'GET /api/conta': 'logado',
   'POST /api/senha/esqueci': 'publica',

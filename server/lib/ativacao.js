@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { ErroConta, alterarStatus, validarCampoAssinatura } from './contas.js';
+import { mensagemConvite } from './email.js';
 
 // Ativação manual (venda direta), faturamento manual e troca de e-mail (T20). Só toca o plataforma.db: nenhum dado de cliente
 // final. O Super ADM nunca vê nem define a senha do comprador: ele cria um CONVITE (token aleatório de 256 bits, guardado só como
@@ -35,7 +36,8 @@ function lerEmail(e, rotulo = 'e-mail') {
 const lerDataPagamento = (d) => validarCampoAssinatura('vencimento', d).valor;
 
 // ---------- convites ----------
-export function criarConvite(plataforma, { chave, nome, email, plano = {}, pagamento = null, motivo, agora = new Date(), validadeDias = CONVITE_VALIDADE_DIAS }) {
+// `adiarToken`: o Super ADM NUNCA conhece o token. Ele só pede o envio; o worker gera o token real e manda direto ao comprador.
+export function criarConvite(plataforma, { chave, nome, email, plano = {}, pagamento = null, motivo, agora = new Date(), validadeDias = CONVITE_VALIDADE_DIAS, adiarToken = false }) {
   lerChave(chave);
   const texto = lerMotivo(motivo);
   if (typeof nome !== 'string' || nome.trim().length < 1 || nome.trim().length > 100 || !semControle(nome)) throw new ErroConta('Informe o nome do comprador (até 100 caracteres).');
@@ -60,14 +62,15 @@ export function criarConvite(plataforma, { chave, nome, email, plano = {}, pagam
   }
   if (plataforma.prepare("SELECT 1 FROM convites_ativacao WHERE lower(email) = ? AND estado = 'PENDENTE'").get(mail)) throw new ErroConta('Já existe um convite pendente para este e-mail. Reenvie ou cancele o anterior.', 409);
 
-  const token = novoToken();
+  const token = adiarToken ? null : novoToken();
+  const tokenHash = hashDoToken(token ?? novoToken()); // adiado: hash de um valor que ninguém conhece (o real nasce no envio)
   plataforma.exec('BEGIN IMMEDIATE');
   try {
     const t = agora.toISOString();
     const id = Number(plataforma.prepare(
-      `INSERT INTO convites_ativacao (chave, payload_hash, nome, email, plano_nome, valor_centavos, duracao_dias, vence_em, limite, token_hash, estado, criado_em, expira_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?, ?)`
-    ).run(chave, payloadHash, nome.trim(), mail, dados.planoNome, dados.valorCentavos, dados.duracaoDias, dados.vencimento, dados.limite, hashDoToken(token), t, new Date(agora.getTime() + validadeDias * DIA_MS).toISOString()).lastInsertRowid);
+      `INSERT INTO convites_ativacao (chave, payload_hash, nome, email, plano_nome, valor_centavos, duracao_dias, vence_em, limite, token_hash, estado, criado_em, expira_em, envio_pendente)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?, ?, ?)`
+    ).run(chave, payloadHash, nome.trim(), mail, dados.planoNome, dados.valorCentavos, dados.duracaoDias, dados.vencimento, dados.limite, tokenHash, t, new Date(agora.getTime() + validadeDias * DIA_MS).toISOString(), adiarToken ? 1 : 0).lastInsertRowid);
     if (pag) {
       plataforma.prepare('INSERT INTO pagamentos_manuais (chave, payload_hash, convite_id, valor_centavos, referencia_dias, recebido_em, motivo, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
         .run(`conv-${chave}`.slice(0, 64), hashDoPayload(pag), id, pag.valorCentavos, pag.referenciaDias, pag.recebidoEm, texto, t);
@@ -82,13 +85,13 @@ export function criarConvite(plataforma, { chave, nome, email, plano = {}, pagam
 }
 
 // Novo token (o anterior deixa de valer) e nova validade. Só convite PENDENTE.
-export function reenviarConvite(plataforma, { id, motivo, agora = new Date(), validadeDias = CONVITE_VALIDADE_DIAS }) {
+export function reenviarConvite(plataforma, { id, motivo, agora = new Date(), validadeDias = CONVITE_VALIDADE_DIAS, adiarToken = false }) {
   const texto = lerMotivo(motivo);
   const c = plataforma.prepare('SELECT id, estado FROM convites_ativacao WHERE id = ?').get(id);
   if (!c) throw new ErroConta('Convite não encontrado.', 404);
   if (c.estado !== 'PENDENTE') throw new ErroConta(`Este convite está ${c.estado === 'USADO' ? 'usado' : 'cancelado'} e não pode ser reenviado.`, 409);
-  const token = novoToken();
-  plataforma.prepare("UPDATE convites_ativacao SET token_hash = ?, expira_em = ?, enviado_em = NULL WHERE id = ? AND estado = 'PENDENTE'").run(hashDoToken(token), new Date(agora.getTime() + validadeDias * DIA_MS).toISOString(), id);
+  const token = adiarToken ? null : novoToken();
+  plataforma.prepare("UPDATE convites_ativacao SET token_hash = ?, expira_em = ?, enviado_em = NULL, envio_pendente = ? WHERE id = ? AND estado = 'PENDENTE'").run(hashDoToken(token ?? novoToken()), new Date(agora.getTime() + validadeDias * DIA_MS).toISOString(), adiarToken ? 1 : 0, id);
   auditar(plataforma, { agora, acao: 'convite_reenviado', detalhe: `convite ${id}: ${texto}` });
   return { token };
 }
@@ -98,8 +101,31 @@ export function cancelarConvite(plataforma, { id, motivo, agora = new Date() }) 
   const c = plataforma.prepare('SELECT id, estado FROM convites_ativacao WHERE id = ?').get(id);
   if (!c) throw new ErroConta('Convite não encontrado.', 404);
   if (c.estado !== 'PENDENTE') throw new ErroConta('Só convites pendentes podem ser cancelados.', 409);
-  plataforma.prepare("UPDATE convites_ativacao SET estado = 'CANCELADO', token_hash = NULL WHERE id = ? AND estado = 'PENDENTE'").run(id);
+  plataforma.prepare("UPDATE convites_ativacao SET estado = 'CANCELADO', token_hash = NULL, envio_pendente = 0 WHERE id = ? AND estado = 'PENDENTE'").run(id);
   auditar(plataforma, { agora, acao: 'convite_cancelado', detalhe: `convite ${id}: ${texto}` });
+}
+
+// Quem gera o token real e envia é o worker/app (nunca o processo do Super ADM). Idempotente e sem corrida: a reserva é um UPDATE
+// condicionado a envio_pendente = 1. Se o e-mail falha, o convite volta a 'pendente de envio' e a próxima rodada tenta de novo.
+export async function enviarConvitesPendentes({ plataforma, email, appUrl, agora = new Date(), logger, limite = 20 }) {
+  const base = appUrl.replace(/\/+$/, '');
+  const linhas = plataforma.prepare("SELECT id, nome, email FROM convites_ativacao WHERE estado = 'PENDENTE' AND envio_pendente = 1 AND expira_em > ? ORDER BY id LIMIT ?").all(agora.toISOString(), limite);
+  const r = { enviados: 0, falhas: 0 };
+  for (const c of linhas) {
+    const token = novoToken();
+    const reservou = plataforma.prepare("UPDATE convites_ativacao SET token_hash = ?, envio_pendente = 0 WHERE id = ? AND estado = 'PENDENTE' AND envio_pendente = 1").run(hashDoToken(token), c.id);
+    if (Number(reservou.changes) !== 1) continue;
+    try {
+      await email.enviar({ para: c.email, ...mensagemConvite({ nome: c.nome, link: `${base}/#convite/${token}`, dias: CONVITE_VALIDADE_DIAS }) });
+      marcarConviteEnviado(plataforma, c.id, agora);
+      r.enviados += 1;
+    } catch (e) {
+      plataforma.prepare("UPDATE convites_ativacao SET envio_pendente = 1 WHERE id = ? AND estado = 'PENDENTE'").run(c.id);
+      logger?.erro('convite_email_falhou', { erro: e });
+      r.falhas += 1;
+    }
+  }
+  return r;
 }
 
 export function marcarConviteEnviado(plataforma, id, agora = new Date()) {
@@ -169,17 +195,19 @@ export function listarPagamentos(plataforma, contaId) {
 }
 
 // ---------- troca de e-mail de login (o Super ADM só pede; o app aplica e avisa os dois e-mails) ----------
+export const TROCA_EMAIL_CARENCIA_HORAS = 72;
 export function solicitarTrocaEmail(plataforma, { contaId, novoEmail, motivo, agora = new Date() }) {
   const texto = lerMotivo(motivo);
   const mail = lerEmail(novoEmail, 'novo e-mail');
   if (!plataforma.prepare('SELECT 1 FROM contas WHERE id = ?').get(contaId)) throw new ErroConta('Conta não encontrada.', 404);
   if (plataforma.prepare("SELECT 1 FROM trocas_email WHERE conta_id = ? AND estado = 'PENDENTE'").get(contaId)) throw new ErroConta('Já existe uma troca de e-mail em andamento para esta conta.', 409);
-  const id = Number(plataforma.prepare('INSERT INTO trocas_email (conta_id, novo_email, motivo, criada_em) VALUES (?, ?, ?, ?)').run(contaId, mail, texto, agora.toISOString()).lastInsertRowid);
+  const aplicarApos = new Date(agora.getTime() + TROCA_EMAIL_CARENCIA_HORAS * 3_600_000).toISOString();
+  const id = Number(plataforma.prepare('INSERT INTO trocas_email (conta_id, novo_email, motivo, criada_em, aplicar_apos) VALUES (?, ?, ?, ?, ?)').run(contaId, mail, texto, agora.toISOString(), aplicarApos).lastInsertRowid);
   auditar(plataforma, { agora, acao: 'troca_email_solicitada', contaId, detalhe: `troca ${id}: ${texto}` }); // o e-mail novo não vai para a auditoria
-  return { id };
+  return { id, aplicarApos };
 }
 
 export function listarTrocasEmail(plataforma, contaId) {
-  return plataforma.prepare('SELECT id, estado, criada_em, resolvida_em, falha FROM trocas_email WHERE conta_id = ? ORDER BY id DESC LIMIT 20').all(contaId)
-    .map((t) => ({ id: t.id, estado: t.estado, criadaEm: t.criada_em, resolvidaEm: t.resolvida_em, falha: t.falha }));
+  return plataforma.prepare('SELECT id, estado, criada_em, aplicar_apos, aviso_enviado_em, resolvida_em, falha FROM trocas_email WHERE conta_id = ? ORDER BY id DESC LIMIT 20').all(contaId)
+    .map((t) => ({ id: t.id, estado: t.estado, criadaEm: t.criada_em, aplicarApos: t.aplicar_apos, avisoEnviadoEm: t.aviso_enviado_em, resolvidaEm: t.resolvida_em, falha: t.falha }));
 }

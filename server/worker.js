@@ -25,7 +25,7 @@ const email = process.env.SMTP_URL
   ? criarEmailSmtp({ url: process.env.SMTP_URL, remetente: process.env.EMAIL_REMETENTE })
   : (!PRODUCAO ? criarEmailArquivo({ pasta: path.join(PASTA, '.emails-dev'), producao: false }) : criarEmailNulo(logger));
 const regua = criarRegua(privado, { provedores: { MOCK: criarMockProvider({ db: privado }) }, cripto });
-const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua, email });
+const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua, email, appUrl: process.env.APP_URL || 'http://localhost:5173' });
 
 jobs.iniciar({ manterVivo: true });
 console.log('Worker rodando');
