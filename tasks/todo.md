@@ -86,7 +86,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 ## Fase 3 — Isolamento, Super ADM e fundação SaaS *(desbloqueada; usa provedor de pagamento de teste)*
 
-> **Ordem de execução (v6, UI primeiro):** T12 ✔ → T13 ✔ → T14 ✔ → **T23 → T23b → ★V1 → T16 → T24 → T25 → T26 → T27 → T28 → T29 → T29b → T34 → T35a → T35b → ★V2 → T18 → T19 → T20 → T15 → T17 → T21 → T22 → Checkpoint C** → Fase 5 → resto da Fase 6 → Fase 7 → Fase 8. As marcas ★ são revisões visuais e funcionais **com o usuário**. Layout **único** para Super Admin e Revendedor (só as funções mudam).
+> **Ordem de execução (v6, UI primeiro):** T12 ✔ → T13 ✔ → T14 ✔ → **T23 → T23b → ★V1 → T16 → T24 → T25 → T26 → S1 → S2 → S3 → S4 → ★Checkpoint S → S5a → S5b → S6 → S7 → T27 → T28 → T29 → T29b → T34 → T35a → T35b → ★V2 → T18 → T19 → T20 → T15 → T17 → T21 → T22 → Checkpoint C** → Fase 5 → resto da Fase 6 → Fase 7 → Fase 8. As marcas ★ são revisões visuais e funcionais **com o usuário**. Layout **único** para Super Admin e Revendedor (só as funções mudam).
 
 - [x] **T12: Isolamento físico dos dados e processos** (L → 4 fatias) — feito: `server/bancos.js` (3 bancos, cada processo abre só os seus), `config-processo.js` (chaves por processo; o ADM recusa subir com chave de dados), `app-adm.js`/`index-adm.js`/`worker.js`/`jobs/`, `lib/plataforma.js` (contas + uso só em números + reconciliação), bloqueio de `ATTACH`; 209 testes (eram 177) + 7 mutações + verificado com 3 processos reais e nos bytes dos bancos; `docs/arquitetura-isolamento.md`. A adoção do `recarga.db` legado só ocorre no local padrão
   - **T12a** Camada de conexões com 3 bancos (`adm.db`, `plataforma.db`, `privado.db`), configuração por processo e entradas separadas (`index-adm.js`, `index-app.js`, `worker.js`), variáveis de ambiente por processo (`CHAVE_COFRE`/`CHAVE_DADOS` só em app/worker; `CHAVE_ADM` só em adm).
@@ -173,13 +173,55 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Aceite:* campos (WhatsApp, vencimento, `notificações` Sim/Não, plano, nº de telas, notas, dados de acesso **cifrados**), filtros por vencimento, busca, **import/export CSV seguro** (lotes ≤ 500, proteção a fórmula, mesma regra de limite, pré-visualização); **sem** código de acesso nem "URL de login do cliente"; teste de que **não existe rota de login do cliente final**.
   - Dependências: T18, T23 · Arquivos: `server/routes/clientes.js`, `server/lib/csv.js`, `src/pages/main/Clientes.jsx`
 
-- [ ] **T26: Planos do ADM com imagem por plano** (M)
+- [x] **T26: Planos do ADM com imagem por plano** (M)
+  - Feito: `lib/imagem.js` (PNG/JPEG/WebP por conteúdo, reescreve o arquivo sem EXIF/texto/perfil/cauda, 500 KB, 32–2000 px; sem dependência nativa), migração 013 (`arquivos` + `produtos.imagem_arquivo_id`), rotas PUT/GET/DELETE de imagem (tipo fixo, nosniff, só da conta), clientes e receita por plano (receita só admin), editar plano. Verificado com PNG/JPEG/WebP reais do navegador. Obs.: é reescrita do contêiner, não decodificação completa.
   - *Aceite:* CRUD de planos (valor fixo, duração, vencimento) com clientes por plano e receita gerada; **upload de imagem**: só PNG/JPEG/WebP por conteúdo, limites de tamanho e dimensões, **recodificação** (remove EXIF e payloads), nome aleatório, nunca por URL pública; `produtos.imagem_arquivo_id`.
   - Dependências: T23 · Arquivos: `server/routes/produtos.js`, `server/lib/imagem.js`, `server/migrations/privado/*_arquivos.sql`
 
+### Fase S — Contratações individuais *(v7; entra ANTES da T27: Templates, Cobranças, Envio e Pagamento dependem dela)*
+
+> Cada serviço de cada cliente tem suas regras. Plano = modelo. Detalhe do modelo em `tasks/plan.md` (seção v7). Fixtures de ouro: Cláudia/Yoga e clientes A–E.
+
+- [ ] **S1: Motor de recorrência e fuso da empresa (puro)** (M)
+  - *Aceite:* `lib/recorrencia.js` sem banco: dia fixo (D=29/30/31 ajusta ao fim do mês curto e **volta ao D**: 31/01→28/02→31/03; bissexto), a cada N dias, a cada M meses (30/11+3→fim de fev), pagamento único, personalizada (datas informadas); `lib/datas.js` aceita `fuso` da empresa (validado por `Intl`; padrão São Paulo); **tabela de casos** com ≥ 60 datas (virada de mês/ano, 28/29/30/31, bissexto 2028) + teste de propriedade (a sequência é estritamente crescente e nunca passa do dia pedido); proporcional sugerido = valor × dias ÷ ciclo (arredondamento em centavos, sem perder centavo).
+  - Verificação: `node --test server/recorrencia.test.js`; mutação (âncora do dia, clamp, +N/+M).
+  - Dependências: T26 · Arquivos: `server/lib/recorrencia.js`, `server/lib/datas.js`, `server/recorrencia.test.js`
+
+- [ ] **S2: Modelo de dados das contratações + migração do legado** (M)
+  - *Aceite:* migração `contratacoes`, `contratacao_historico` (append-only por gatilho), `cobrancas.{contratacao_id, periodo_inicio, periodo_fim, ciclo}`, `UNIQUE(contratacao_id, vencimento_ref)` para cobranças vivas, **PAGA imutável** (gatilhos recusam UPDATE de valor/vencimento/vínculo e DELETE), CHECKs de modalidade/status/datas; `produtos` ganha os padrões; **backfill**: cada cliente com plano vira 1 contratação sem mudar nenhum vencimento; `clientes.vencimento` vira cache derivado; teste da migração sobre banco com dados antigos; ids gerados pelo servidor; nenhum índice/consulta sem `owner_id`.
+  - Dependências: S1 · Arquivos: `server/migrations/privado/014_contratacoes.sql`, `server/lib/contratacoes.js`
+
+- [ ] **S3: API de contratações (criar, prévia, listar)** (M)
+  - *Aceite:* `POST /api/clientes/:id/contratacoes` com plano-modelo + personalização (nome, valor, início, validade, **primeiro vencimento**, modalidade, período inicial integral/proporcional/cortesia, avisos); `POST /api/contratacoes/previa` devolve os **próximos N vencimentos e valores** (mesmo motor); `GET` por cliente e geral; **Cláudia: início 01/12 + 1º vencimento 10/12 ⇒ nenhuma cobrança em 01/12**; cortesia não cria cobrança e não é cobrada depois; valores/datas validados no servidor; admin apenas; `contratacao_historico` registra a criação; **clientes A–E** reproduzidos como testes.
+  - Dependências: S2 · Arquivos: `server/routes/contratacoes.js`, `server/services/contratacoes.js`
+
+- [ ] **S4: Alterar com escopo, suspender, reativar, cancelar** (M)
+  - *Aceite:* `PATCH` exige `escopo` (`PROXIMA` | `FUTURAS`) e `motivo`; **PROXIMA** grava ajuste pontual consumido uma vez, **FUTURAS** muda a regra; compare-and-swap por `versao` (duas abas = 1 vence, outra recebe 409 com o estado atual); **cobrança pendente**: sem `txid` é atualizada com histórico, com `txid` vira `SUBSTITUIDA` e nasce a nova **sem duplicar**; cobrança PAGA intocável; suspensa/cancelada não gera cobrança nem aviso; reativar pede novo próximo vencimento; avisos antigos do vencimento anterior são cancelados (chave `(contratacao, vencimento_ref, tipo)`).
+  - Dependências: S3 · Arquivos: `server/routes/contratacoes.js`, `server/services/contratacoes.js`, `server/services/cobranca-ciclo.js`
+
+### Checkpoint S — Contratações
+- [ ] Testes, lint, build, `npm audit` verdes; mutação (âncora do dia, índice único do ciclo, imutabilidade da PAGA, CAS); sondagem adversarial (IDOR entre empresas, alteração concorrente, escopo inválido); **parada com o usuário** para validar os cenários no navegador antes de S5.
+
+- [ ] **S5a: Tela "Serviços do cliente" + Adicionar serviço** (M)
+  - *Aceite:* na lista de Clientes, ação **Serviços** abre a lista de contratações do cliente (serviço, valor, próximo vencimento, situação); **Adicionar serviço** abre a **tela completa** (seções Serviço · Início · Cobrança · Validade · Avisos) com os padrões do plano preenchidos e editáveis e **prévia dos próximos vencimentos** ao vivo (chama `/previa`); mensagens de erro claras; teclado e celular.
+  - Dependências: S3 · Arquivos: `src/painel/Servicos.jsx`, `src/painel/AdicionarServico.jsx`
+
+- [ ] **S5b: Editar com pergunta de escopo, situação e histórico** (M)
+  - *Aceite:* editar abre a pergunta **"só na próxima cobrança" ou "nesta e nas futuras"**; suspender/reativar/cancelar com confirmação; aba **Histórico** (quem, quando, antes → depois, escopo, motivo); conflito de versão mostra o estado atual.
+  - Dependências: S4, S5a · Arquivos: `src/painel/EditarServico.jsx`, `src/painel/HistoricoServico.jsx`
+
+- [ ] **S6: Reflexos no restante do sistema** (M)
+  - *Aceite:* **renovar manual** passa a renovar a contratação (mesma baixa por compare-and-swap, sem renovação dupla); **métricas/Dashboard** contam contratações (cliente = pior serviço; "sem serviço" à parte) e batem com a base semeada; **cadastro rápido** (cliente + plano) cria a 1ª contratação com os padrões; **CSV** continua 1 linha por cliente+plano; **plano-modelo** com os padrões de recorrência/validade/avisos (mudar plano não altera contratações); **duplicado vira aviso** ("já existe cliente com este contato: adicionar serviço a ele?"), sem bloquear e sem mesclar.
+  - Dependências: S4, S5a · Arquivos: `server/routes/clientes.js`, `server/services/metricas.js`, `server/routes/produtos.js`, `src/painel/*`
+
+- [ ] **S7: Isolamento entre empresas e identificadores** (S)
+  - *Aceite:* mesma pessoa (mesmo nome **e** mesmo WhatsApp) em duas empresas ⇒ registros separados, nenhuma enxerga a outra; id de contratação/cobrança de outra empresa ⇒ 404; `isolamento.test.js` gerado cobre as rotas novas; nenhum identificador é derivado de nome/telefone; links/tokens amarrados a uma cobrança.
+  - Dependências: S4 · Arquivos: `server/isolamento.test.js`, `server/contratacoes-isolamento.test.js`
+
 - [ ] **T27: Templates do ADM por plano e por régua** (M)
   - *Aceite:* resolução **plano + finalidade → finalidade da conta → padrão do sistema**; `com_imagem`; validação ao salvar: placeholders permitidos, sem lógica/HTML, **comprimento no pior caso** ≤ 1024 com imagem e ≤ 4096 sem; prévia com dados fictícios; formato de data da conta.
-  - Dependências: T21, T26 · Arquivos: `server/routes/templates.js`, `server/lib/templates.js`
+  - **v7:** variáveis novas `{servico}` e `{empresa}`; a validação **exige `{empresa}`** (ou injeta o cabeçalho com o nome da empresa) para o cliente com serviços de duas empresas no mesmo WhatsApp saber quem cobra.
+  - Dependências: T21, T26, **S4** · Arquivos: `server/routes/templates.js`, `server/lib/templates.js`
 
 - [ ] **T28: Configurações** (M)
   - *Aceite:* dados da empresa, logos claro/escuro e favicon (mesmo upload seguro), formato de data, pagamento via **cofre** (campo em branco = manter; nunca devolvido), chave PIX manual, URL de webhook com segredo por conta, status das integrações.
@@ -191,7 +233,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 - [ ] **T29b: Cobranças (lista)** (S)
   - *Aceite:* pendentes/pagas/expiradas/em revisão com filtros e "Reenviar link"; só da conta do usuário (isolamento gerado cobre a rota nova).
-  - Dependências: T23, T25 · Arquivos: `server/routes/cobrancas.js`, `src/painel/Cobrancas.jsx`
+  - **v7:** lista **por serviço e ciclo** (coluna Serviço, período), com cobranças `SUBSTITUIDA` visíveis como histórico.
+  - Dependências: T23, T25, **S4** · Arquivos: `server/routes/cobrancas.js`, `src/painel/Cobrancas.jsx`
 
 ### Checkpoint D — Painel do ADM
 - [ ] Testes, lint, build, `npm audit` verdes; dashboard confere com dados semeados; upload malicioso (SVG, polyglot, arquivo gigante) rejeitado; nenhum segredo em resposta; sondagem adversarial; revisão do `security-auditor`.
@@ -208,12 +251,12 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 - [ ] **T32: Cobrança do cliente final** (L → 3 fatias)
   - **T32a** Página **`/p/:token`** isolada (host dedicado, bundle próprio, sem cookies, CSP estrita, `no-referrer`, `no-store`, `noindex`, `X-Frame-Options: DENY`, sem links para o painel) + **Pix sob demanda idempotente** (reaproveita cobrança ativa; valor do snapshot; limite de cobranças/hora) + polling só de estado + QR gerado no servidor. *Aceite:* token desconhecido/expirado → resposta neutra; página mostra só empresa, plano, valor, vencimento, primeiro nome e estado.
-  - **T32b** **Transação única de baixa:** evento único → cobrança `PAGA` → **renovação por compare-and-swap** → `renovacoes` com `UNIQUE(cobranca_id)` → notificação estruturada (cliente, plano, dia da semana/data/hora SP, **ANTECIPADA/NO_VENCIMENTO/EM_ATRASO**, `dias_diferenca`, novo vencimento) → confirmação enfileirada. *Aceite:* webhook duplicado, baixa manual simultânea e retry resultam em **uma** renovação; testes de fronteira (23:59/00:00 SP e UTC); pagamento após expirar sinalizado; divergência e pagamento sem renovação possível geram alerta.
+  - **T32b** **Transação única de baixa (v7: avança a CONTRATAÇÃO da cobrança, nunca o cliente inteiro; valor pago diferente do snapshot → `REVISAO_MANUAL`; cobrança `SUBSTITUIDA` não baixa):** evento único → cobrança `PAGA` → **renovação por compare-and-swap** → `renovacoes` com `UNIQUE(cobranca_id)` → notificação estruturada (cliente, plano, dia da semana/data/hora SP, **ANTECIPADA/NO_VENCIMENTO/EM_ATRASO**, `dias_diferenca`, novo vencimento) → confirmação enfileirada. *Aceite:* webhook duplicado, baixa manual simultânea e retry resultam em **uma** renovação; testes de fronteira (23:59/00:00 SP e UTC); pagamento após expirar sinalizado; divergência e pagamento sem renovação possível geram alerta.
   - **T32c** Mensagem de **confirmação** ao cliente (template `pagamento_confirmado`, sujeita às guardas) e baixa manual do Pix manual com registro.
   - Dependências: T31, T27, T29 · Arquivos: `server/routes/publico/pagamento.js`, `server/services/baixa.js`, `src/pagamento/*` (bundle próprio)
 
 - [ ] **T33: Testes de fraude** (S)
-  - *Aceite:* replay, valor adulterado, token adivinhado, webhook forjado, corrida de baixa, cobrança duplicada no PSP: todos barrados e registrados.
+  - *Aceite:* replay, valor adulterado, token adivinhado, webhook forjado, corrida de baixa, cobrança duplicada no PSP: todos barrados e registrados. **v7:** baixa de cobrança já `SUBSTITUIDA`, token de outra empresa, pagamento de valor divergente, dois pagamentos do mesmo ciclo.
   - Dependências: T32 · Arquivos: `server/fraude.test.js`
 
 ### Checkpoint E — Pagamentos
@@ -231,6 +274,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 - [ ] **T35b: Outbox, worker, régua automática e status da automação** (M)
   - *Aceite:* régua cria cobrança (snapshot, token) e enfileira com `UNIQUE(cobranca_id,tipo)`; **no instante do envio** confere: interruptor, conexão, ciência vigente, `notificações=Sim`, opt-out, assinatura ativa, cadência/janela; `conta_id` da mensagem = o da conexão (restrição no banco); **destino sempre derivado do cliente cadastrado** (nenhuma rota recebe número livre); **envio de imagem com legenda e fallback para texto**; guarda `hash_texto`, não o texto.
+  - **v7:** a régua opera **por contratação**: calcula do estado (nunca de fila antiga); chave do aviso `(contratacao, vencimento_ref, tipo)`; vencimento alterado cancela os avisos do vencimento antigo; **cobrança paga cancela os avisos pendentes**; suspensa/cancelada = zero cobrança e zero aviso; máx. 12 mensagens por contratação por ciclo; cobrança nasce na data do primeiro aviso, de forma idempotente.
   - **Status da automação (v6):** heartbeat (`automacao_status`), indicador "Automação ativa · última verificação há N min", **Simular régua agora** (sem enviar) e **Executar agora**; worker reiniciado sozinho se cair.
   - Dependências: T27, T34, T35a, T18 · Arquivos: `server/worker.js`, `server/services/regua.js`, `server/services/envio.js`
 

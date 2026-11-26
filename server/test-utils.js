@@ -28,17 +28,18 @@ export async function subir(relogio, opcoes = {}) {
   // Cliente HTTP com cookie próprio
   const novoJar = () => {
     let cookie = '';
-    return async (metodo, caminho, corpo) => {
+    return async (metodo, caminho, corpo, tipo) => {
       const resp = await fetch(base + caminho, {
         method: metodo,
-        headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }) },
-        body: corpo === undefined ? undefined : JSON.stringify(corpo),
+        headers: { 'Content-Type': tipo ?? 'application/json', ...(cookie && { Cookie: cookie }) },
+        body: corpo === undefined ? undefined : (Buffer.isBuffer(corpo) ? corpo : JSON.stringify(corpo)),
       });
       const set = resp.headers.get('set-cookie');
       if (set) cookie = set.split(';')[0];
-      const texto = await resp.text();
+      const bytes = Buffer.from(await resp.arrayBuffer());
+      const texto = bytes.toString('utf8');
       const json = (resp.headers.get('content-type') || '').includes('json');
-      return { status: resp.status, corpo: texto && json ? JSON.parse(texto) : null, texto };
+      return { status: resp.status, corpo: texto && json ? JSON.parse(texto) : null, texto, bytes, tipo: (resp.headers.get('content-type') || '').split(';')[0], cabecalhos: Object.fromEntries(resp.headers) };
     };
   };
 

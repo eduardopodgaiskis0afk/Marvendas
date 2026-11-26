@@ -1,5 +1,7 @@
 import express from 'express';
-import { exigirPermissao } from '../permissoes.js';
+import crypto from 'node:crypto';
+import { exigirPermissao, pode } from '../permissoes.js';
+import { sanitizarImagem } from '../lib/imagem.js';
 
 const VALOR_MAX_CENTAVOS = 99_999_999; // R$ 999.999,99
 const DIAS_MAX = 3650;
@@ -21,12 +23,21 @@ export function validarProduto(corpo) {
   return { dados: { nome: nome.trim(), valorCentavos, diasValidade } };
 }
 
-const paraApi = (linha) => ({
+// Clientes por plano todos veem; a receita (dinheiro) só quem tem permissão financeira. O id interno do arquivo nunca sai.
+const paraApi = (linha, verDinheiro = true) => ({
   id: linha.id,
   nome: linha.nome,
   valorCentavos: linha.valor_centavos,
   diasValidade: linha.dias_validade,
+  temImagem: linha.imagem_arquivo_id !== null,
+  clientes: linha.clientes,
+  ...(verDinheiro && { receitaCentavos: linha.receita_centavos }),
 });
+
+const SELECT_PLANO = `SELECT p.*,
+    (SELECT COUNT(*) FROM clientes c WHERE c.produto_id = p.id AND c.owner_id = p.owner_id AND c.excluido_em IS NULL) AS clientes,
+    (SELECT COALESCE(SUM(b.valor_centavos), 0) FROM cobrancas b WHERE b.produto_id = p.id AND b.owner_id = p.owner_id AND b.estado = 'PAGA') AS receita_centavos
+  FROM produtos p`;
 
 // Toda query filtra por owner_id (= a CONTA do usuário logado): ninguém enxerga nem altera produto de outra conta.
 // "Remover" arquiva (arquivado_em): clientes e cobranças antigas continuam apontando para ele.
@@ -34,10 +45,17 @@ export function rotasProdutos(db, sessoes) {
   const router = express.Router();
   router.use(sessoes.exigirLogin);
 
-  const listar = db.prepare(
-    'SELECT * FROM produtos WHERE owner_id = ? AND arquivado_em IS NULL ORDER BY id DESC'
-  );
-  const buscar = db.prepare('SELECT * FROM produtos WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL');
+  const listar = db.prepare(`${SELECT_PLANO} WHERE p.owner_id = ? AND p.arquivado_em IS NULL ORDER BY p.id DESC`);
+  const buscar = db.prepare(`${SELECT_PLANO} WHERE p.id = ? AND p.owner_id = ? AND p.arquivado_em IS NULL`);
+  const imagemDoPlano = db.prepare('SELECT imagem_arquivo_id AS arquivo FROM produtos WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL');
+  const lerArquivo = db.prepare('SELECT mime, bytes FROM arquivos WHERE id = ? AND owner_id = ?');
+  const inserirArquivo = db.prepare('INSERT INTO arquivos (id, owner_id, mime, bytes, largura, altura) VALUES (?, ?, ?, ?, ?, ?)');
+  const apagarArquivo = db.prepare('DELETE FROM arquivos WHERE id = ? AND owner_id = ?');
+  const ligarImagem = db.prepare('UPDATE produtos SET imagem_arquivo_id = ? WHERE id = ? AND owner_id = ?');
+  const transacao = (fn) => {
+    db.exec('BEGIN IMMEDIATE');
+    try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  };
   const inserir = db.prepare(
     'INSERT INTO produtos (owner_id, nome, valor_centavos, dias_validade) VALUES (?, ?, ?, ?)'
   );
@@ -56,14 +74,15 @@ export function rotasProdutos(db, sessoes) {
   });
 
   router.get('/', exigirPermissao('produtos:ler'), (req, res) => {
-    res.json(listar.all(req.usuario.contaId).map(paraApi));
+    const dinheiro = pode(req.usuario.papel, 'financeiro:ler');
+    res.json(listar.all(req.usuario.contaId).map((l) => paraApi(l, dinheiro)));
   });
 
   router.post('/', exigirPermissao('produtos:escrever'), (req, res) => {
     const { dados, erro } = validarProduto(req.body);
     if (erro) return res.status(400).json({ erro });
     const info = inserir.run(req.usuario.contaId, dados.nome, dados.valorCentavos, dados.diasValidade);
-    return res.status(201).json(paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId)));
+    return res.status(201).json(paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId), true));
   });
 
   router.put('/:id', exigirPermissao('produtos:escrever'), (req, res) => {
@@ -71,12 +90,57 @@ export function rotasProdutos(db, sessoes) {
     if (erro) return res.status(400).json({ erro });
     const info = atualizar.run(dados.nome, dados.valorCentavos, dados.diasValidade, req.produtoId, req.usuario.contaId);
     if (info.changes === 0) return res.status(404).json({ erro: 'Produto não encontrado.' });
-    return res.json(paraApi(buscar.get(req.produtoId, req.usuario.contaId)));
+    return res.json(paraApi(buscar.get(req.produtoId, req.usuario.contaId), true));
   });
 
   router.delete('/:id', exigirPermissao('produtos:escrever'), (req, res) => {
-    const info = arquivar.run(req.produtoId, req.usuario.contaId);
-    if (info.changes === 0) return res.status(404).json({ erro: 'Produto não encontrado.' });
+    const dono = req.usuario.contaId;
+    const achou = transacao(() => {
+      const atual = imagemDoPlano.get(req.produtoId, dono);
+      const info = arquivar.run(req.produtoId, dono);
+      if (info.changes === 0) return false;
+      if (atual?.arquivo) { ligarImagem.run(null, req.produtoId, dono); apagarArquivo.run(atual.arquivo, dono); }
+      return true;
+    });
+    if (!achou) return res.status(404).json({ erro: 'Produto não encontrado.' });
+    return res.status(204).end();
+  });
+
+  // ---------- imagem do plano ----------
+  // O corpo é o arquivo cru; o tipo enviado pelo cliente é ignorado (vale o que há dentro, reescrito por lib/imagem.js).
+  const corpoCru = express.raw({ type: () => true, limit: '600kb' });
+
+  router.put('/:id/imagem', exigirPermissao('produtos:escrever'), corpoCru, (req, res) => {
+    const dono = req.usuario.contaId;
+    if (!imagemDoPlano.get(req.produtoId, dono)) return res.status(404).json({ erro: 'Produto não encontrado.' });
+    let img;
+    try { img = sanitizarImagem(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)); } catch (e) {
+      return res.status(400).json({ erro: e.publico ? e.message : 'Imagem inválida ou corrompida.' });
+    }
+    transacao(() => {
+      const antiga = imagemDoPlano.get(req.produtoId, dono)?.arquivo;
+      const id = crypto.randomBytes(16).toString('hex');
+      inserirArquivo.run(id, dono, img.mime, img.bytes, img.largura, img.altura);
+      ligarImagem.run(id, req.produtoId, dono);
+      if (antiga) apagarArquivo.run(antiga, dono);
+    });
+    return res.status(204).end();
+  });
+
+  router.get('/:id/imagem', exigirPermissao('produtos:ler'), (req, res) => {
+    const dono = req.usuario.contaId;
+    const id = imagemDoPlano.get(req.produtoId, dono)?.arquivo;
+    const arq = id ? lerArquivo.get(id, dono) : null;
+    if (!arq) return res.status(404).json({ erro: 'Este plano não tem imagem.' });
+    res.set({ 'Content-Type': arq.mime, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline; filename="plano"' });
+    return res.send(Buffer.from(arq.bytes));
+  });
+
+  router.delete('/:id/imagem', exigirPermissao('produtos:escrever'), (req, res) => {
+    const dono = req.usuario.contaId;
+    const atual = imagemDoPlano.get(req.produtoId, dono);
+    if (!atual) return res.status(404).json({ erro: 'Produto não encontrado.' });
+    if (atual.arquivo) transacao(() => { ligarImagem.run(null, req.produtoId, dono); apagarArquivo.run(atual.arquivo, dono); });
     return res.status(204).end();
   });
 

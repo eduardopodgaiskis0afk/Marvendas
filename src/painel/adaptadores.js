@@ -8,6 +8,8 @@ export function produtoDaApi(p) {
     valor: p.valorCentavos / 100,
     comValidade: p.diasValidade !== null,
     diasValidade: p.diasValidade,
+    temImagem: p.temImagem === true,
+    receitaCentavos: p.receitaCentavos ?? null, // só o admin recebe dinheiro
   };
 }
 

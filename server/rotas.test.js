@@ -24,6 +24,9 @@ const POLITICA = {
   'POST /api/produtos': 'produtos:escrever',
   'PUT /api/produtos/:id': 'produtos:escrever',
   'DELETE /api/produtos/:id': 'produtos:escrever',
+  'PUT /api/produtos/:id/imagem': 'produtos:escrever',
+  'GET /api/produtos/:id/imagem': 'produtos:ler',
+  'DELETE /api/produtos/:id/imagem': 'produtos:escrever',
 
   'GET /api/clientes': 'clientes:ler',
   'POST /api/clientes': 'clientes:escrever',

@@ -152,6 +152,106 @@ Atualizar **em lugar** `tasks/plan.md` (acrescentar este v6) e `tasks/todo.md` (
 
 ---
 
+## Atualização v7 (vigente): contratações individuais (serviços por cliente), vencimentos personalizados e isolamento entre empresas
+
+> Esta seção **prevalece** sobre o v5/v6 no que tocar em vencimento, renovação, cobrança, régua e métricas. Origem: módulo obrigatório pedido em 25/11/2026. **Não é opcional nem "mais uma tela"**: ele muda o modelo de dados central, e por isso entra **antes** de Templates, Cobranças, Envio e Pagamentos, que passam a se apoiar nele.
+
+### 1. O problema em uma frase
+
+Hoje **o cliente tem 1 plano e 1 vencimento** (`clientes.produto_id`, `clientes.vencimento`) e a renovação soma os dias do plano. O pedido é: **o plano é só um modelo; cada serviço contratado por um cliente tem as suas próprias regras** (valor, início, primeiro vencimento, recorrência, validade, avisos), e o mesmo cliente pode ter **vários serviços**.
+
+### 2. Modelo de dados (decisão central)
+
+```
+empresa (owner_id)  ──<  cliente (pessoa)  ──<  contratacao (serviço do cliente)  ──<  cobranca (1 por ciclo)  ──<  pagamento/evento
+                  └──<  produto (plano = MODELO; só preenche os padrões da contratação)
+```
+
+- **Empresa**: já existe (`owner_id` = conta). Toda tabela filtra por ela; todo id é gerado pelo servidor.
+- **Cliente** = a pessoa daquela empresa (nome, WhatsApp cifrado, notificações, notas). **Nome e WhatsApp nunca são chave**: dois clientes com o mesmo nome/número, na mesma empresa ou em empresas diferentes, são registros separados. Possível duplicado na mesma empresa gera **aviso para conferência** (nunca mescla, nunca bloqueia).
+- **Contratação** (`contratacoes`, nova): `owner_id`, `cliente_id`, `produto_id` (opcional, só origem), `nome_servico`, `valor_centavos`, **`inicio`**, **`validade_inicio`**, **`primeiro_vencimento`**, `proximo_vencimento` (a data que manda na cobrança e na régua), `modalidade` (`DATA_FIXA_MENSAL` · `INTERVALO_DIAS` · `INTERVALO_MESES` · `UNICA` · `PERSONALIZADA`), `dia_fixo` / `intervalo`, `validade_dias`, `periodo_inicial` (`INTEGRAL` · `PROPORCIONAL` · `CORTESIA`) + `valor_primeiro_centavos`, avisos (`antes: [7,3,1]`, `no_vencimento`, `apos: [1,3,7]`), `status` (`AGENDADA` · `ATIVA` · `SUSPENSA` · `CANCELADA` · `ENCERRADA`), `versao` (compare-and-swap).
+- **Histórico** (`contratacao_historico`, **append-only por gatilho**): quem, quando, campo, antes, depois, escopo (`PROXIMA` | `FUTURAS`), motivo. Nada é sobrescrito sem rastro.
+- **Cobrança**: ganha `contratacao_id`, `periodo_inicio`, `periodo_fim`, `ciclo`. **`UNIQUE(contratacao_id, vencimento_ref)` para cobranças vivas** = impossível duplicar a cobrança de um ciclo. Cobrança **PAGA é imutável** (gatilhos recusam alterar valor/vencimento/vínculo e recusam apagar).
+- **Os 3 campos separados** (como você pediu): `inicio` (começa a usar) ≠ `primeiro_vencimento` (primeiro pagamento) ≠ `proximo_vencimento` (a próxima data após cada baixa). **Validade ≠ intervalo entre vencimentos**: `validade_dias` diz até quando o acesso vale depois de pago; a recorrência diz quando cobrar de novo. São campos independentes.
+- **Plano-modelo** (`produtos`): ganha só os **padrões** (modalidade, dia/intervalo, validade, avisos). Mudar o plano **nunca** altera contratações existentes; mudar a contratação **nunca** altera o plano nem os outros clientes.
+- **Legado**: cada cliente atual com plano vira 1 contratação (`INTERVALO_DIAS` pela validade do plano, `proximo_vencimento` = vencimento atual), em migração testada (nenhum vencimento muda). `clientes.vencimento` vira **cache derivado** (o menor `proximo_vencimento` entre as ativas) para as telas antigas não quebrarem durante a transição.
+
+### 3. Motor de recorrência (puro, testável, sem banco)
+
+`lib/recorrencia.js` calcula `proximoVencimento(regra, ancora)` só com datas de calendário (`YYYY-MM-DD`), no **fuso da empresa** (novo campo; padrão São Paulo; validado por `Intl`):
+
+| Modalidade | Regra | Cuidado testado |
+|---|---|---|
+| Mensal por data fixa (dia D) | mesmo dia todo mês | **dia 29/30/31 vira o último dia do mês curto** e **volta ao dia D** no mês seguinte (a âncora é o dia D, não a data anterior): 31/01 → 28/02 → 31/03 |
+| A cada N dias | data + N | N = 1…365; atravessa mês/ano/bissexto |
+| A cada M meses | mesmo dia, M meses depois, com o mesmo ajuste de fim de mês | 30/11 + 3 → 28/02 (ou 29) |
+| Pagamento único | sem próximo; ao pagar → `ENCERRADA` | não gera ciclo 2 |
+| Personalizada | **você informa a próxima data a cada ciclo** (ou uma lista de datas) | nunca inventa data |
+
+Regras de ciclo (decisões assumidas; ver perguntas no fim):
+- **Nada de cobrança imediata** se `primeiro_vencimento` está no futuro: sem cobrança até lá (o caso Cláudia: início 01/12, primeiro vencimento 10/12 → cobrança só em 10/12, depois todo dia 10).
+- **Período inicial**: `INTEGRAL` cobra o valor cheio; `PROPORCIONAL` cobra `valor_primeiro_centavos` (sugerido: valor × dias do 1º período ÷ dias do ciclo, você pode editar); `CORTESIA` não gera cobrança, o 1º período fica **registrado como cortesia** e **não é cobrado de novo**; o ciclo seguinte segue a recorrência.
+- **Após pagar**: o próximo vencimento sai da **recorrência ancorada na data prevista** (calendário estável: pagar adiantado não "perde" dias e pagar atrasado não desloca o dia fixo). Para **intervalo de dias**, quem paga **atrasado** recomeça a contagem do dia do pagamento (regra que já usamos hoje). Configurável por contratação (`politica_atraso`).
+- **Quando a cobrança nasce**: na data do **primeiro aviso** (ou no vencimento, se não há aviso antes), de forma idempotente. Nunca no cadastro.
+
+### 4. Alterações com escopo (o que acontece ao editar)
+
+Editar valor, duração, recorrência, data de início, próximo vencimento ou regra de renovação pergunta: **"só na próxima cobrança" ou "nesta e nas futuras"**.
+- **Só na próxima** → grava um *ajuste pontual* (consumido na próxima cobrança); a regra da contratação não muda.
+- **Futuras** → altera a contratação (com `versao` + histórico).
+- **Cobrança pendente do ciclo**: sem tentativa de pagamento (sem `txid`) → atualizada com histórico; **com** tentativa de pagamento → **cancelada como `SUBSTITUIDA`** e uma nova nasce no lugar, **sem duplicar** (índice único) e **sem apagar nada**.
+- **Suspender** (para de cobrar e de avisar), **reativar** (pede o novo próximo vencimento, sugerido = hoje ou o antigo, o que for maior), **cancelar**. Toda transição com compare-and-swap e histórico; **suspensa/cancelada nunca gera cobrança nem aviso**.
+- **Reprogramação dos avisos**: a régua **recalcula a partir do estado** (não guarda fila antiga). A chave do aviso é `(contratacao, vencimento_ref, tipo)`: mudou o vencimento → chave nova; os avisos do vencimento antigo são cancelados; cobrança **paga cancela todos os avisos pendentes dela**.
+
+### 5. Isolamento e pagamento (empresa × empresa)
+
+- Cada cobrança carrega `owner_id` + `cliente_id` + `contratacao_id` + o id da transação do banco. A baixa **só** atualiza a contratação ligada àquela cobrança, em **uma transação**: evento único → cobrança `PAGA` → compare-and-swap na contratação (`proximo_vencimento` ainda é o da cobrança) → próximo ciclo → notificação. **Valor pago ≠ valor do snapshot → `REVISAO_MANUAL`**, nunca renova. Webhook repetido não renova de novo (`UNIQUE` do evento e de `renovacoes(cobranca_id)`).
+- **Link individual** `/p/:token`: token aleatório de 256 bits (só o hash fica no banco), amarrado a **uma** cobrança; a página mostra só empresa, serviço, valor, vencimento e primeiro nome. Trocar o endereço não leva a outro cliente nem a outra empresa (resposta neutra).
+- **Cada empresa recebe na sua conta**: credencial de pagamento no cofre **da própria empresa**; o `txid` roteia para a cobrança certa; preços, templates, recorrências e datas são por empresa por construção.
+- **Mensagens**: o nome da empresa vai **sempre** na mensagem (a validação do template exige `{empresa}` ou injeta o cabeçalho), então o cliente que recebe cobranças de duas empresas no mesmo WhatsApp vê claramente quem cobra.
+- Teste dedicado (S7): mesma pessoa (mesmo nome **e** mesmo WhatsApp) em duas empresas; nenhuma vê nada da outra; acesso por id de outra empresa devolve 404; links cruzados falham.
+
+### 6. Reflexos nas tarefas que já existiam
+
+| Tarefa | O que muda |
+|---|---|
+| T24 Dashboard | métricas passam a contar **contratações**: Ativos/Inadimplentes/Expiram hoje por cliente (o pior serviço manda); A receber = valor das contratações com vencimento no mês; "sem serviço" aparece à parte |
+| T25 Clientes | cadastro rápido (cliente + plano) **cria a 1ª contratação** com os padrões do plano; duplicado vira **aviso** (não bloqueio); CSV segue 1 linha por cliente+plano |
+| T26 Planos | plano ganha os padrões de recorrência/validade/avisos (modelo) |
+| T27 Templates | variáveis novas `{servico}`, `{empresa}`; `{empresa}` obrigatório |
+| T29b Cobranças | lista por serviço e ciclo; "Reenviar link" |
+| T32a/b/c | token por cobrança; baixa avança **a contratação**; valor conferido |
+| T35a/b | envio manual **por serviço**; régua **por contratação** com a chave de aviso acima |
+| T33 Fraude | acrescenta: baixa de cobrança já substituída, valor divergente, token de outra empresa |
+
+### 7. Novas tarefas (Fase S, **antes da T27**)
+
+Detalhe e critérios em `tasks/todo.md`. Ordem: **S1 → S2 → S3 → S4 → ★Checkpoint S → S5a → S5b → S6 → S7**.
+
+- **S1** Motor de recorrência + fuso da empresa (puro).
+- **S2** Modelo de dados: contratações, histórico, vínculo da cobrança, gatilhos e migração do legado.
+- **S3** API: criar/pré-visualizar/listar contratações (primeiro vencimento personalizado, período inicial, sem cobrança imediata).
+- **S4** API: alterar com escopo, suspender, reativar, cancelar, cobrança pendente sem duplicar.
+- **S5a** Tela "Serviços do cliente" + **Adicionar serviço** (tela completa com **prévia dos próximos vencimentos**). **S5b** Editar com pergunta de escopo, suspender/reativar/cancelar, histórico.
+- **S6** Reflexos: renovar manual, métricas/dashboard, CSV, plano-modelo, aviso de duplicado.
+- **S7** Isolamento entre empresas e testes de identificadores (mesmo nome/número).
+
+**Fixtures de aceite (os seus exemplos viram testes de ouro):** Cláudia/Yoga (início 01/12/2026, 1º vencimento 10/12, todo dia 10, sem cobrança em 01/12) e os clientes A–E (dia 10 · 1º vencimento 15/12 e depois dia 15 · a cada 30 dias · a cada 15 dias · a cada 3 meses).
+
+### 8. Checkpoint S (parada para você ver)
+
+Testes, lint, build, mutação nos controles novos (âncora do dia fixo, índice único do ciclo, imutabilidade da PAGA, CAS da baixa), sondagem adversarial (IDOR entre empresas, token cruzado, alteração concorrente), e **demo no navegador** com os cenários acima. Só depois seguem T27 em diante.
+
+### 9. Perguntas em aberto (padrão assumido se você não responder)
+
+1. **Pagou atrasado:** dia fixo mantém o calendário (ex.: sempre dia 10); intervalo de dias recomeça no dia do pagamento. *(padrão)*
+2. **"Personalizada":** você informa a próxima data a cada ciclo (ou uma lista de datas). *(padrão; "a cada X semanas" já é "a cada 7×X dias")*
+3. **Reativar após suspensão:** pede a nova data do próximo vencimento (sugerida = hoje ou a antiga). *(padrão)*
+4. **Fuso:** um fuso por empresa, padrão São Paulo, editável em Configurações (T28).
+5. **Limite de avisos por ciclo:** até 12 mensagens por contratação por ciclo (proteção contra spam/banimento).
+
+---
+
 ## 1. Resumo direto: o que é bloqueado e o que fica visível para o Super ADM
 
 **Bloqueado (não existe rota, tabela nem chave para o Super ADM):**
