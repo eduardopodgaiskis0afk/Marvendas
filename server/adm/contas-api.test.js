@@ -36,7 +36,7 @@ test('GET /contas: só metadados e números (lista fechada), nunca dado de clien
     assert.equal(r.status, 200);
     assert.equal(r.corpo.contas.length, 3);
     for (const conta of r.corpo.contas) {
-      assert.deepEqual(Object.keys(conta).sort(), ['clientesEmUso', 'criadaEm', 'id', 'limite', 'nome', 'origem', 'pagamentoConfigurado', 'status', 'temporarioAte', 'usoProprio', 'whatsappConectado']);
+      assert.deepEqual(Object.keys(conta).sort(), ['clientesEmUso', 'contatoEmail', 'contatoWhatsapp', 'criadaEm', 'duracaoDias', 'id', 'limite', 'nome', 'origem', 'pagamentoConfigurado', 'planoNome', 'status', 'temporarioAte', 'usoProprio', 'valorCentavos', 'venceEm', 'whatsappConectado']);
     }
     assert.deepEqual(r.corpo.contas.find((x) => x.id === 1).clientesEmUso, 5);
   } finally { s.fechar(); }

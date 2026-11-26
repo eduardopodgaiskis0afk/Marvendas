@@ -1,6 +1,6 @@
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { ErroConta, alterarStatus, listarContas } from '../lib/contas.js';
+import { CAMPOS_ASSINATURA, ErroConta, STATUS, alterarAssinatura, alterarStatus, historicoDaConta, listarContas } from '../lib/contas.js';
 import { criarConfirmacao } from './confirmacao.js';
 import { protecoesBasicas } from './rotas-auth.js';
 
@@ -29,7 +29,41 @@ export function criarRotasContas({ plataforma, ponte, sessoes, bloqueio, verific
     tratarErro: (e, res) => (e instanceof ErroConta ? (res.status(e.status).json({ erro: e.message }), true) : false),
   });
 
-  router.get('/contas', (_req, res) => res.json({ contas: listarContas(plataforma) }));
+  // Lista de compradores (lista fechada de campos). Filtro opcional por situação: ?status=ATIVO,PENDENTE
+  router.get('/contas', (req, res) => {
+    const q = req.query.status;
+    let filtro = null;
+    if (q !== undefined) {
+      filtro = typeof q === 'string' ? q.split(',').map((s) => s.trim()).filter(Boolean) : [];
+      if (filtro.length === 0 || !filtro.every((s) => STATUS.includes(s))) return res.status(400).json({ erro: 'Situação inválida no filtro.' });
+    }
+    const contas = listarContas(plataforma).filter((c) => filtro === null || filtro.includes(c.status));
+    return res.json({ contas });
+  });
+
+  const idDaConta = (req) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new ErroConta('Conta inválida.');
+    return id;
+  };
+
+  router.get('/contas/:id/historico', (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0 || !plataforma.prepare('SELECT 1 FROM contas WHERE id = ?').get(id)) return res.status(404).json({ erro: 'Conta não encontrada.' });
+    return res.json({ itens: historicoDaConta(plataforma, id) });
+  });
+
+  // Editar a assinatura comercial (plano, valor, duração, vencimento, limite, contato): senha + código 2FA + motivo; tudo auditado.
+  router.post('/contas/:id/assinatura', executar(async (req, res) => {
+    const id = idDaConta(req);
+    const corpo = req.body ?? {};
+    const campos = Object.fromEntries(Object.entries(corpo).filter(([k]) => k !== 'senha' && k !== 'codigo' && k !== 'motivo'));
+    const { motivo } = corpo;
+    const r = alterarAssinatura(plataforma, { contaId: id, campos, motivo, ator: 'super_adm', agora: relogio() });
+    const c = contexto(req);
+    eventos.registrar({ tipo: 'conta_assinatura_alterada', rede: c.rede, ua: c.ua, detalhe: `conta ${id}: ${r.alterados.join(', ')}` });
+    return res.json({ ok: true, alterados: r.alterados, campos: CAMPOS_ASSINATURA });
+  }));
 
   router.post('/contas/:id/status', executar(async (req, res) => {
     const id = Number(req.params.id);

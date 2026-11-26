@@ -155,7 +155,7 @@ test('listarContas devolve SÓ metadados e números (lista fechada de campos)', 
   plataforma.prepare('UPDATE status_servicos SET whatsapp_conectado = 1 WHERE conta_id = 1').run();
   const lista = listarContas(plataforma);
   assert.equal(lista.length, 2);
-  assert.deepEqual(Object.keys(lista[0]).sort(), ['clientesEmUso', 'criadaEm', 'id', 'limite', 'nome', 'origem', 'pagamentoConfigurado', 'status', 'temporarioAte', 'usoProprio', 'whatsappConectado']);
+  assert.deepEqual(Object.keys(lista[0]).sort(), ['clientesEmUso', 'contatoEmail', 'contatoWhatsapp', 'criadaEm', 'duracaoDias', 'id', 'limite', 'nome', 'origem', 'pagamentoConfigurado', 'planoNome', 'status', 'temporarioAte', 'usoProprio', 'valorCentavos', 'venceEm', 'whatsappConectado']);
   const a = lista.find((c) => c.id === 1);
   assert.deepEqual([a.clientesEmUso, a.limite, a.whatsappConectado, a.pagamentoConfigurado, a.usoProprio], [5, 10, true, false, false]);
 });
