@@ -26,7 +26,8 @@ async function cenario() {
     const despesa = (await u('POST', '/api/despesas', { descricao: 'Despesa', valorCentavos: 100, data: '2026-11-10', categoria: 'outros' })).corpo;
     // um serviço (contratação) por comprador: as rotas /api/contratacoes/:id passam a ser alvo do ataque cruzado com recurso REAL
     const servico = (await u('POST', `/api/clientes/${cliente.id}/contratacoes`, { nomeServico: seg.servico, valorCentavos: 1000, inicio: '2026-11-01', primeiroVencimento: '2026-11-10', modalidade: 'DATA_FIXA_MENSAL' })).corpo;
-    return { u, produto, cliente, despesaId: despesa.id, contratacaoId: servico.id, contratacaoVersao: servico.versao };
+    const modelo = (await u('POST', '/api/templates', { finalidade: 'cobranca_manual', conteudo: `Olá {nome}, ${seg.servico} cobrado por {empresa}`, comImagem: false })).corpo;
+    return { u, produto, cliente, despesaId: despesa.id, contratacaoId: servico.id, contratacaoVersao: servico.versao, templateId: modelo.id };
   };
   const A = await montar(SEGREDOS_A);
   const B = await montar(SEGREDOS_B);
@@ -173,7 +174,7 @@ test('DADOS: nenhuma resposta nem byte do Super ADM contém cliente, telefone, p
 test('DUAS CONTAS: A nunca alcança dados de B por nenhuma rota com :id (404) e o banco fica INALTERADO', async () => {
   const { app, adm, A, B } = await cenario();
   try {
-    const recursoDe = (caminho, dono) => (caminho.startsWith('/api/contratacoes') ? dono.contratacaoId : caminho.startsWith('/api/clientes') ? dono.cliente.id : caminho.startsWith('/api/produtos') ? dono.produto.id : caminho.startsWith('/api/despesas') ? dono.despesaId : dono.operadorId);
+    const recursoDe = (caminho, dono) => (caminho.startsWith('/api/templates') ? dono.templateId : caminho.startsWith('/api/contratacoes') ? dono.contratacaoId : caminho.startsWith('/api/clientes') ? dono.cliente.id : caminho.startsWith('/api/produtos') ? dono.produto.id : caminho.startsWith('/api/despesas') ? dono.despesaId : dono.operadorId);
     const corpos = {
       PUT: (caminho, meu) => (caminho.startsWith('/api/clientes') ? { nome: 'Invasor', produtoId: meu.produto.id } : { nome: 'Invasor', valorCentavos: 100, diasValidade: 5 }),
       POST: (caminho, meu) => (caminho.startsWith('/api/contratacoes') ? { versao: meu.contratacaoVersao } : caminho.endsWith('/contratacoes') ? { nomeServico: 'Invasor', valorCentavos: 100, inicio: '2026-11-01', modalidade: 'UNICA' } : { vencimentoAtual: '2026-01-01' }), // formato válido: o dono é checado depois da forma, então 404 prova que o recurso é alheio

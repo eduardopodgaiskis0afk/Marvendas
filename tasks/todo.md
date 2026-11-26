@@ -224,7 +224,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Aceite:* mesma pessoa (mesmo nome **e** mesmo WhatsApp) em duas empresas ⇒ registros separados, nenhuma enxerga a outra; id de contratação/cobrança de outra empresa ⇒ 404; `isolamento.test.js` gerado cobre as rotas novas; nenhum identificador é derivado de nome/telefone; links/tokens amarrados a uma cobrança.
   - Dependências: S4 · Arquivos: `server/isolamento.test.js`, `server/contratacoes-isolamento.test.js`
 
-- [ ] **T27: Templates do ADM por plano e por régua** (M)
+- [x] **T27: Templates do ADM por plano e por régua** (M)
+  - *Feito (26/11/2026):* migração 016 (`templates_mensagem`, único por empresa/finalidade/plano, gatilho de empresa); `lib/templates.js` (13 padrões no código, allowlist de 8 variáveis, `{empresa}` obrigatória, pior caso 1024/4096, renderização em uma passada, resolução plano → conta → padrão); rotas admin-only (CRUD com versão, prévia, resolver); tela Templates com chips, prévia ao vivo e contador. Mutação 8/8. **Fica para depois:** formato de data e nome da empresa vêm da T28 (hoje DD/MM/AAAA); o envio real usa `resolverTemplate`/`renderizar` na T35a/T35b.
   - *Aceite:* resolução **plano + finalidade → finalidade da conta → padrão do sistema**; `com_imagem`; validação ao salvar: placeholders permitidos, sem lógica/HTML, **comprimento no pior caso** ≤ 1024 com imagem e ≤ 4096 sem; prévia com dados fictícios; formato de data da conta.
   - **v7:** variáveis novas `{servico}` e `{empresa}`; a validação **exige `{empresa}`** (ou injeta o cabeçalho com o nome da empresa) para o cliente com serviços de duas empresas no mesmo WhatsApp saber quem cobra.
   - Dependências: T21, T26, **S4** · Arquivos: `server/routes/templates.js`, `server/lib/templates.js`

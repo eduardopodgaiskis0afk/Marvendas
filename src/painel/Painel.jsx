@@ -13,6 +13,7 @@ import Despesas from './Despesas.jsx';
 import EmBreve from './EmBreve.jsx';
 import { itemDoCaminho, itensVisiveis } from './menu.js';
 import Planos from './Planos.jsx';
+import Templates from './Templates.jsx';
 
 // Painel (layout ÚNICO para revendedor e Super Admin). O Super Admin recebe `menuExtra` (seção Plataforma, vinda do
 // módulo restrito) e `aoSairExtra`; para o revendedor ambos ficam vazios. Quem decide acesso é sempre o servidor.
@@ -66,6 +67,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   } else if (item.id === 'dashboard') tela = <Dashboard clientes={clientes} produtos={produtos} usuario={usuario} />;
   else if (item.id === 'clientes') tela = <Clientes clientes={clientes} definirClientes={setClientes} produtos={produtos} usuario={usuario} erroCarga={erroClientes} podeEscrever={podeEscrever} />;
   else if (item.id === 'despesas') tela = <Despesas />;
+  else if (item.id === 'templates') tela = <Templates produtos={produtos} />;
   else if (item.id === 'planos') tela = <Planos produtos={produtos} definirProdutos={setProdutos} clientes={clientes} erroCarga={erroProdutos} podeEscrever={podeEscrever} />;
   else tela = <EmBreve item={item} />;
 
