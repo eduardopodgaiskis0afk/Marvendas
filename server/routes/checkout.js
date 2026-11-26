@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { ErroConta } from '../lib/contas.js';
 import { CONVITE_VALIDADE_DIAS, marcarConviteEnviado } from '../lib/ativacao.js';
+import { processarRenovacao } from '../lib/renovacao.js';
 import { cobrancaDoPedido, criarPedido, processarPagamento, statusPublico } from '../lib/checkout.js';
 import { mensagemConvite } from '../lib/email.js';
 import { ASSINATURA_CABECALHO } from '../lib/bank/fake.js';
@@ -18,7 +19,9 @@ export function rotasCheckout(db, plataforma, { banco, limitadores, email, appUr
     try { return fn(req, res, next); } catch (e) { if (e instanceof ErroConta) return res.status(e.status).json({ erro: e.message }); throw e; }
   };
 
+  const ehRenovacao = plataforma.prepare('SELECT 1 FROM pedidos_renovacao WHERE id_externo = ?');
   function aplicar(evento) {
+    if (ehRenovacao.get(evento.idExterno)) return processarRenovacao(plataforma, evento, { agora: relogio() }).resultado;
     const r = processarPagamento(plataforma, evento, { emailJaTemConta: (e) => Boolean(temConta.get(e)), agora: relogio() });
     if (r.resultado === 'pago' && r.convite.token) {
       const c = r.convite;

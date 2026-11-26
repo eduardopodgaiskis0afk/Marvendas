@@ -21,6 +21,7 @@ import { rotasMensagens } from './routes/mensagens.js';
 import { rotasAutomacao } from './routes/automacao.js';
 import { rotasConvite } from './routes/convite.js';
 import { rotasCheckout } from './routes/checkout.js';
+import { rotasAssinatura } from './routes/assinatura.js';
 import { rotasVitrine } from './routes/vitrine.js';
 import { assinaturaAtiva, clientesEmUso, lerAssinatura, sincronizarAssinatura, statusEfetivo } from './lib/assinatura.js';
 import { criarMockProvider } from './lib/whatsapp/mock.js';
@@ -118,7 +119,7 @@ export function criarApp({
     if (!req.usuario || req.usuario.origem === 'ponte') return next();
     let a;
     try { a = sincronizarAssinatura(db, plataforma, req.usuario.contaId, relogio()); } catch (e) { registrarErro(e); a = lerAssinatura(db, req.usuario.contaId); }
-    if (assinaturaAtiva(a, relogio()) || LIBERADAS_SEM_ASSINATURA.has(req.path) || req.path.startsWith('/senha')) return next();
+    if (assinaturaAtiva(a, relogio()) || LIBERADAS_SEM_ASSINATURA.has(req.path) || req.path.startsWith('/senha') || req.path.startsWith('/assinatura')) return next();
     return res.status(402).json({ erro: 'A assinatura desta conta não está ativa. Renove para voltar a usar.', codigo: 'ASSINATURA_INATIVA', status: statusEfetivo(a, relogio()) });
   });
 
@@ -218,7 +219,8 @@ export function criarApp({
   app.get('/api/conta', sessoes.exigirLogin, (req, res) => {
     const dono = req.usuario.contaId;
     const a = req.usuario.origem === 'ponte' ? null : sincronizarAssinatura(db, plataforma, dono, relogio());
-    return res.json({ status: statusEfetivo(a, relogio()), ativa: assinaturaAtiva(a, relogio()), temporarioAte: a?.temporario_ate ?? null, uso: { clientes: clientesEmUso(db, dono), limite: a?.limite ?? null } });
+    const c = req.usuario.origem === 'ponte' ? null : plataforma.prepare('SELECT plano_nome, vence_em FROM contas WHERE id = ?').get(dono);
+    return res.json({ status: statusEfetivo(a, relogio()), ativa: assinaturaAtiva(a, relogio()), temporarioAte: a?.temporario_ate ?? null, planoNome: c?.plano_nome ?? null, venceEm: c?.vence_em ?? null, uso: { clientes: clientesEmUso(db, dono), limite: a?.limite ?? null } });
   });
 
   app.post('/api/logout', (req, res) => {
@@ -247,6 +249,7 @@ export function criarApp({
     app.use('/api/cofre', rotasCofre(db, sessoes, { cofre, testadores, limitadores, aoMudarCofre, logger }));
   }
   app.use('/api/vitrine', rotasVitrine(plataforma));
+  app.use('/api/assinatura', rotasAssinatura(plataforma, sessoes, { banco, limitadores, relogio, simulacao: bancoSimulado && !producao }));
   app.use('/api/checkout', rotasCheckout(db, plataforma, { banco, limitadores, email, appUrl, relogio, logger, agendar, simulacao: bancoSimulado && !producao }));
   app.use('/api/convite', rotasConvite(db, plataforma, { limitadores, hashSenha, relogio, logger }));
   app.use('/api/senha', rotasSenha(db, sessoes, { limitadores, bloqueio, hashSenha, email, appUrl, relogio, logger, agendar }));

@@ -19,6 +19,9 @@ import Planos from './Planos.jsx';
 import Sino from './Sino.jsx';
 import Whatsapp from './Whatsapp.jsx';
 import ContaInativa from './ContaInativa.jsx';
+import Assinatura from './Assinatura.jsx';
+import AvisoVencimento from './AvisoVencimento.jsx';
+import { diasAte } from '../lib/vencimento.js';
 import Templates from './Templates.jsx';
 
 // Painel (layout ÚNICO para revendedor e Super Admin). O Super Admin recebe `menuExtra` (seção Plataforma, vinda do
@@ -28,6 +31,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   const caminho = useCaminho();
   const [alterandoSenha, setAlterandoSenha] = useState(false);
   const [inativa, setInativa] = useState(null); // { status } quando a assinatura está pendente ou desativada
+  const [aviso, setAviso] = useState(null); // { dias, venceEm } quando a assinatura vence em até 7 dias (ou já venceu)
   const [produtos, setProdutos] = useState([]);
   const [erroProdutos, setErroProdutos] = useState('');
   const [clientes, setClientes] = useState([]);
@@ -36,7 +40,14 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   // Assinatura sem acesso: ao abrir e sempre que qualquer chamada responder 402, o painel mostra só a tela de renovação.
   useEffect(() => {
     let vivo = true;
-    const checar = async () => { const { ok, dados } = await chamarApi('/api/conta'); if (vivo && ok && dados.ativa === false) setInativa({ status: dados.status }); };
+    const checar = async () => {
+      const { ok, dados } = await chamarApi('/api/conta');
+      if (!vivo || !ok) return;
+      if (dados.ativa === false) { setInativa({ status: dados.status }); setAviso(null); return; }
+      setInativa(null);
+      const dias = diasAte(dados.venceEm);
+      setAviso(dias !== null && dias <= 7 ? { dias, venceEm: dados.venceEm } : null);
+    };
     checar();
     const aoInativar = () => checar();
     window.addEventListener('assinatura-inativa', aoInativar);
@@ -58,7 +69,8 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
     return () => { cancelado = true; };
   }, []);
 
-  const grupos = useMemo(() => itensVisiveis(usuario, menuExtra), [usuario, menuExtra]);
+  // O Super ADM entra pela conta de uso próprio (prefixo próprio): ela não tem assinatura a renovar.
+  const grupos = useMemo(() => itensVisiveis(usuario, menuExtra).map((g) => ({ ...g, itens: g.itens.filter((i) => !(prefixo && i.id === 'assinatura')) })).filter((g) => g.itens.length > 0), [usuario, menuExtra, prefixo]);
   const item = itemDoCaminho(caminho, menuExtra);
   const permitido = item && grupos.some((g) => g.itens.some((i) => i.id === item.id));
   const podeEscrever = usuario?.papel !== 'operador'; // só cosmético: o servidor devolve 403
@@ -66,7 +78,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   useEffect(() => { document.title = `${item?.rotulo ?? 'Página não encontrada'} · Recarga`; }, [item]);
 
   let tela;
-  if (inativa) tela = <ContaInativa status={inativa.status} aoSair={aoSair} />;
+  if (inativa) tela = <ContaInativa status={inativa.status} aoSair={aoSair} ehAdmin={usuario?.papel === 'admin' && !prefixo} aoRenovado={() => window.dispatchEvent(new Event('assinatura-inativa'))} />;
   else if (!item) {
     tela = (
       <Pagina titulo="Página não encontrada">
@@ -89,6 +101,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   else if (item.id === 'cobrancas') tela = <Cobrancas />;
   else if (item.id === 'notificacoes') tela = <Notificacoes />;
   else if (item.id === 'configuracoes') tela = <Configuracoes />;
+  else if (item.id === 'assinatura') tela = <Assinatura />;
   else if (item.id === 'templates') tela = <Templates produtos={produtos} />;
   else if (item.id === 'planos') tela = <Planos produtos={produtos} definirProdutos={setProdutos} clientes={clientes} erroCarga={erroProdutos} podeEscrever={podeEscrever} />;
   else tela = <EmBreve item={item} />;
@@ -99,6 +112,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
         usuario={usuario} grupos={grupos} caminho={item?.caminho ?? caminho} aoNavegar={irPara} aoSair={aoSair}
         prefixo={prefixo} acoesTopo={<Sino />} aoAlterarSenha={() => setAlterandoSenha(true)} papelRotulo={papelRotulo ?? (usuario?.papel === 'operador' ? 'Operador' : 'Administrador')}
       >
+        {aviso && !inativa && <AvisoVencimento aviso={aviso} ehAdmin={usuario?.papel === 'admin' && !prefixo} />}
         {tela}
       </Shell>
       {alterandoSenha && <AlterarSenha aoFechar={() => setAlterandoSenha(false)} />}

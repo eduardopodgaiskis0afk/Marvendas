@@ -115,7 +115,7 @@ test('situação da conta: GET /api/conta mostra status e uso; DESATIVADO e PEND
   const { s, db, admin, plano, dono, status, definirLimite } = await cenario({ limite: 10 });
   try {
     const c = await novo(admin, plano, 1);
-    assert.deepEqual((await admin('GET', '/api/conta')).corpo, { status: 'ATIVO', ativa: true, temporarioAte: null, uso: { clientes: 1, limite: 10 } });
+    assert.deepEqual((await admin('GET', '/api/conta')).corpo, { status: 'ATIVO', ativa: true, temporarioAte: null, planoNome: null, venceEm: null, uso: { clientes: 1, limite: 10 } });
     status(dono, 'DESATIVADO');
     const bloqueado = await admin('GET', '/api/clientes');
     assert.deepEqual([bloqueado.status, bloqueado.corpo.codigo, bloqueado.corpo.status], [402, 'ASSINATURA_INATIVA', 'DESATIVADO']);

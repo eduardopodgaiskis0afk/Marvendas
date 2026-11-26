@@ -1,4 +1,5 @@
 import { limparPedidos } from '../lib/checkout.js';
+import { limparRenovacoes } from '../lib/renovacao.js';
 import { anonimizarExcluidosAntigos } from '../lib/protecao-dados.js';
 import { reconciliar } from '../lib/plataforma.js';
 import { registrarBatimento } from '../services/regua.js';
@@ -26,8 +27,8 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
 
   // Pedidos de compra sem pagamento: expiram e, depois de uns dias, são apagados.
   const pedidosAgora = () => {
-    const r = limparPedidos(plataforma, relogio());
-    if (r.expirados || r.apagados) logger.info('pedidos_limpos', r);
+    const r = { ...limparPedidos(plataforma, relogio()), renovacoesExpiradas: limparRenovacoes(plataforma, relogio()) };
+    if (r.expirados || r.apagados || r.renovacoesExpiradas) logger.info('pedidos_limpos', r);
     return r;
   };
 
