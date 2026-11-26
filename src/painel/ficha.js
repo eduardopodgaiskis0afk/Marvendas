@@ -28,3 +28,14 @@ export function textoServicos({ ativos, total }) {
   const s = (n) => `${n} ${n === 1 ? 'serviço' : 'serviços'}`;
   return ativos === total ? s(total) : `${ativos} ${ativos === 1 ? 'ativo' : 'ativos'} de ${s(total)}`;
 }
+
+// "Faltam 15 dias para o vencimento" / "Vence hoje" / "Venceu há 3 dias" (diasRestantes vem do servidor, no dia de São Paulo).
+// Só para serviços vivos com vencimento; senão null.
+export function prazoDoServico(k) {
+  if (!k || (k.status !== 'ATIVA' && k.status !== 'AGENDADA') || !Number.isInteger(k.diasRestantes)) return null;
+  const d = k.diasRestantes;
+  if (d === 0) return 'Vence hoje';
+  if (d === 1) return 'Falta 1 dia para o vencimento';
+  if (d > 1) return `Faltam ${d} dias para o vencimento`;
+  return `Venceu há ${Math.abs(d)} ${Math.abs(d) === 1 ? 'dia' : 'dias'}`;
+}

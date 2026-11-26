@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { chamarApi } from '../api.js';
 import { formatarData } from '../lib/datas.js';
 import { formatarReais } from '../lib/dinheiro.js';
+import { Send } from 'lucide-react';
 import { Botao, Selo } from '../ui/blocos.jsx';
 import Modal from '../ui/Modal.jsx';
 import { renovacoesDe, separarCobrancas } from './ficha.js';
@@ -17,7 +18,7 @@ function Vazio({ children }) { return <p className="text-sm text-fg-muted">{chil
 
 // Detalhe de UM serviço (somente leitura; nada aqui pode ser apagado): resumo do contrato e, em abas, pagamentos, cobranças pendentes,
 // renovações, todas as cobranças e o histórico de alterações. Os dados de dinheiro só aparecem para quem tem permissão financeira.
-export default function DetalheServico({ servico: k, aoFechar }) {
+export default function DetalheServico({ servico: k, aoFechar, aoEnviarCobranca }) {
   const [historico, setHistorico] = useState(null);
   const [cobrancas, setCobrancas] = useState(null); // null = carregando; false = sem permissão
   const [erro, setErro] = useState('');
@@ -47,7 +48,7 @@ export default function DetalheServico({ servico: k, aoFechar }) {
   const st = rotuloStatus(k.status);
 
   return (
-    <Modal titulo={k.nomeServico} descricao="Contrato, pagamentos, cobranças pendentes e renovações deste serviço." aoFechar={fechar} largura="max-w-3xl" rodape={<Botao variante="neutro" onClick={fechar}>Fechar</Botao>}>
+    <Modal titulo={k.nomeServico} descricao="Contrato, pagamentos, cobranças pendentes e renovações deste serviço." aoFechar={fechar} largura="max-w-3xl" rodape={<>{aoEnviarCobranca && (k.status === 'ATIVA' || k.status === 'AGENDADA') && <Botao onClick={aoEnviarCobranca}><Send className="h-4 w-4" aria-hidden="true" />Enviar cobrança</Botao>}<Botao variante="neutro" onClick={fechar}>Fechar</Botao></>}>
       <dl className="mb-5 grid grid-cols-2 gap-4 rounded-xl border border-line bg-surface-2 p-4 text-sm sm:grid-cols-4">
         {[
           ['Valor', formatarReais(k.valorCentavos)], ['Início', dataOuTraco(k.inicio)], ['Próximo vencimento', dataOuTraco(k.proximoVencimento)],

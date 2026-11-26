@@ -257,7 +257,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
         </Modal>
       )}
 
-      {ficha && <FichaCliente cliente={ficha} aoFechar={() => setFicha(null)} aoGerenciarServicos={() => { setServicosDe(ficha); setFicha(null); }} />}
+      {ficha && <FichaCliente cliente={ficha} podeEnviar={podeEscrever} aoFechar={() => setFicha(null)} aoGerenciarServicos={() => { setServicosDe(ficha); setFicha(null); }} />}
 
       {detalhe && (
         <Modal titulo="Detalhes do cliente" aoFechar={() => setDetalhe(null)} rodape={<Botao variante="neutro" onClick={() => setDetalhe(null)}>Fechar</Botao>}>
