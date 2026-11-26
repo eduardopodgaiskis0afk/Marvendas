@@ -49,7 +49,7 @@ function Marca({ nome, recolhido }) {
   );
 }
 
-export default function Shell({ usuario, grupos, caminho, aoNavegar, aoSair, aoAlterarSenha, marca = 'Recarga', papelRotulo, prefixo = '', children }) {
+export default function Shell({ usuario, grupos, caminho, aoNavegar, aoSair, aoAlterarSenha, marca = 'Recarga', papelRotulo, prefixo = '', acoesTopo = null, children }) {
   const { tema, alternar } = useTema();
   const [recolhido, setRecolhido] = useState(lerRecolhido);
   const [gaveta, setGaveta] = useState(false);
@@ -119,6 +119,7 @@ export default function Shell({ usuario, grupos, caminho, aoNavegar, aoSair, aoA
             <kbd className="hidden rounded border border-line px-1.5 py-0.5 text-xs sm:inline">Ctrl+/</kbd>
           </button>
           <div className="ml-auto flex items-center gap-1">
+            {acoesTopo}
             <button type="button" onClick={alternar} aria-label={tema === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'} title={tema === 'dark' ? 'Tema claro' : 'Tema escuro'} className="rounded-lg p-2 text-fg-muted hover:bg-surface-2 hover:text-fg">
               {tema === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </button>

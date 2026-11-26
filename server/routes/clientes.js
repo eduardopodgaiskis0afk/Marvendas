@@ -4,6 +4,7 @@ import { normalizarContato } from '../lib/contato.js';
 import { calcularVencimento, dataValida, diferencaDias, hoje, novoVencimento } from '../lib/datas.js';
 import { montarRotasLote } from './clientes-lote.js';
 import { contratacaoDoCliente, espelharCliente } from '../lib/contratacoes.js';
+import { notificarRenovacao } from '../lib/notificacoes.js';
 import { lerContato, protegerContato, SQL_ANONIMIZAR } from '../lib/protecao-dados.js';
 
 // Valida o corpo de criação/edição. Devolve { dados } ou { erro }.
@@ -79,7 +80,7 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
   const produtoAtivo = db.prepare(
     'SELECT id, dias_validade FROM produtos WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL'
   );
-  const produtoDoDono = db.prepare('SELECT id, dias_validade, valor_centavos FROM produtos WHERE id = ? AND owner_id = ?');
+  const produtoDoDono = db.prepare('SELECT id, nome, dias_validade, valor_centavos FROM produtos WHERE id = ? AND owner_id = ?');
   const inserir = db.prepare(
     'INSERT INTO clientes (owner_id, nome, contato, contato_hash, produto_id, vencimento, notificacoes, telas, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
   );
@@ -202,9 +203,11 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
       const info = renovar.run(novo, req.clienteId, req.usuario.contaId, vencimentoAtual);
       if (info.changes === 0) { db.exec('ROLLBACK'); return jaMudou(); } // perdeu a corrida para outro pedido idêntico
       espelharCliente(db, cliente.id, agora, req.usuario.id); // a contratação-espelho acompanha a nova data
-      db.prepare(
+      const cobranca = db.prepare(
         "INSERT INTO cobrancas (owner_id, cliente_id, produto_id, contratacao_id, valor_centavos, vencimento_ref, estado, pago_em) VALUES (?, ?, ?, ?, ?, ?, 'PAGA', ?)"
       ).run(req.usuario.contaId, cliente.id, produto.id, contratacaoDoCliente(db, cliente.id), produto.valor_centavos, vencimentoAtual, agora.toISOString());
+      // aviso no painel, na MESMA transação: se o pagamento desfaz, ele some junto
+      notificarRenovacao(db, { dono: req.usuario.contaId, clienteId: cliente.id, cobrancaId: Number(cobranca.lastInsertRowid), servico: produto.nome, valorCentavos: produto.valor_centavos, pagoEm: agora, vencimentoRef: vencimentoAtual, vencimentoNovo: novo, origem: 'MANUAL' });
       db.exec('COMMIT');
     } catch (e) {
       db.exec('ROLLBACK');

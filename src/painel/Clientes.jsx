@@ -10,6 +10,7 @@ import Modal from '../ui/Modal.jsx';
 import { useToast } from '../ui/toast.js';
 import { clienteDaApi } from './adaptadores.js';
 import ImportarClientes from './ImportarClientes.jsx';
+import { avisarNotificacoes } from './notificacoes-evento.js';
 import Servicos from './Servicos.jsx';
 
 const validarEmail = (valor) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
@@ -113,6 +114,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
       const novo = clienteDaApi(atualizado);
       definirClientes((atual) => atual.map((c) => (c.id === novo.id ? novo : c)));
     }
+    if (ok) avisarNotificacoes();
     if (ok) avisar(`Cliente renovado até ${formatarData(clienteDaApi(dados).dataVencimento)}.`, 'sucesso');
     else avisar(dados?.erro || 'Não foi possível renovar o cliente.', 'erro');
   };

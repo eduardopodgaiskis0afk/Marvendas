@@ -11,6 +11,7 @@ import AcaoServico from './AcaoServico.jsx';
 import AdicionarServico from './AdicionarServico.jsx';
 import DetalheServico from './DetalheServico.jsx';
 import EditarServico from './EditarServico.jsx';
+import { avisarNotificacoes } from './notificacoes-evento.js';
 import { resumoDaRecorrencia, rotuloStatus } from './servicos.js';
 
 function SeloProximo({ k }) {
@@ -70,6 +71,7 @@ export default function Servicos({ cliente, produtos, podeEscrever, aoVoltar }) 
     setModal(null);
     if (ok) {
       trocar(dados.contratacao);
+      avisarNotificacoes();
       avisar(dados.contratacao.proximoVencimento ? `Pagamento registrado. Próximo vencimento: ${formatarData(dados.contratacao.proximoVencimento)}.` : 'Pagamento registrado. O serviço foi encerrado.', 'sucesso');
     } else {
       if (status === 409 && dados?.contratacao) trocar(dados.contratacao);

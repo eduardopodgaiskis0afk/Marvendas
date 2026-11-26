@@ -13,9 +13,10 @@ export const PERMISSOES = Object.freeze({
     'contratacoes:ler', 'contratacoes:escrever',
     'templates:gerenciar', // modelos de mensagem da empresa: só o admin
     'config:gerenciar', // configurações da empresa (dados, logos, pagamento): só o admin
+    'notificacoes:ler', 'notificacoes:marcar',
   ]),
   // Operador: consulta e cobrança (renovar). Não cadastra/edita/exclui nada nem gerencia a equipe.
-  operador: new Set(['produtos:ler', 'clientes:ler', 'clientes:renovar', 'dashboard:ler', 'contratacoes:ler']), // vê contadores, nunca dinheiro
+  operador: new Set(['produtos:ler', 'clientes:ler', 'clientes:renovar', 'dashboard:ler', 'contratacoes:ler', 'notificacoes:ler', 'notificacoes:marcar']), // vê contadores, nunca dinheiro
 });
 
 export function pode(papel, permissao) {

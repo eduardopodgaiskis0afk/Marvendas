@@ -235,7 +235,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Aceite:* dados da empresa, logos claro/escuro e favicon (mesmo upload seguro), formato de data, pagamento via **cofre** (campo em branco = manter; nunca devolvido), chave PIX manual, URL de webhook com segredo por conta, status das integrações.
   - Dependências: T16, T26 · Arquivos: `server/routes/config.js`, `src/pages/main/Configuracoes.jsx`
 
-- [ ] **T29: Notificações no painel (estruturadas)** (M)
+- [x] **T29: Notificações no painel (estruturadas)** (M)
+  - *Feito (26/11/2026):* migração 018 (`notificacoes_painel`: só JSON de fatos, uma por cobrança, gatilho de empresa); `lib/notificacoes.js` (enquadramento antecipada/no vencimento/em atraso no fuso da empresa, texto com dia da semana, data e hora); geradas dentro da transação de `renovar` (cadastro) e de registrar pagamento do serviço; rotas `GET /api/notificacoes`, `/contagem`, `POST /:id/lida`, `/lidas` (admin e operador; operador sem dinheiro); nome lido do cadastro (anonimizado some); sino com contador e tela Notificações; vale também no ambiente de uso próprio do Super ADM (mesmo painel). Mutação 8/9 (1 equivalente). **Ficam para a Fase 5:** os tipos PAGAMENTO_DIVERGENTE e PAGAMENTO_SEM_RENOVACAO (já aceitos no banco e no texto) só serão gerados pelo webhook.
   - *Aceite:* tabela `notificacoes_painel` com `dados` JSON (sem texto livre), sino com não lidas, tela e marcar como lida; renderização com **dia da semana, data e hora em `America/Sao_Paulo`** e tipo antecipada/no vencimento/em atraso; disponível também no ambiente de uso próprio do Super ADM.
   - Dependências: T23 · Arquivos: `server/routes/notificacoes.js`, `server/lib/notificacoes.js`, `src/components/Notificacoes.jsx`
 

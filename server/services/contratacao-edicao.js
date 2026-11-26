@@ -1,6 +1,7 @@
 import { hoje } from '../lib/datas.js';
 import { POLITICAS, proximoAposPagamento, validarRegra } from '../lib/recorrencia.js';
 import { consumirAjuste, dadosDoCiclo } from './cobranca-ciclo.js';
+import { notificarRenovacao } from '../lib/notificacoes.js';
 import { VALOR_MAX, dataNoIntervalo, inteiro, lerAvisos } from './contratacoes.js';
 
 // Alterar / suspender / reativar / cancelar uma contratação (S4). Regras que valem em TODAS as operações:
@@ -297,14 +298,18 @@ export function criarEdicaoContratacoes(db) {
         if (!gravar(k, { proximo_vencimento: proximo, status: proximo === null ? 'ENCERRADA' : 'ATIVA' })) return falha(409, 'Este serviço foi alterado por outra pessoa. Os dados foram atualizados.', porId.get(k.id, dono));
         const em = agora.toISOString();
         let cobrancaId;
+        let valorPago;
         if (pend) {
           marcarPaga.run(em, pend.id);
           cobrancaId = pend.id;
+          valorPago = pend.valor_centavos;
         } else {
           const d = dadosDoCiclo(db, k, ref);
           cobrancaId = Number(inserirPaga.run(k.owner_id, k.cliente_id, k.produto_id, k.id, d.valor, ref, d.periodoInicio, d.periodoFim, d.ciclo, em).lastInsertRowid);
           if (d.ajusteId) consumirAjuste(db, d.ajusteId, agora, cobrancaId);
+          valorPago = d.valor;
         }
+        notificarRenovacao(db, { dono: k.owner_id, clienteId: k.cliente_id, cobrancaId, servico: k.nome_servico, valorCentavos: valorPago, pagoEm: agora, vencimentoRef: ref, vencimentoNovo: proximo, origem: 'MANUAL' });
         hist.run(k.owner_id, k.id, usuarioId, em, 'RENOVADA', 'proximo_vencimento', ref, proximo, null, 'Pagamento registrado');
         if (proximo === null) hist.run(k.owner_id, k.id, usuarioId, em, 'ENCERRADA', 'status', 'ATIVA', 'ENCERRADA', null, 'Último pagamento');
         return { k: porId.get(k.id, dono), cobranca: { acao: 'paga', id: cobrancaId } };

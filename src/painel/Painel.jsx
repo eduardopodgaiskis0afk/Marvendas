@@ -13,7 +13,9 @@ import Dashboard from './Dashboard.jsx';
 import Despesas from './Despesas.jsx';
 import EmBreve from './EmBreve.jsx';
 import { itemDoCaminho, itensVisiveis } from './menu.js';
+import Notificacoes from './Notificacoes.jsx';
 import Planos from './Planos.jsx';
+import Sino from './Sino.jsx';
 import Templates from './Templates.jsx';
 
 // Painel (layout ÚNICO para revendedor e Super Admin). O Super Admin recebe `menuExtra` (seção Plataforma, vinda do
@@ -68,6 +70,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   } else if (item.id === 'dashboard') tela = <Dashboard clientes={clientes} produtos={produtos} usuario={usuario} />;
   else if (item.id === 'clientes') tela = <Clientes clientes={clientes} definirClientes={setClientes} produtos={produtos} usuario={usuario} erroCarga={erroClientes} podeEscrever={podeEscrever} />;
   else if (item.id === 'despesas') tela = <Despesas />;
+  else if (item.id === 'notificacoes') tela = <Notificacoes />;
   else if (item.id === 'configuracoes') tela = <Configuracoes />;
   else if (item.id === 'templates') tela = <Templates produtos={produtos} />;
   else if (item.id === 'planos') tela = <Planos produtos={produtos} definirProdutos={setProdutos} clientes={clientes} erroCarga={erroProdutos} podeEscrever={podeEscrever} />;
@@ -77,7 +80,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
     <ToastProvider>
       <Shell
         usuario={usuario} grupos={grupos} caminho={item?.caminho ?? caminho} aoNavegar={irPara} aoSair={aoSair}
-        prefixo={prefixo} aoAlterarSenha={() => setAlterandoSenha(true)} papelRotulo={papelRotulo ?? (usuario?.papel === 'operador' ? 'Operador' : 'Administrador')}
+        prefixo={prefixo} acoesTopo={<Sino />} aoAlterarSenha={() => setAlterandoSenha(true)} papelRotulo={papelRotulo ?? (usuario?.papel === 'operador' ? 'Operador' : 'Administrador')}
       >
         {tela}
       </Shell>
