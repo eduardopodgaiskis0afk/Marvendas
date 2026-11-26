@@ -29,11 +29,12 @@ Plano e decisões em `tasks/plan-atualizacao.md`. Cada tarefa termina com: teste
 
 ## Fase B — Clientes
 
-- [ ] **U4 · Limite de telas no plano** (M)
+- [x] **U4 · Limite de telas no plano** (M)
   - *Aceite:* campo opcional "Limite de telas" no plano (vazio = sem limite; planos existentes ficam sem limite, nenhum valor alterado); criar/editar cliente com `telas` acima do limite do plano é recusado no **servidor** (mensagem clara com o limite) e a tela mostra o limite; trocar de plano valida de novo; clientes já cadastrados acima de um limite novo **não** são alterados (a validação roda só quando o campo `telas` ou o plano muda).
   - *Verificação:* testes de borda (igual ao limite, +1, vazio, plano sem limite, trocar plano, importação CSV respeita o limite, outra empresa), migração preserva dados.
   - *Arquivos:* migração `produtos.limite_telas`, `server/routes/produtos.js`, `server/routes/clientes.js`, `clientes-lote.js`, `Planos.jsx`, `Clientes.jsx`.
   - *Dependências:* U1.
+  - ✔ Feito (26/11/2026): privado migração 026 (`produtos.limite_telas` NULL = sem limite, nenhum plano existente muda; gatilhos `clientes_telas_limite_ins/upd` — o de edição só dispara quando telas ou plano MUDAM). Servidor: `limiteTelas` no plano (1–99, ausente na edição = mantém, null = remove), 400 `LIMITE_TELAS` com o limite na mensagem ao criar/editar cliente e linha inválida na importação CSV; baixar o limite devolve `clientesAcimaDoLimite` e não altera ninguém. Front: campo no plano, coluna 'Limite de telas', dica e `max` no cadastro do cliente. 7 testes novos; 621 verdes (1 teste antigo atualizado para o campo novo); mutação: 9, sobreviventes equivalentes (gatilho do banco cobre a checagem de troca de plano; contagem com limite nulo). Conferido no navegador: limite 2 salvo e mostrado; 3 telas barrado; 2 telas salvo. **Interpretação:** limite por PLANO do cliente (não por empresa).
 
 - [ ] **U5 · Ficha individual do cliente e dos serviços** (M)
   - *Aceite:* clicar no **nome** do cliente abre a ficha com nome, WhatsApp, nº de serviços e status; seção **Serviços contratados** lista todos (nome, valor, vencimento, recorrência, status) sem misturar valores/vencimentos/pagamentos; cada serviço abre os detalhes: nome, valor, início, próximo vencimento, validade, recorrência, status, **histórico de pagamentos, cobranças pendentes, histórico de renovações**. Cliente com 3+ serviços funciona. Reaproveitar o que já existe (`Servicos`, `DetalheServico`); acrescentar só o que faltar.

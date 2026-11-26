@@ -10,7 +10,7 @@ const DIAS_MAX = 3650;
 // Valida o corpo de criação/edição. Devolve { dados } ou { erro }.
 // O servidor é quem decide: o front só ajuda o usuário a digitar.
 export function validarProduto(corpo) {
-  const { nome, valorCentavos, diasValidade = null } = corpo ?? {};
+  const { nome, valorCentavos, diasValidade = null, limiteTelas } = corpo ?? {};
 
   if (typeof nome !== 'string' || nome.trim().length === 0 || nome.trim().length > 80) {
     return { erro: 'Informe o nome do produto (até 80 caracteres).' };
@@ -21,9 +21,13 @@ export function validarProduto(corpo) {
   if (diasValidade !== null && (!Number.isSafeInteger(diasValidade) || diasValidade < 1 || diasValidade > DIAS_MAX)) {
     return { erro: 'Os dias de validade devem ser um número inteiro entre 1 e 3650.' };
   }
+  // Limite de telas por plano: ausente = NÃO mexe (na edição mantém o que existe); null = sem limite; inteiro de 1 a 99.
+  if (limiteTelas !== undefined && limiteTelas !== null && (!Number.isSafeInteger(limiteTelas) || limiteTelas < 1 || limiteTelas > 99)) {
+    return { erro: 'O limite de telas deve ser um número inteiro de 1 a 99 (ou vazio para sem limite).' };
+  }
   const padroes = lerPadroes(corpo);
   if (padroes.erro) return { erro: padroes.erro };
-  return { dados: { nome: nome.trim(), valorCentavos, diasValidade, ...padroes.padroes } };
+  return { dados: { nome: nome.trim(), valorCentavos, diasValidade, limiteTelas, ...padroes.padroes } };
 }
 
 // Padrões de recorrência do plano-modelo (opcionais). Só PREENCHEM serviços novos; nunca alteram os que já existem.
@@ -54,6 +58,7 @@ const paraApi = (linha, verDinheiro = true) => ({
   modalidadePadrao: linha.modalidade_padrao,
   diaFixoPadrao: linha.dia_fixo_padrao,
   intervaloPadrao: linha.intervalo_padrao,
+  limiteTelas: linha.limite_telas,
   temImagem: linha.imagem_arquivo_id !== null,
   clientes: linha.clientes,
   ...(verDinheiro && { receitaCentavos: linha.receita_centavos }),
@@ -82,11 +87,12 @@ export function rotasProdutos(db, sessoes) {
     try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
   };
   const inserir = db.prepare(
-    'INSERT INTO produtos (owner_id, nome, valor_centavos, dias_validade, modalidade_padrao, dia_fixo_padrao, intervalo_padrao) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO produtos (owner_id, nome, valor_centavos, dias_validade, modalidade_padrao, dia_fixo_padrao, intervalo_padrao, limite_telas) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
   );
   const atualizar = db.prepare(
-    'UPDATE produtos SET nome = ?, valor_centavos = ?, dias_validade = ?, modalidade_padrao = ?, dia_fixo_padrao = ?, intervalo_padrao = ? WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL'
+    'UPDATE produtos SET nome = ?, valor_centavos = ?, dias_validade = ?, modalidade_padrao = ?, dia_fixo_padrao = ?, intervalo_padrao = ?, limite_telas = ? WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL'
   );
+  const contarAcima = db.prepare('SELECT COUNT(*) AS n FROM clientes WHERE produto_id = ? AND owner_id = ? AND excluido_em IS NULL AND telas > ?');
   const arquivar = db.prepare(
     "UPDATE produtos SET arquivado_em = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL"
   );
@@ -106,16 +112,22 @@ export function rotasProdutos(db, sessoes) {
   router.post('/', exigirPermissao('produtos:escrever'), (req, res) => {
     const { dados, erro } = validarProduto(req.body);
     if (erro) return res.status(400).json({ erro });
-    const info = inserir.run(req.usuario.contaId, dados.nome, dados.valorCentavos, dados.diasValidade, dados.modalidadePadrao, dados.diaFixoPadrao, dados.intervaloPadrao);
+    const info = inserir.run(req.usuario.contaId, dados.nome, dados.valorCentavos, dados.diasValidade, dados.modalidadePadrao, dados.diaFixoPadrao, dados.intervaloPadrao, dados.limiteTelas ?? null);
     return res.status(201).json(paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId), true));
   });
 
   router.put('/:id', exigirPermissao('produtos:escrever'), (req, res) => {
     const { dados, erro } = validarProduto(req.body);
     if (erro) return res.status(400).json({ erro });
-    const info = atualizar.run(dados.nome, dados.valorCentavos, dados.diasValidade, dados.modalidadePadrao, dados.diaFixoPadrao, dados.intervaloPadrao, req.produtoId, req.usuario.contaId);
+    const atual = buscar.get(req.produtoId, req.usuario.contaId);
+    if (!atual) return res.status(404).json({ erro: 'Produto não encontrado.' });
+    // limite de telas: quem não manda o campo NÃO muda o limite que já existe
+    const limite = dados.limiteTelas === undefined ? atual.limite_telas : dados.limiteTelas;
+    const info = atualizar.run(dados.nome, dados.valorCentavos, dados.diasValidade, dados.modalidadePadrao, dados.diaFixoPadrao, dados.intervaloPadrao, limite, req.produtoId, req.usuario.contaId);
     if (info.changes === 0) return res.status(404).json({ erro: 'Produto não encontrado.' });
-    return res.json(paraApi(buscar.get(req.produtoId, req.usuario.contaId), true));
+    // baixar o limite NÃO mexe em clientes existentes: só avisa quantos ficaram acima dele
+    const acima = limite === null ? 0 : Number(contarAcima.get(req.produtoId, req.usuario.contaId, limite).n);
+    return res.json({ ...paraApi(buscar.get(req.produtoId, req.usuario.contaId), true), clientesAcimaDoLimite: acima });
   });
 
   router.delete('/:id', exigirPermissao('produtos:escrever'), (req, res) => {

@@ -11,6 +11,7 @@ export function produtoDaApi(p) {
     modalidadePadrao: p.modalidadePadrao ?? null,
     diaFixoPadrao: p.diaFixoPadrao ?? null,
     intervaloPadrao: p.intervaloPadrao ?? null,
+    limiteTelas: p.limiteTelas ?? null, // vazio = sem limite de telas
     temImagem: p.temImagem === true,
     receitaCentavos: p.receitaCentavos ?? null, // só o admin recebe dinheiro
   };

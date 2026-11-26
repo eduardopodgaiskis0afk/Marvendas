@@ -18,7 +18,7 @@ function dataDoCsv(t) {
 }
 
 export function montarRotasLote(router, { db, cripto, relogio, validarCliente, listar, inserir, excluir, aoMudarClientes }) {
-  const produtosAtivos = db.prepare('SELECT id, nome, dias_validade FROM produtos WHERE owner_id = ? AND arquivado_em IS NULL ORDER BY id');
+  const produtosAtivos = db.prepare('SELECT id, nome, dias_validade, limite_telas FROM produtos WHERE owner_id = ? AND arquivado_em IS NULL ORDER BY id');
   const nomesProdutos = db.prepare('SELECT id, nome FROM produtos WHERE owner_id = ?');
   const contatoExiste = db.prepare('SELECT 1 FROM clientes WHERE owner_id = ? AND contato_hash = ? AND excluido_em IS NULL LIMIT 1');
   const transacao = (fn) => {
@@ -55,6 +55,7 @@ export function montarRotasLote(router, { db, cripto, relogio, validarCliente, l
       if (erro) return falha(erro);
       const plano = planos.get(semAcento(celula(l, 'plano')));
       if (!plano) return falha('Plano não encontrado.');
+      if (v.telas != null && plano.limite_telas != null && v.telas > plano.limite_telas) return falha(`O plano ${plano.nome} permite até ${plano.limite_telas} ${plano.limite_telas === 1 ? 'tela' : 'telas'}.`);
       const bruta = dataDoCsv(celula(l, 'vencimento'));
       if (bruta !== '' && !dataValida(bruta)) return falha('Vencimento inválido (use AAAA-MM-DD ou DD/MM/AAAA).');
       const nt = semAcento(celula(l, 'notificacoes'));

@@ -57,6 +57,7 @@ export function traduzirErroAssinatura(e, db, dono) {
     const emUso = clientesEmUso(db, dono);
     return { status: 409, corpo: { erro: `Limite de clientes atingido (${emUso} de ${a?.limite ?? emUso}). Fale com o suporte para ampliar o seu limite.`, codigo: 'LIMITE_CLIENTES', limite: a?.limite ?? null, emUso } };
   }
+  if (m.includes('telas acima do limite')) return { status: 400, corpo: { erro: 'O número de telas passa do limite do plano.', codigo: 'LIMITE_TELAS' } };
   if (m.includes('assinatura inativa')) return { status: 402, corpo: { erro: 'A assinatura desta conta não está ativa. Renove para voltar a usar.', codigo: 'ASSINATURA_INATIVA' } };
   return null;
 }

@@ -39,6 +39,7 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
   const [modPadrao, setModPadrao] = useState('');
   const [diaPadrao, setDiaPadrao] = useState('');
   const [intPadrao, setIntPadrao] = useState('');
+  const [limiteTelas, setLimiteTelas] = useState('');
   const [arquivo, setArquivo] = useState(null);
   const [previa, setPrevia] = useState('');
   const [removerImagem, setRemoverImagem] = useState(false);
@@ -48,11 +49,11 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
   const [excluindo, setExcluindo] = useState(false);
 
   const limparPrevia = () => { if (previa) URL.revokeObjectURL(previa); setPrevia(''); };
-  const fechar = () => { setAberto(false); setEditando(null); setNome(''); setValor(''); setComValidade(false); setDiasValidade(''); setModPadrao(''); setDiaPadrao(''); setIntPadrao(''); setArquivo(null); limparPrevia(); setRemoverImagem(false); setErro(''); };
+  const fechar = () => { setAberto(false); setEditando(null); setNome(''); setValor(''); setComValidade(false); setDiasValidade(''); setModPadrao(''); setDiaPadrao(''); setIntPadrao(''); setLimiteTelas(''); setArquivo(null); limparPrevia(); setRemoverImagem(false); setErro(''); };
   const abrirNovo = () => { fechar(); setAberto(true); };
   const abrirEdicao = (p) => {
     fechar();
-    setEditando(p); setNome(p.nome); setValor(p.valor.toFixed(2).replace('.', ',')); setComValidade(p.comValidade); setDiasValidade(p.diasValidade ?? ''); setModPadrao(p.modalidadePadrao ?? ''); setDiaPadrao(p.diaFixoPadrao ?? ''); setIntPadrao(p.intervaloPadrao ?? ''); setAberto(true);
+    setEditando(p); setNome(p.nome); setValor(p.valor.toFixed(2).replace('.', ',')); setComValidade(p.comValidade); setDiasValidade(p.diasValidade ?? ''); setModPadrao(p.modalidadePadrao ?? ''); setDiaPadrao(p.diaFixoPadrao ?? ''); setLimiteTelas(p.limiteTelas ?? ''); setIntPadrao(p.intervaloPadrao ?? ''); setAberto(true);
   };
 
   const escolherImagem = (e) => {
@@ -72,6 +73,8 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
     const valorCentavos = reaisParaCentavos(valor);
     if (valorCentavos === null) return setErro('Informe um valor válido, como 29,90.');
     if (comValidade && (!diasValidade || parseInt(diasValidade, 10) <= 0)) return setErro('Informe a quantidade de dias de validade.');
+    const limite = String(limiteTelas).trim() === '' ? null : Number(limiteTelas);
+    if (limite !== null && (!Number.isInteger(limite) || limite < 1 || limite > 99)) return setErro('O limite de telas deve ser um número de 1 a 99 (ou vazio para sem limite).');
 
     const usaDia = modPadrao === 'DATA_FIXA_MENSAL' || modPadrao === 'INTERVALO_MESES';
     const usaInt = modPadrao === 'INTERVALO_DIAS' || modPadrao === 'INTERVALO_MESES';
@@ -81,7 +84,7 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
     const { ok, dados } = await chamarApi(editando ? `/api/produtos/${editando.id}` : '/api/produtos', {
       metodo: editando ? 'PUT' : 'POST',
       corpo: {
-        nome: nome.trim(), valorCentavos, diasValidade: comValidade ? parseInt(diasValidade, 10) : null,
+        nome: nome.trim(), valorCentavos, diasValidade: comValidade ? parseInt(diasValidade, 10) : null, limiteTelas: limite,
         ...(modPadrao && { modalidadePadrao: modPadrao, ...(usaDia && diaPadrao !== '' && { diaFixoPadrao: Number(diaPadrao) }), ...(usaInt && { intervaloPadrao: Number(intPadrao) }) }),
       },
     });
@@ -99,6 +102,7 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
     setSalvando(false);
     definirProdutos((atual) => (editando ? atual.map((p) => (p.id === salvo.id ? salvo : p)) : [salvo, ...atual]));
     if (aviso) avisar(`Plano salvo, mas a imagem não foi enviada: ${aviso}`, 'erro'); else avisar(editando ? 'Plano atualizado.' : 'Plano criado.', 'sucesso');
+    if (dados.clientesAcimaDoLimite > 0) avisar(`${dados.clientesAcimaDoLimite} cliente(s) deste plano já têm mais telas que o novo limite. Eles não foram alterados.`, 'info');
     return fechar();
   };
 
@@ -120,6 +124,7 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
     { id: 'nome', rotulo: 'Nome', valor: (p) => p.nome, render: (p) => <span className="font-medium">{p.nome}</span> },
     { id: 'preco', rotulo: 'Preço', valor: (p) => p.valor, render: (p) => formatarReais(Math.round(p.valor * 100)) },
     { id: 'duracao', rotulo: 'Duração', valor: (p) => p.diasValidade, render: (p) => (p.comValidade ? `${p.diasValidade} dias` : <Selo>Sem validade</Selo>) },
+    { id: 'telas', rotulo: 'Limite de telas', valor: (p) => p.limiteTelas ?? 0, render: (p) => (p.limiteTelas === null ? <span className="text-fg-subtle">Sem limite</span> : p.limiteTelas), alinhar: 'right' },
     { id: 'clientes', rotulo: 'Clientes', valor: usoDoPlano, render: usoDoPlano, alinhar: 'right' },
     ...(temReceita ? [{ id: 'receita', rotulo: 'Receita', valor: (p) => p.receitaCentavos ?? 0, render: (p) => formatarReais(p.receitaCentavos ?? 0), alinhar: 'right' }] : []),
   ];
@@ -151,6 +156,7 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
               Este plano tem validade (renova a cada período)
             </label>
             {comValidade && <Campo id="plano-dias" rotulo="Validade em dias" type="number" min="1" value={diasValidade} onChange={(e) => setDiasValidade(e.target.value)} placeholder="30" />}
+            <Campo id="plano-telas" rotulo="Limite de telas (opcional)" type="number" min="1" max="99" value={limiteTelas} onChange={(e) => setLimiteTelas(e.target.value)} placeholder="Sem limite" ajuda="Quantas telas cada cliente deste plano pode ter. Vazio = sem limite. Baixar o limite não altera clientes que já existem." />
             <fieldset className="rounded-xl border border-line p-4">
               <legend className="px-1 text-sm font-medium text-fg">Recorrência padrão (opcional)</legend>
               <p className="mb-3 text-xs text-fg-subtle">Só preenche serviços novos deste plano. Cada cliente pode mudar, e mudar aqui não altera serviços já criados.</p>

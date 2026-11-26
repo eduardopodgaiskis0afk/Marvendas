@@ -66,6 +66,10 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   const abrirEdicao = (c) => { setEditandoId(c.id); setNome(c.nome); setContato(formatarContato(c.contato)); setProdutoId(c.produtoId); setVencimento(c.dataVencimento ?? ''); setNotificacoes(c.notificacoes); setTelas(c.telas ?? ''); setNotas(c.notas ?? ''); setErro(''); setFormAberto(true); };
   const fecharForm = () => { setFormAberto(false); setErro(''); };
 
+  // limite de telas do plano escolhido (null = sem limite): vem do plano; o servidor é quem decide
+  const planoEscolhido = produtos.find((p) => p.id === produtoId);
+  const limiteDoPlano = planoEscolhido?.limiteTelas ?? null;
+
   const salvar = async (evento) => {
     evento.preventDefault();
     if (salvando) return;
@@ -74,6 +78,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
     if (!produtoId) return setErro('Selecione um plano.');
     const nTelas = telas === '' ? null : Number(telas);
     if (nTelas !== null && (!Number.isInteger(nTelas) || nTelas < 1 || nTelas > 99)) return setErro('O número de telas deve ficar entre 1 e 99.');
+    if (nTelas !== null && limiteDoPlano !== null && nTelas > limiteDoPlano) return setErro(`O plano ${planoEscolhido.nome} permite até ${limiteDoPlano} ${limiteDoPlano === 1 ? 'tela' : 'telas'}.`); // o servidor confere de novo
 
     setSalvando(true);
     setErro('');
@@ -235,7 +240,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Campo id="cli-venc" rotulo="Vencimento" type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} ajuda="Opcional." />
-              <Campo id="cli-telas" rotulo="Nº de telas" type="number" min="1" max="99" value={telas} onChange={(e) => setTelas(e.target.value)} ajuda="Opcional." />
+              <Campo id="cli-telas" rotulo="Nº de telas" type="number" min="1" max={limiteDoPlano ?? 99} value={telas} onChange={(e) => setTelas(e.target.value)} ajuda={limiteDoPlano === null ? 'Opcional.' : `Opcional. O plano ${planoEscolhido.nome} permite até ${limiteDoPlano}.`} />
             </div>
             <label className="flex items-center gap-2 text-sm text-fg">
               <input type="checkbox" checked={notificacoes} onChange={(e) => setNotificacoes(e.target.checked)} className="h-4 w-4 accent-[rgb(var(--primary))]" />

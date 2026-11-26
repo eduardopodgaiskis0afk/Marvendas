@@ -41,6 +41,11 @@ const paraIso = (s) => (s ? `${s.replace(' ', 'T')}Z` : null);
 // Toda query filtra por owner_id (= a CONTA do usuário logado). O contato é guardado CIFRADO e só
 // é decifrado aqui, na saída. "Remover" é exclusão lógica (excluido_em); a anonimização apaga os dados
 // pessoais de verdade (a pedido do titular ou automaticamente pela política de retenção).
+// Limite de telas do plano (null = sem limite). Devolve o corpo do erro 400 ou null.
+const telasAcimaDoLimite = (plano, telas) => (telas !== null && telas !== undefined && plano?.limite_telas !== null && plano?.limite_telas !== undefined && telas > plano.limite_telas
+  ? { erro: `O plano ${plano.nome} permite até ${plano.limite_telas} ${plano.limite_telas === 1 ? 'tela' : 'telas'}.`, codigo: 'LIMITE_TELAS', limite: plano.limite_telas }
+  : null);
+
 export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto, logger, aoMudarClientes = () => {} }) {
   const router = express.Router();
   router.use(sessoes.exigirLogin);
@@ -79,9 +84,9 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
   // Mesmo contato na MESMA empresa: só avisa (a pessoa pode ter dois serviços ou ser outra com o mesmo número). Nunca mescla.
   const mesmoContato = db.prepare('SELECT id, nome FROM clientes WHERE owner_id = ? AND contato_hash = ? AND excluido_em IS NULL AND anonimizado_em IS NULL ORDER BY id LIMIT 5');
   const produtoAtivo = db.prepare(
-    'SELECT id, dias_validade FROM produtos WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL'
+    'SELECT id, nome, dias_validade, limite_telas FROM produtos WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL'
   );
-  const produtoDoDono = db.prepare('SELECT id, nome, dias_validade, valor_centavos FROM produtos WHERE id = ? AND owner_id = ?');
+  const produtoDoDono = db.prepare('SELECT id, nome, dias_validade, valor_centavos, limite_telas FROM produtos WHERE id = ? AND owner_id = ?');
   const inserir = db.prepare(
     'INSERT INTO clientes (owner_id, nome, contato, contato_hash, produto_id, vencimento, notificacoes, telas, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
   );
@@ -128,6 +133,8 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     // O produto precisa ser do próprio usuário e estar ativo
     const produto = produtoAtivo.get(dados.produtoId, req.usuario.contaId);
     if (!produto) return res.status(400).json({ erro: 'Produto inválido.' });
+    const acima = telasAcimaDoLimite(produto, dados.telas);
+    if (acima) return res.status(400).json(acima);
 
     // O servidor calcula o vencimento; o cliente HTTP nunca envia a data
     // (o admin pode informar um vencimento; sem ele, o servidor calcula pelo plano)
@@ -155,25 +162,40 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     if (!atual) return res.status(404).json({ erro: 'Cliente não encontrado.' });
 
     let vencimento = atual.vencimento;
+    let planoDoCliente;
     if (dados.produtoId !== atual.produto_id) {
       // Trocou de produto: precisa ser do usuário e estar ativo; o vencimento recomeça de hoje
       const produto = produtoAtivo.get(dados.produtoId, req.usuario.contaId);
       if (!produto) return res.status(400).json({ erro: 'Produto inválido.' });
+      planoDoCliente = produto;
       vencimento = calcularVencimento(produto.dias_validade, relogio());
-    } else if (!produtoDoDono.get(dados.produtoId, req.usuario.contaId)) {
-      return res.status(400).json({ erro: 'Produto inválido.' });
+    } else {
+      planoDoCliente = produtoDoDono.get(dados.produtoId, req.usuario.contaId);
+      if (!planoDoCliente) return res.status(400).json({ erro: 'Produto inválido.' });
+    }
+    // limite de telas do plano: só confere quando o valor de telas ou o plano MUDAM (cliente antigo acima do limite segue editável)
+    const telasFinais = dados.telas === undefined ? atual.telas : dados.telas;
+    if (telasFinais !== atual.telas || dados.produtoId !== atual.produto_id) {
+      const acima = telasAcimaDoLimite(planoDoCliente, telasFinais);
+      if (acima) return res.status(400).json(acima);
     }
     // (mesmo produto, mesmo arquivado: mantém o vencimento e deixa editar nome/contato)
     if (dados.vencimento) vencimento = dados.vencimento;
 
     const { contato, contatoHash } = protegerContato(cripto, dados.contato, req.usuario.contaId);
-    atualizar.run(
-      dados.nome, contato, contatoHash, dados.produtoId, vencimento,
-      dados.notificacoes === undefined ? atual.notificacoes : (dados.notificacoes ? 1 : 0),
-      dados.telas === undefined ? atual.telas : dados.telas,
-      dados.notas === undefined ? atual.notas : dados.notas,
-      req.clienteId, req.usuario.contaId,
-    );
+    try {
+      atualizar.run(
+        dados.nome, contato, contatoHash, dados.produtoId, vencimento,
+        dados.notificacoes === undefined ? atual.notificacoes : (dados.notificacoes ? 1 : 0),
+        dados.telas === undefined ? atual.telas : dados.telas,
+        dados.notas === undefined ? atual.notas : dados.notas,
+        req.clienteId, req.usuario.contaId,
+      );
+    } catch (e) {
+      const t = traduzirErroAssinatura(e, db, req.usuario.contaId); // gatilho de telas do plano (corrida)
+      if (t) return res.status(t.status).json(t.corpo);
+      throw e;
+    }
     espelharCliente(db, req.clienteId, relogio(), req.usuario.id);
     return res.json(paraApi(buscar.get(req.clienteId, req.usuario.contaId), hoje(relogio())));
   });
