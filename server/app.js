@@ -16,6 +16,8 @@ import { rotasTemplates } from './routes/templates.js';
 import { rotasConfig } from './routes/config.js';
 import { rotasNotificacoes } from './routes/notificacoes.js';
 import { rotasCobrancas } from './routes/cobrancas.js';
+import { rotasWhatsapp } from './routes/whatsapp.js';
+import { criarMockProvider } from './lib/whatsapp/mock.js';
 import { criarEmailNulo } from './lib/email.js';
 import { validarNovaConta, EMAIL_MAX, SENHA_MAX_BYTES } from './lib/conta.js';
 import { criarCripto, chavesDoAmbiente } from './lib/cripto.js';
@@ -48,6 +50,7 @@ export function criarApp({
   cofre,                  // cofre de credenciais (lib/cofre.js); sem ele a rota nem existe
   testadores = {},        // { tipo: async (segredo) => ({ ok }) }: testes de conexão por tipo de credencial
   ponte,                  // ponte de identidade do Super ADM (lib/ponte.js); sem ela a rota nem existe
+  provedoresWhatsapp,     // { MOCK, EVOLUTION... } (lib/whatsapp); padrão: só o provedor de simulação
   // Trabalho que não pode atrasar a resposta (envio de e-mail): roda depois de responder. Injetável nos testes.
   agendar = (tarefa) => { setImmediate(() => { Promise.resolve().then(tarefa).catch((e) => registrarErro(e)); }); },
 }) {
@@ -200,6 +203,7 @@ export function criarApp({
   app.use('/api/clientes', rotasClientes(db, sessoes, { relogio, cripto, logger, aoMudarClientes }));
   app.use('/api', rotasContratacoes(db, sessoes, { relogio }));
   app.use('/api/templates', rotasTemplates(db, sessoes));
+  app.use('/api/whatsapp', rotasWhatsapp(db, sessoes, { provedores: provedoresWhatsapp ?? { MOCK: criarMockProvider({ db, relogio }) }, cofre, limitadores, relogio }));
   app.use('/api/cobrancas', rotasCobrancas(db, sessoes));
   app.use('/api/notificacoes', rotasNotificacoes(db, sessoes, { relogio }));
   app.use('/api/config', rotasConfig(db, sessoes, { cofre, appUrl, limitadores }));

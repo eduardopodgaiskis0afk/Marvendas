@@ -1,0 +1,32 @@
+import { cienciaVigente } from './risco.js';
+
+// Estado da conexão de WhatsApp da empresa e a GUARDA que todo envio precisa passar (T35 usa `avaliarEnvio` no instante do envio).
+const preparados = new WeakMap();
+function sql(db) {
+  if (!preparados.has(db)) {
+    preparados.set(db, {
+      ler: db.prepare('SELECT * FROM whatsapp_conexoes WHERE owner_id = ?'),
+      criar: db.prepare('INSERT OR IGNORE INTO whatsapp_conexoes (owner_id) VALUES (?)'),
+    });
+  }
+  return preparados.get(db);
+}
+
+export function lerConexao(db, dono) {
+  const q = sql(db);
+  let c = q.ler.get(dono);
+  if (!c) { q.criar.run(dono); c = q.ler.get(dono); }
+  return c;
+}
+
+// { ok: true } ou { ok: false, motivo } — motivos: DESLIGADO, DESCONECTADO, SEM_CIENCIA, PROVEDOR_INDISPONIVEL.
+// Desligado ou desconectado = ZERO envios. Provedor com risco sem ciência vigente = ZERO envios.
+export function avaliarEnvio(db, provedores, dono) {
+  const c = lerConexao(db, dono);
+  const provedor = provedores[c.provedor];
+  if (!provedor) return { ok: false, motivo: 'PROVEDOR_INDISPONIVEL' };
+  if (c.ligado !== 1) return { ok: false, motivo: 'DESLIGADO' };
+  if (c.estado !== 'CONECTADO') return { ok: false, motivo: 'DESCONECTADO' };
+  if (provedor.riscoBanimento && !cienciaVigente(c)) return { ok: false, motivo: 'SEM_CIENCIA' };
+  return { ok: true, provedor, conexao: c };
+}

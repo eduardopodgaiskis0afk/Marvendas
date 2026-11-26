@@ -274,7 +274,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 ## Fase 6 — WhatsApp confiável *(pode andar em paralelo à Fase 5)*
 
-- [ ] **T34: Conexões, interruptor, aviso de risco condicional e Mock** (M)
+- [x] **T34: Conexões, interruptor, aviso de risco condicional e Mock** (M)
+  - *Feito (26/11/2026):* migração 019 (`whatsapp_conexoes` com CHECK "ligado só se conectado" e ciência completa-ou-nenhuma; `whatsapp_simulacao`, últimas 200); `lib/whatsapp/{provider,mock,risco,conexao}.js` (contrato com `riscoBanimento` obrigatório, MockProvider, texto de risco versionado com hash, `avaliarEnvio` = guarda que a T35 usará); rotas admin-only: estado, QR só na memória/por empresa/60 s/uso único, desconectar, interruptor, ciência (versão+hash+quem+quando), teste (sempre para o WhatsApp da empresa), caixa de simulação; tela WhatsApp. Mutação 12/12. **Para a T35:** cancelar fila pendente como `CANCELADA_INTERRUPTOR` ao desligar (a fila ainda não existe); credencial da instância (cofre) só será usada pelo provedor Evolution (T37); `api-adm` continua sem nenhum desses módulos (teste de lista fechada).
   - *Aceite:* `whatsapp_conexoes` por conta com credencial própria da instância no cofre; **QR de pareamento só por rota daquela conta** (direto da instância, sem gravar nem logar, expira); `api-adm` sem cliente/chave do Evolution; **chave liga/desliga** (desligado ou desconectado = zero envios; fila pendente → `CANCELADA_INTERRUPTOR`); **aviso de risco só quando o provedor declara `riscoBanimento`**, com **ciência explícita registrada** (versão e hash do texto, usuário, data) para Super ADM e ADM; API recusa ativar sem ciência vigente; `MessageProvider` + `MockProvider`.
   - Dependências: T16, T18 · Arquivos: `server/lib/whatsapp/{provider,mock}.js`, `server/routes/whatsapp.js`, `src/pages/main/Whatsapp.jsx`
 

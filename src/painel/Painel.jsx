@@ -17,6 +17,7 @@ import { itemDoCaminho, itensVisiveis } from './menu.js';
 import Notificacoes from './Notificacoes.jsx';
 import Planos from './Planos.jsx';
 import Sino from './Sino.jsx';
+import Whatsapp from './Whatsapp.jsx';
 import Templates from './Templates.jsx';
 
 // Painel (layout ÚNICO para revendedor e Super Admin). O Super Admin recebe `menuExtra` (seção Plataforma, vinda do
@@ -71,6 +72,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   } else if (item.id === 'dashboard') tela = <Dashboard clientes={clientes} produtos={produtos} usuario={usuario} />;
   else if (item.id === 'clientes') tela = <Clientes clientes={clientes} definirClientes={setClientes} produtos={produtos} usuario={usuario} erroCarga={erroClientes} podeEscrever={podeEscrever} />;
   else if (item.id === 'despesas') tela = <Despesas />;
+  else if (item.id === 'whatsapp') tela = <Whatsapp />;
   else if (item.id === 'cobrancas') tela = <Cobrancas />;
   else if (item.id === 'notificacoes') tela = <Notificacoes />;
   else if (item.id === 'configuracoes') tela = <Configuracoes />;
