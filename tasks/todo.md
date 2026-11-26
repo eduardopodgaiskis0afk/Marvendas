@@ -306,6 +306,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 - [ ] Mensagem de teste ponta a ponta com imagem + link; com interruptor desligado, desconectado, sem ciência, `notificações=Não`, opt-out ou assinatura vencida ⇒ **zero chamadas ao provedor**; QR visível só para o dono; envio cruzado impossível; revisão do `security-auditor`.
 
 - [ ] **★V2 — Revisão visual e funcional com o usuário:** dashboard, clientes, envio manual e simulação ponta a ponta (antes de T18–T20 e da Fase V).
+  - *Parte técnica feita (26/11/2026):* suíte 518, lint, build, `npm audit` (0 vulnerabilidades, app e servidor), varredura de segredos limpa, sondagem das rotas novas (CSRF por origem, corpo gigante, JSON quebrado, busca com SQL, parâmetros inválidos, XSS, sem login) sem falhas. **Falta só a validação visual do usuário** (roteiro na conversa).
 
 ## Fase 7 — Painel IPTV *(BLOQUEADA até a documentação do FPanel/Qpanel)*
 
