@@ -46,7 +46,7 @@ export default function Dashboard({ clientes, produtos, usuario }) {
 
   const c = dados?.contadores;
   const f = dados?.financeiro;
-  const proximos = clientes.filter((x) => x.diasRestantes !== null && x.diasRestantes >= 0 && x.diasRestantes <= DIAS_ALERTA).sort((a, b) => a.diasRestantes - b.diasRestantes);
+  const proximos = clientes.filter((x) => x.diasEfetivos !== null && x.diasEfetivos >= 0 && x.diasEfetivos <= DIAS_ALERTA).sort((a, b) => a.diasEfetivos - b.diasEfetivos);
   const primeiroNome = (usuario?.nome ?? '').trim().split(/\s+/)[0] || '';
   const atual = SERIES.find((s) => s.id === serie);
 
@@ -87,6 +87,7 @@ export default function Dashboard({ clientes, produtos, usuario }) {
             dados={[
               { rotulo: 'Total', valor: c?.total ?? 0, tom: 'primario' }, { rotulo: 'Inadimplentes', valor: c?.inadimplentes ?? 0, tom: 'perigo' },
               { rotulo: 'Ativos', valor: c?.ativos ?? 0, tom: 'sucesso' }, { rotulo: 'Expiram hoje', valor: c?.expiramHoje ?? 0, tom: 'alerta' },
+              { rotulo: 'Sem serviço ativo', valor: c?.semServico ?? 0, tom: 'neutro' },
             ]}
           />
         </Cartao>
@@ -142,9 +143,9 @@ export default function Dashboard({ clientes, produtos, usuario }) {
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary-text">{iniciais(cl.nome)}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-fg">{cl.nome}</p>
-                    <p className="truncate text-sm text-fg-muted">{plano?.nome || 'Plano removido'} · vence em {formatarData(cl.dataVencimento)}</p>
+                    <p className="truncate text-sm text-fg-muted">{plano?.nome || 'Plano removido'} · vence em {formatarData(cl.dataVencimentoEfetivo)}</p>
                   </div>
-                  <span className={`whitespace-nowrap text-sm font-medium ${cl.diasRestantes <= 1 ? 'text-warn' : 'text-fg-muted'}`}>{rotuloPrazo(cl.diasRestantes)}</span>
+                  <span className={`whitespace-nowrap text-sm font-medium ${cl.diasEfetivos <= 1 ? 'text-warn' : 'text-fg-muted'}`}>{rotuloPrazo(cl.diasEfetivos)}</span>
                 </li>
               );
             })}

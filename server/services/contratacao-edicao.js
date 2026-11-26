@@ -1,5 +1,6 @@
 import { hoje } from '../lib/datas.js';
-import { POLITICAS, validarRegra } from '../lib/recorrencia.js';
+import { POLITICAS, proximoAposPagamento, validarRegra } from '../lib/recorrencia.js';
+import { consumirAjuste, dadosDoCiclo } from './cobranca-ciclo.js';
 import { VALOR_MAX, dataNoIntervalo, inteiro, lerAvisos } from './contratacoes.js';
 
 // Alterar / suspender / reativar / cancelar uma contratação (S4). Regras que valem em TODAS as operações:
@@ -43,6 +44,11 @@ export function criarEdicaoContratacoes(db) {
      VALUES (?, ?, ?, ?, ?, ?, 'PENDENTE', ?, ?, ?)`
   );
   const marcarSubstituida = db.prepare('UPDATE cobrancas SET substituida_por = ? WHERE id = ?');
+  const marcarPaga = db.prepare("UPDATE cobrancas SET estado = 'PAGA', pago_em = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND estado = 'PENDENTE'");
+  const inserirPaga = db.prepare(
+    `INSERT INTO cobrancas (owner_id, cliente_id, produto_id, contratacao_id, valor_centavos, vencimento_ref, estado, periodo_inicio, periodo_fim, ciclo, pago_em)
+     VALUES (?, ?, ?, ?, ?, ?, 'PAGA', ?, ?, ?, ?)`
+  );
 
   const transacao = (fn) => {
     db.exec('BEGIN IMMEDIATE');
@@ -271,6 +277,37 @@ export function criarEdicaoContratacoes(db) {
         const aberto = ajusteAberto.get(k.id);
         if (aberto) descartarAjuste.run(em, aberto.id);
         return { k: porId.get(k.id, dono) };
+      });
+    },
+
+    // Registrar pagamento (baixa manual): UMA baixa por vencimento. A cobrança pendente do vencimento atual vira PAGA (ou nasce
+    // já PAGA, com o valor/ajuste do ciclo) e o serviço avança pela regra e pela política de atraso dele. Compare-and-swap pela versão.
+    registrarPagamento(dono, id, corpo, usuarioId, agora) {
+      const c = corpo ?? {};
+      const { k, ...erroCarga } = carregar(dono, id, c.versao, { aceitar: ['ATIVA'] });
+      if (erroCarga.erro) return erroCarga;
+      if (k.proximo_vencimento === null) return falha(409, 'Este serviço não tem vencimento a pagar.');
+      const ref = k.proximo_vencimento;
+      const regra = { modalidade: k.modalidade, diaFixo: k.dia_fixo ?? undefined, intervalo: k.intervalo ?? undefined, datas: k.datas_personalizadas ? lista(k.datas_personalizadas) : undefined };
+      const proximo = proximoAposPagamento(regra, { vencimento: ref, pagoEm: hoje(agora), politica: k.politica_atraso });
+      return transacao(() => {
+        if (colisao.get(k.id, ref, 0) && !cobrancaViva.get(k.id, ref)) return falha(409, 'Este vencimento já foi pago.');
+        const pend = cobrancaViva.get(k.id, ref);
+        if (pend?.estado === 'REVISAO_MANUAL') return falha(409, 'Há uma cobrança em revisão manual para este vencimento. Resolva a revisão antes.');
+        if (!gravar(k, { proximo_vencimento: proximo, status: proximo === null ? 'ENCERRADA' : 'ATIVA' })) return falha(409, 'Este serviço foi alterado por outra pessoa. Os dados foram atualizados.', porId.get(k.id, dono));
+        const em = agora.toISOString();
+        let cobrancaId;
+        if (pend) {
+          marcarPaga.run(em, pend.id);
+          cobrancaId = pend.id;
+        } else {
+          const d = dadosDoCiclo(db, k, ref);
+          cobrancaId = Number(inserirPaga.run(k.owner_id, k.cliente_id, k.produto_id, k.id, d.valor, ref, d.periodoInicio, d.periodoFim, d.ciclo, em).lastInsertRowid);
+          if (d.ajusteId) consumirAjuste(db, d.ajusteId, agora, cobrancaId);
+        }
+        hist.run(k.owner_id, k.id, usuarioId, em, 'RENOVADA', 'proximo_vencimento', ref, proximo, null, 'Pagamento registrado');
+        if (proximo === null) hist.run(k.owner_id, k.id, usuarioId, em, 'ENCERRADA', 'status', 'ATIVA', 'ENCERRADA', null, 'Último pagamento');
+        return { k: porId.get(k.id, dono), cobranca: { acao: 'paga', id: cobrancaId } };
       });
     },
 

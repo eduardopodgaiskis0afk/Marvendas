@@ -80,6 +80,10 @@ export function rotasContratacoes(db, sessoes, { relogio = () => new Date() } = 
       return responder(res, edicao[acao](req.usuario.contaId, Number(req.params.id), req.body, req.usuario.id, relogio()));
     });
   }
+  router.post('/contratacoes/:id/pagamento', logado, exigirPermissao('clientes:renovar'), (req, res) => {
+    if (!idValido(req, res)) return undefined;
+    return responder(res, edicao.registrarPagamento(req.usuario.contaId, Number(req.params.id), req.body, req.usuario.id, relogio()));
+  });
   router.get('/contratacoes/:id/historico', logado, exigirPermissao('contratacoes:ler'), (req, res) => {
     const h = ID.test(req.params.id) ? edicao.historico(req.usuario.contaId, Number(req.params.id)) : null;
     return h ? res.json(h) : res.status(404).json({ erro: 'Serviço não encontrado.' });

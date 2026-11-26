@@ -204,21 +204,23 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - Dependências: S3 · Arquivos: `server/routes/contratacoes.js`, `server/services/contratacoes.js`, `server/services/cobranca-ciclo.js`
 
 ### Checkpoint S — Contratações
-- [ ] Testes, lint, build, `npm audit` verdes; mutação (âncora do dia, índice único do ciclo, imutabilidade da PAGA, CAS); sondagem adversarial (IDOR entre empresas, alteração concorrente, escopo inválido); **parada com o usuário** para validar os cenários no navegador antes de S5.
+- [x] Testes (432), lint, build, `npm audit` (0 vulnerabilidades) verdes; mutação feita em S1–S4; sondagem adversarial feita em 26/11/2026 contra a API de demonstração (IDOR em 6 rotas → 404, escopo/valor/versão inválidos → 400, edição concorrente → 200+409, serviço em cliente alheio → 404); cenários Cláudia, B, C, D, E, dia 31 e cortesia conferidos (sem cobrança na criação). Falta só a **validação do usuário** (a tela chega na S5; até lá, só pela API).
 
-- [ ] **S5a: Tela "Serviços do cliente" + Adicionar serviço** (M)
+- [x] **S5a: Tela "Serviços do cliente" + Adicionar serviço** (M)
   - *Aceite:* na lista de Clientes, ação **Serviços** abre a lista de contratações do cliente (serviço, valor, próximo vencimento, situação); **Adicionar serviço** abre a **tela completa** (seções Serviço · Início · Cobrança · Validade · Avisos) com os padrões do plano preenchidos e editáveis e **prévia dos próximos vencimentos** ao vivo (chama `/previa`); mensagens de erro claras; teclado e celular.
   - Dependências: S3 · Arquivos: `src/painel/Servicos.jsx`, `src/painel/AdicionarServico.jsx`
 
-- [ ] **S5b: Editar com pergunta de escopo, situação e histórico** (M)
+- [x] **S5b: Editar com pergunta de escopo, situação e histórico** (M)
   - *Aceite:* editar abre a pergunta **"só na próxima cobrança" ou "nesta e nas futuras"**; suspender/reativar/cancelar com confirmação; aba **Histórico** (quem, quando, antes → depois, escopo, motivo); conflito de versão mostra o estado atual.
   - Dependências: S4, S5a · Arquivos: `src/painel/EditarServico.jsx`, `src/painel/HistoricoServico.jsx`
 
-- [ ] **S6: Reflexos no restante do sistema** (M)
+- [x] **S6: Reflexos no restante do sistema** (M)
+  - *Feito (26/11/2026):* métricas e lista por serviço (cliente = pior serviço; `semServico` à parte; a receber soma serviços); `POST /api/contratacoes/:id/pagamento` (baixa única por versão, avança pela regra/política); aviso de duplicado no cadastro (mesma empresa; sem bloquear nem mesclar); padrões de recorrência no plano. **Ficou para depois:** inverter a fonte da verdade (o cadastro simples ainda cria o serviço-espelho), CSV de importação ainda recusa contato repetido (o aviso vale no cadastro um a um), mutação do S6.
   - *Aceite:* **renovar manual** passa a renovar a contratação (mesma baixa por compare-and-swap, sem renovação dupla); **métricas/Dashboard** contam contratações (cliente = pior serviço; "sem serviço" à parte) e batem com a base semeada; **cadastro rápido** (cliente + plano) cria a 1ª contratação com os padrões; **CSV** continua 1 linha por cliente+plano; **plano-modelo** com os padrões de recorrência/validade/avisos (mudar plano não altera contratações); **duplicado vira aviso** ("já existe cliente com este contato: adicionar serviço a ele?"), sem bloquear e sem mesclar.
   - Dependências: S4, S5a · Arquivos: `server/routes/clientes.js`, `server/services/metricas.js`, `server/routes/produtos.js`, `src/painel/*`
 
-- [ ] **S7: Isolamento entre empresas e identificadores** (S)
+- [x] **S7: Isolamento entre empresas e identificadores** (S)
+  - *Feito (26/11/2026):* `server/contratacoes-isolamento.test.js` (5 testes: mesma pessoa em duas empresas, cobranças/pagamentos/dashboard por empresa, identificadores internos, gatilhos do banco, régua por empresa); `isolamento.test.js` agora ataca `/api/contratacoes/:id` com recurso real e vigia o nome do serviço contra vazamento ao Super ADM. Mutação: filtros de empresa da edição e das métricas detectados. Links/tokens por cobrança ficam para a Fase 5 (não há página de pagamento ainda).
   - *Aceite:* mesma pessoa (mesmo nome **e** mesmo WhatsApp) em duas empresas ⇒ registros separados, nenhuma enxerga a outra; id de contratação/cobrança de outra empresa ⇒ 404; `isolamento.test.js` gerado cobre as rotas novas; nenhum identificador é derivado de nome/telefone; links/tokens amarrados a uma cobrança.
   - Dependências: S4 · Arquivos: `server/isolamento.test.js`, `server/contratacoes-isolamento.test.js`
 

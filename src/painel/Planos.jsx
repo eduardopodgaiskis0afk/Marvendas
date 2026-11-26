@@ -36,6 +36,9 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
   const [valor, setValor] = useState('');
   const [comValidade, setComValidade] = useState(false);
   const [diasValidade, setDiasValidade] = useState('');
+  const [modPadrao, setModPadrao] = useState('');
+  const [diaPadrao, setDiaPadrao] = useState('');
+  const [intPadrao, setIntPadrao] = useState('');
   const [arquivo, setArquivo] = useState(null);
   const [previa, setPrevia] = useState('');
   const [removerImagem, setRemoverImagem] = useState(false);
@@ -45,11 +48,11 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
   const [excluindo, setExcluindo] = useState(false);
 
   const limparPrevia = () => { if (previa) URL.revokeObjectURL(previa); setPrevia(''); };
-  const fechar = () => { setAberto(false); setEditando(null); setNome(''); setValor(''); setComValidade(false); setDiasValidade(''); setArquivo(null); limparPrevia(); setRemoverImagem(false); setErro(''); };
+  const fechar = () => { setAberto(false); setEditando(null); setNome(''); setValor(''); setComValidade(false); setDiasValidade(''); setModPadrao(''); setDiaPadrao(''); setIntPadrao(''); setArquivo(null); limparPrevia(); setRemoverImagem(false); setErro(''); };
   const abrirNovo = () => { fechar(); setAberto(true); };
   const abrirEdicao = (p) => {
     fechar();
-    setEditando(p); setNome(p.nome); setValor(p.valor.toFixed(2).replace('.', ',')); setComValidade(p.comValidade); setDiasValidade(p.diasValidade ?? ''); setAberto(true);
+    setEditando(p); setNome(p.nome); setValor(p.valor.toFixed(2).replace('.', ',')); setComValidade(p.comValidade); setDiasValidade(p.diasValidade ?? ''); setModPadrao(p.modalidadePadrao ?? ''); setDiaPadrao(p.diaFixoPadrao ?? ''); setIntPadrao(p.intervaloPadrao ?? ''); setAberto(true);
   };
 
   const escolherImagem = (e) => {
@@ -70,11 +73,17 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
     if (valorCentavos === null) return setErro('Informe um valor válido, como 29,90.');
     if (comValidade && (!diasValidade || parseInt(diasValidade, 10) <= 0)) return setErro('Informe a quantidade de dias de validade.');
 
+    const usaDia = modPadrao === 'DATA_FIXA_MENSAL' || modPadrao === 'INTERVALO_MESES';
+    const usaInt = modPadrao === 'INTERVALO_DIAS' || modPadrao === 'INTERVALO_MESES';
+    if (usaInt && !(Number.isInteger(Number(intPadrao)) && Number(intPadrao) >= 1)) return setErro('Informe o intervalo padrão da recorrência.');
     setSalvando(true);
     setErro('');
     const { ok, dados } = await chamarApi(editando ? `/api/produtos/${editando.id}` : '/api/produtos', {
       metodo: editando ? 'PUT' : 'POST',
-      corpo: { nome: nome.trim(), valorCentavos, diasValidade: comValidade ? parseInt(diasValidade, 10) : null },
+      corpo: {
+        nome: nome.trim(), valorCentavos, diasValidade: comValidade ? parseInt(diasValidade, 10) : null,
+        ...(modPadrao && { modalidadePadrao: modPadrao, ...(usaDia && diaPadrao !== '' && { diaFixoPadrao: Number(diaPadrao) }), ...(usaInt && { intervaloPadrao: Number(intPadrao) }) }),
+      },
     });
     if (!ok) { setSalvando(false); return setErro(dados?.erro || 'Não foi possível salvar o plano.'); }
 
@@ -142,6 +151,24 @@ export default function Planos({ produtos, definirProdutos, clientes, erroCarga,
               Este plano tem validade (renova a cada período)
             </label>
             {comValidade && <Campo id="plano-dias" rotulo="Validade em dias" type="number" min="1" value={diasValidade} onChange={(e) => setDiasValidade(e.target.value)} placeholder="30" />}
+            <fieldset className="rounded-xl border border-line p-4">
+              <legend className="px-1 text-sm font-medium text-fg">Recorrência padrão (opcional)</legend>
+              <p className="mb-3 text-xs text-fg-subtle">Só preenche serviços novos deste plano. Cada cliente pode mudar, e mudar aqui não altera serviços já criados.</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="plano-mod" className="mb-1.5 block text-sm font-medium text-fg">Modalidade</label>
+                  <select id="plano-mod" value={modPadrao} onChange={(e) => setModPadrao(e.target.value)} className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <option value="">Automática (pela validade)</option>
+                    <option value="DATA_FIXA_MENSAL">Mensal, em data fixa</option>
+                    <option value="INTERVALO_DIAS">A cada N dias</option>
+                    <option value="INTERVALO_MESES">A cada N meses</option>
+                    <option value="UNICA">Pagamento único</option>
+                  </select>
+                </div>
+                {(modPadrao === 'INTERVALO_DIAS' || modPadrao === 'INTERVALO_MESES') && <Campo id="plano-int" rotulo={modPadrao === 'INTERVALO_DIAS' ? 'A cada quantos dias' : 'A cada quantos meses'} type="number" min="1" max={modPadrao === 'INTERVALO_DIAS' ? 3650 : 24} value={intPadrao} onChange={(e) => setIntPadrao(e.target.value)} />}
+                {(modPadrao === 'DATA_FIXA_MENSAL' || modPadrao === 'INTERVALO_MESES') && <Campo id="plano-dia" rotulo="Dia do mês (opcional)" type="number" min="1" max="31" value={diaPadrao} onChange={(e) => setDiaPadrao(e.target.value)} ajuda="Em branco = dia do primeiro vencimento." />}
+              </div>
+            </fieldset>
             <div>
               <span className="mb-1.5 block text-sm font-medium text-fg">Imagem do plano</span>
               <div className="flex items-center gap-3">

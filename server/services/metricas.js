@@ -1,14 +1,16 @@
 import { hoje as hojeSP, somarDias } from '../lib/datas.js';
 
 // ÚNICO lugar onde as métricas do Dashboard são definidas (a tela nunca recalcula nada). Tudo no dia de São Paulo.
+// O cliente vale o PIOR serviço vivo (ATIVA ou AGENDADA): o vencimento dele é o mais próximo entre os serviços.
 //   total          clientes não removidos
-//   inadimplentes  vencimento < hoje
-//   ativos         sem vencimento OU vencimento >= hoje
-//   expiram hoje   vencimento = hoje
+//   inadimplentes  pior vencimento < hoje
+//   ativos         tem serviço vivo e (sem vencimento OU pior vencimento >= hoje)
+//   expiram hoje   pior vencimento = hoje
+//   sem serviço    nenhum serviço vivo (suspenso, cancelado, encerrado ou nunca contratou): conta à parte
 //   recebido       cobranças PAGAS cujo pagamento caiu no mês atual
 //   despesas       lançamentos do mês atual
 //   lucro real     recebido − despesas (pode ser negativo)
-//   a receber      valor do plano de quem vence até o último dia do mês (inclui os já vencidos)
+//   a receber      soma dos valores dos serviços vivos que vencem até o último dia do mês (inclui os já vencidos)
 const DIAS_SEMANA = 7;
 
 // Cobrança paga guarda o instante em ISO (UTC); aqui vira o dia de calendário em São Paulo.
@@ -25,16 +27,24 @@ export function calcularDashboard(db, { contaId, agora = new Date(), comFinancei
   const fimMes = fimDoMes(mes);
 
   const clientes = db.prepare(
-    `SELECT c.vencimento, COALESCE(p.valor_centavos, 0) AS valor
-       FROM clientes c LEFT JOIN produtos p ON p.id = c.produto_id
+    `SELECT (SELECT COUNT(*) FROM contratacoes k WHERE k.cliente_id = c.id AND k.status IN ('ATIVA', 'AGENDADA')) AS vivos,
+            (SELECT MIN(k.proximo_vencimento) FROM contratacoes k WHERE k.cliente_id = c.id AND k.status IN ('ATIVA', 'AGENDADA')) AS vencimento
+       FROM clientes c
       WHERE c.owner_id = ? AND c.excluido_em IS NULL`
   ).all(contaId);
+  const servicos = db.prepare(
+    `SELECT k.valor_centavos AS valor, k.proximo_vencimento AS vencimento
+       FROM contratacoes k JOIN clientes c ON c.id = k.cliente_id
+      WHERE k.owner_id = ? AND c.excluido_em IS NULL AND k.status IN ('ATIVA', 'AGENDADA') AND k.proximo_vencimento IS NOT NULL`
+  ).all(contaId);
+  const comServico = clientes.filter((c) => c.vivos > 0);
 
   const contadores = {
     total: clientes.length,
-    inadimplentes: clientes.filter((c) => c.vencimento !== null && c.vencimento < hoje).length,
-    ativos: clientes.filter((c) => c.vencimento === null || c.vencimento >= hoje).length,
-    expiramHoje: clientes.filter((c) => c.vencimento === hoje).length,
+    inadimplentes: comServico.filter((c) => c.vencimento !== null && c.vencimento < hoje).length,
+    ativos: comServico.filter((c) => c.vencimento === null || c.vencimento >= hoje).length,
+    expiramHoje: comServico.filter((c) => c.vencimento === hoje).length,
+    semServico: clientes.length - comServico.length,
   };
   if (!comFinanceiro) return { hoje, contadores, financeiro: null, semana: null, transacoes: null };
 
@@ -70,7 +80,7 @@ export function calcularDashboard(db, { contaId, agora = new Date(), comFinancei
       recebidoCentavos: recebido,
       despesasCentavos: despesasMes,
       lucroCentavos: recebido - despesasMes,
-      aReceberCentavos: clientes.filter((c) => c.vencimento !== null && c.vencimento <= fimMes).reduce((t, c) => t + c.valor, 0),
+      aReceberCentavos: servicos.filter((k) => k.vencimento <= fimMes).reduce((t, k) => t + k.valor, 0),
     },
     semana,
     transacoes,

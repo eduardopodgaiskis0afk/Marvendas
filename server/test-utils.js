@@ -5,6 +5,7 @@ import { abrirBanco as abrirBancoDe } from './db.js';
 import { criarPonte } from './lib/ponte.js';
 import { criarCofre } from './lib/cofre.js';
 import { criarCripto } from './lib/cripto.js';
+import { espelharCliente } from './lib/contratacoes.js';
 
 // Chave FIXA e pública, só para testes (mesma ideia do .env.test)
 export const CHAVE_PONTE_TESTE = Buffer.from('chave-da-ponte-somente-para-testes-0123456789').toString('base64');
@@ -67,5 +68,8 @@ export const novoProduto = async (u, extra = {}) =>
 export const criarCliente = async (u, produto, extra = {}) =>
   (await u('POST', '/api/clientes', { nome: 'Bia Souza', produtoId: produto.id, ...extra })).corpo;
 
-export const definirVencimento = (s, id, data) =>
+// Muda o vencimento do cadastro e deixa o serviço-espelho acompanhar (como a tela faz); as métricas leem os serviços.
+export const definirVencimento = (s, id, data) => {
   s.db.prepare('UPDATE clientes SET vencimento = ? WHERE id = ?').run(data, id);
+  espelharCliente(s.db, id);
+};

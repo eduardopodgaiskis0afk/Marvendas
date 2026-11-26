@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { BellOff, CalendarClock, Download, Eye, Pencil, Plus, RefreshCw, Trash2, Upload, Users } from 'lucide-react';
+import { BellOff, CalendarClock, Download, Eye, Layers, Pencil, Plus, RefreshCw, Trash2, Upload, Users } from 'lucide-react';
 import { chamarApi } from '../api.js';
 import { formatarData, formatarContato } from '../lib/datas.js';
 import { formatarReais } from '../lib/dinheiro.js';
@@ -10,6 +10,7 @@ import Modal from '../ui/Modal.jsx';
 import { useToast } from '../ui/toast.js';
 import { clienteDaApi } from './adaptadores.js';
 import ImportarClientes from './ImportarClientes.jsx';
+import Servicos from './Servicos.jsx';
 
 const validarEmail = (valor) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
 // Quantos dias antes do vencimento o cliente conta como "vencendo"
@@ -46,12 +47,14 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   const [detalhe, setDetalhe] = useState(null);
   const [excluir, setExcluir] = useState(null);
   const [excluindo, setExcluindo] = useState(false);
+  const [duplicado, setDuplicado] = useState(null); // { nome, existentes: [{ id, nome }] } depois de cadastrar um contato que já existe
+  const [servicosDe, setServicosDe] = useState(null); // cliente cujos serviços estão abertos (tela cheia)
 
   const planoDe = (c) => produtos.find((p) => p.id === c.produtoId);
-  const vencendo = (c) => c.diasRestantes !== null && c.diasRestantes <= DIAS_ALERTA;
+  const vencendo = (c) => c.diasEfetivos !== null && c.diasEfetivos <= DIAS_ALERTA;
   const totalVencendo = clientes.filter(vencendo).length;
   const totalRenovados = clientes.filter((c) => c.renovadoEm).length;
-  const linhas = filtro === 'vencendo' ? clientes.filter(vencendo) : filtro === 'hoje' ? clientes.filter((c) => c.diasRestantes === 0) : filtro === 'renovados' ? clientes.filter((c) => c.renovadoEm) : clientes;
+  const linhas = filtro === 'vencendo' ? clientes.filter(vencendo) : filtro === 'hoje' ? clientes.filter((c) => c.diasEfetivos === 0) : filtro === 'renovados' ? clientes.filter((c) => c.renovadoEm) : clientes;
 
   const abrirNovo = () => { setEditandoId(null); setNome(''); setContato(''); setProdutoId(''); setVencimento(''); setNotificacoes(true); setTelas(''); setNotas(''); setErro(''); setFormAberto(true); };
   const abrirEdicao = (c) => { setEditandoId(c.id); setNome(c.nome); setContato(formatarContato(c.contato)); setProdutoId(c.produtoId); setVencimento(c.dataVencimento ?? ''); setNotificacoes(c.notificacoes); setTelas(c.telas ?? ''); setNotas(c.notas ?? ''); setErro(''); setFormAberto(true); };
@@ -81,6 +84,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
     const salvo = clienteDaApi(dados);
     definirClientes((atual) => (editandoId ? atual.map((c) => (c.id === salvo.id ? salvo : c)) : [salvo, ...atual]));
     avisar(editandoId ? 'Cliente atualizado.' : 'Cliente cadastrado.', 'sucesso');
+    if (!editandoId && Array.isArray(dados.possiveisDuplicados) && dados.possiveisDuplicados.length > 0) setDuplicado({ nome: salvo.nome, existentes: dados.possiveisDuplicados });
     return fecharForm();
   };
 
@@ -148,7 +152,8 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
     { id: 'contato', rotulo: 'WhatsApp / contato', valor: (c) => formatarContato(c.contato), render: (c) => formatarContato(c.contato) || <span className="text-fg-subtle">—</span> },
     { id: 'plano', rotulo: 'Plano', valor: (c) => planoDe(c)?.nome, render: (c) => planoDe(c)?.nome ?? <span className="text-fg-subtle">Plano removido</span> },
     { id: 'valor', rotulo: 'Valor', valor: (c) => planoDe(c)?.valor, render: (c) => (planoDe(c) ? formatarReais(Math.round(planoDe(c).valor * 100)) : '—'), alinhar: 'right' },
-    { id: 'vencimento', rotulo: 'Vencimento', valor: (c) => c.dataVencimento, render: (c) => <div className="flex flex-wrap items-center gap-2"><span>{c.dataVencimento ? formatarData(c.dataVencimento) : '—'}</span><SeloVencimento dias={c.diasRestantes} /></div> },
+    { id: 'servicos', rotulo: 'Serviços', valor: (c) => c.servicosAtivos, render: (c) => c.servicosAtivos, alinhar: 'right' },
+    { id: 'vencimento', rotulo: 'Vencimento', valor: (c) => c.dataVencimentoEfetivo, render: (c) => (c.servicosAtivos === 0 ? <Selo tom="alerta">Sem serviço ativo</Selo> : <div className="flex flex-wrap items-center gap-2"><span>{c.dataVencimentoEfetivo ? formatarData(c.dataVencimentoEfetivo) : '—'}</span><SeloVencimento dias={c.diasEfetivos} /></div>) },
     { id: 'notificacoes', rotulo: 'Notificações', valor: (c) => (c.notificacoes ? 'Sim' : 'Não'), render: (c) => (c.notificacoes ? <Selo tom="sucesso">Sim</Selo> : <Selo tom="alerta"><BellOff className="mr-1 inline h-3 w-3" aria-hidden="true" />Não</Selo>) },
     { id: 'telas', rotulo: 'Telas', valor: (c) => c.telas ?? 0, render: (c) => c.telas ?? <span className="text-fg-subtle">—</span>, alinhar: 'right', oculta: true },
     { id: 'notas', rotulo: 'Notas', valor: (c) => c.notas, render: (c) => (c.notas ? <span className="block max-w-48 truncate" title={c.notas}>{c.notas}</span> : <span className="text-fg-subtle">—</span>), oculta: true },
@@ -163,6 +168,8 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
       {botaoNovo}
     </>
   ) : null;
+
+  if (servicosDe) return <Servicos cliente={servicosDe} produtos={produtos} podeEscrever={podeEscrever} aoVoltar={() => setServicosDe(null)} />;
 
   return (
     <Pagina titulo="Clientes" descricao="Quem recebe as suas cobranças e quando cada um vence." acoes={acoesPagina}>
@@ -195,7 +202,8 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
         acoes={(c) => (
           <>
             <Botao variante="fantasma" aria-label={`Ver detalhes de ${c.nome}`} title="Detalhes" onClick={() => setDetalhe(c)}><Eye className="h-4 w-4" aria-hidden="true" /></Botao>
-            <Botao variante="neutro" carregando={renovandoId === c.id} disabled={renovandoId !== null || c.dataVencimento === null} onClick={() => renovar(c)} title="Renovar pelo período do plano"><RefreshCw className="h-4 w-4" aria-hidden="true" /><span className="hidden xl:inline">Renovar</span></Botao>
+            <Botao variante="fantasma" aria-label={`Serviços de ${c.nome}`} title="Serviços" onClick={() => setServicosDe(c)}><Layers className="h-4 w-4" aria-hidden="true" /></Botao>
+            <Botao variante="neutro" carregando={renovandoId === c.id} disabled={renovandoId !== null || c.dataVencimento === null} onClick={() => renovar(c)} title="Renovar o plano do cadastro pelo período dele"><RefreshCw className="h-4 w-4" aria-hidden="true" /><span className="hidden xl:inline">Renovar</span></Botao>
             {podeEscrever && <Botao variante="fantasma" aria-label={`Editar ${c.nome}`} title="Editar" onClick={() => abrirEdicao(c)}><Pencil className="h-4 w-4" aria-hidden="true" /></Botao>}
             {podeEscrever && <Botao variante="fantasma" aria-label={`Remover ${c.nome}`} title="Remover" onClick={() => setExcluir(c)}><Trash2 className="h-4 w-4" aria-hidden="true" /></Botao>}
           </>
@@ -248,6 +256,20 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
         </Modal>
       )}
 
+      {duplicado && (
+        <Modal titulo="Já existe cliente com este contato" aoFechar={() => setDuplicado(null)} largura="max-w-md"
+          rodape={(
+            <>
+              <Botao variante="neutro" onClick={() => setDuplicado(null)} data-foco-inicial>Manter os dois cadastros</Botao>
+              {clientes.some((x) => String(x.id) === String(duplicado.existentes[0].id)) && <Botao onClick={() => { setServicosDe(clientes.find((x) => String(x.id) === String(duplicado.existentes[0].id))); setDuplicado(null); }}>Ver serviços de {duplicado.existentes[0].nome}</Botao>}
+            </>
+          )}>
+          <div className="space-y-3 text-sm text-fg-muted">
+            <p><strong className="text-fg">{duplicado.nome}</strong> foi cadastrado, mas o mesmo contato já está em: {duplicado.existentes.map((e) => e.nome).join(', ')}.</p>
+            <p>Pode ser outra pessoa com o mesmo número, então nada foi mesclado. Se for a mesma pessoa, adicione o novo serviço ao cadastro que já existe e remova o novo.</p>
+          </div>
+        </Modal>
+      )}
       {importando && <ImportarClientes aoFechar={() => setImportando(false)} aoImportar={depoisDeImportar} />}
       {loteExcluir && <Confirmar titulo="Excluir selecionados" perigo rotuloConfirmar="Excluir" carregando={excluindo} aoCancelar={() => setLoteExcluir(null)} aoConfirmar={removerLote} texto={`Remover ${loteExcluir.ids.length} cliente${loteExcluir.ids.length === 1 ? '' : 's'}? Os dados ficam retidos por 30 dias e depois são anonimizados.`} />}
       {excluir && <Confirmar titulo="Remover cliente" perigo rotuloConfirmar="Remover" carregando={excluindo} aoCancelar={() => setExcluir(null)} aoConfirmar={remover} texto={`Remover ${excluir.nome}? Os dados ficam retidos por 30 dias e depois são anonimizados, conforme a política de privacidade.`} />}

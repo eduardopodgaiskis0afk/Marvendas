@@ -47,6 +47,7 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
   const paraApi = (l, hojeSP) => {
     const { contato, indisponivel } = lerContato(cripto, l);
     if (indisponivel) logger.erro('contato_indisponivel', { clienteId: l.id }); // corrompido/adulterado: não derruba a lista
+    const resumo = resumoServicos.get(l.id);
     return {
       id: l.id,
       nome: l.nome,
@@ -56,7 +57,11 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
       notificacoes: l.notificacoes === 1,
       telas: l.telas,
       notas: l.notas,
-      vencimento: l.vencimento,       // 'YYYY-MM-DD' ou null (produto sem validade)
+      vencimento: l.vencimento,       // 'YYYY-MM-DD' ou null (produto sem validade); é o do cadastro (renovação manual)
+      // Resumo dos SERVIÇOS vivos: o cliente vale o pior deles (o que vence primeiro)
+      servicosAtivos: resumo.n,
+      vencimentoServicos: resumo.vencimento,
+      diasRestantesServicos: resumo.vencimento ? diferencaDias(hojeSP, resumo.vencimento) : null,
       // Dias até vencer (negativo = vencido), contados no calendário de São Paulo. null = não vence.
       diasRestantes: l.vencimento ? diferencaDias(hojeSP, l.vencimento) : null,
       renovadoEm: paraIso(l.renovado_em),
@@ -68,6 +73,9 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     'SELECT * FROM clientes WHERE owner_id = ? AND excluido_em IS NULL ORDER BY id DESC'
   );
   const buscar = db.prepare('SELECT * FROM clientes WHERE id = ? AND owner_id = ? AND excluido_em IS NULL');
+  const resumoServicos = db.prepare("SELECT COUNT(*) AS n, MIN(proximo_vencimento) AS vencimento FROM contratacoes WHERE cliente_id = ? AND status IN ('ATIVA', 'AGENDADA')");
+  // Mesmo contato na MESMA empresa: só avisa (a pessoa pode ter dois serviços ou ser outra com o mesmo número). Nunca mescla.
+  const mesmoContato = db.prepare('SELECT id, nome FROM clientes WHERE owner_id = ? AND contato_hash = ? AND excluido_em IS NULL AND anonimizado_em IS NULL ORDER BY id LIMIT 5');
   const produtoAtivo = db.prepare(
     'SELECT id, dias_validade FROM produtos WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL'
   );
@@ -123,10 +131,11 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
     // (o admin pode informar um vencimento; sem ele, o servidor calcula pelo plano)
     const vencimento = dados.vencimento ?? calcularVencimento(produto.dias_validade, relogio());
     const { contato, contatoHash } = protegerContato(cripto, dados.contato, req.usuario.contaId);
+    const possiveisDuplicados = contatoHash ? mesmoContato.all(req.usuario.contaId, contatoHash).map((d) => ({ id: d.id, nome: d.nome })) : [];
     const info = inserir.run(req.usuario.contaId, dados.nome, contato, contatoHash, dados.produtoId, vencimento, dados.notificacoes === false ? 0 : 1, dados.telas ?? null, dados.notas ?? null);
     espelharCliente(db, Number(info.lastInsertRowid), relogio(), req.usuario.id);
     aoMudarClientes(req.usuario.contaId);
-    return res.status(201).json(paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId), hoje(relogio())));
+    return res.status(201).json({ ...paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId), hoje(relogio())), possiveisDuplicados });
   });
 
   router.put('/:id', exigirPermissao('clientes:escrever'), (req, res) => {

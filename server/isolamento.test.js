@@ -11,8 +11,8 @@ import { subirAdm, SENHA } from './adm/teste-util.js';
 // bancos e dos apps REAIS. Tabela ou rota nova entra no teste sozinha e precisa respeitar as mesmas barreiras.
 // Cenário: 2 compradores (A e B, cada um com produto e cliente) + o Super ADM autenticado.
 // ---------------------------------------------------------------------------
-const SEGREDOS_A = { cliente: 'Bia Souza Alfa', telefone: '+5511911110001', produto: 'Plano Segredo Alfa', email: 'alfa@loja-a.com' };
-const SEGREDOS_B = { cliente: 'Caio Dias Beta', telefone: '+5511922220002', produto: 'Plano Segredo Beta', email: 'beta@loja-b.com' };
+const SEGREDOS_A = { cliente: 'Bia Souza Alfa', telefone: '+5511911110001', produto: 'Plano Segredo Alfa', servico: 'Servico Segredo Alfa', email: 'alfa@loja-a.com' };
+const SEGREDOS_B = { cliente: 'Caio Dias Beta', telefone: '+5511922220002', produto: 'Plano Segredo Beta', servico: 'Servico Segredo Beta', email: 'beta@loja-b.com' };
 const comId = (rota, id) => rota.replace(':id', String(id));
 const ORIGEM = 'http://localhost:5173';
 
@@ -24,7 +24,9 @@ async function cenario() {
     const produto = await novoProduto(u, { nome: seg.produto });
     const cliente = await criarCliente(u, produto, { nome: seg.cliente, whatsapp: seg.telefone });
     const despesa = (await u('POST', '/api/despesas', { descricao: 'Despesa', valorCentavos: 100, data: '2026-11-10', categoria: 'outros' })).corpo;
-    return { u, produto, cliente, despesaId: despesa.id };
+    // um serviço (contratação) por comprador: as rotas /api/contratacoes/:id passam a ser alvo do ataque cruzado com recurso REAL
+    const servico = (await u('POST', `/api/clientes/${cliente.id}/contratacoes`, { nomeServico: seg.servico, valorCentavos: 1000, inicio: '2026-11-01', primeiroVencimento: '2026-11-10', modalidade: 'DATA_FIXA_MENSAL' })).corpo;
+    return { u, produto, cliente, despesaId: despesa.id, contratacaoId: servico.id, contratacaoVersao: servico.versao };
   };
   const A = await montar(SEGREDOS_A);
   const B = await montar(SEGREDOS_B);
@@ -171,10 +173,11 @@ test('DADOS: nenhuma resposta nem byte do Super ADM contém cliente, telefone, p
 test('DUAS CONTAS: A nunca alcança dados de B por nenhuma rota com :id (404) e o banco fica INALTERADO', async () => {
   const { app, adm, A, B } = await cenario();
   try {
-    const recursoDe = (caminho, dono) => (caminho.startsWith('/api/clientes') ? dono.cliente.id : caminho.startsWith('/api/produtos') ? dono.produto.id : caminho.startsWith('/api/despesas') ? dono.despesaId : dono.operadorId);
+    const recursoDe = (caminho, dono) => (caminho.startsWith('/api/contratacoes') ? dono.contratacaoId : caminho.startsWith('/api/clientes') ? dono.cliente.id : caminho.startsWith('/api/produtos') ? dono.produto.id : caminho.startsWith('/api/despesas') ? dono.despesaId : dono.operadorId);
     const corpos = {
       PUT: (caminho, meu) => (caminho.startsWith('/api/clientes') ? { nome: 'Invasor', produtoId: meu.produto.id } : { nome: 'Invasor', valorCentavos: 100, diasValidade: 5 }),
-      POST: () => ({ vencimentoAtual: '2026-01-01' }), // formato válido: o dono é checado depois da forma, então 404 prova que o recurso é alheio
+      POST: (caminho, meu) => (caminho.startsWith('/api/contratacoes') ? { versao: meu.contratacaoVersao } : caminho.endsWith('/contratacoes') ? { nomeServico: 'Invasor', valorCentavos: 100, inicio: '2026-11-01', modalidade: 'UNICA' } : { vencimentoAtual: '2026-01-01' }), // formato válido: o dono é checado depois da forma, então 404 prova que o recurso é alheio
+      PATCH: (_caminho, meu) => ({ versao: meu.contratacaoVersao, escopo: 'FUTURAS', valorCentavos: 1 }),
     };
     const rotas = enumerarRotas(app.app).filter((r) => r.includes(':id'));
     assert.ok(rotas.length >= 7, `achei só ${rotas.length} rotas com :id`);

@@ -41,6 +41,11 @@ export function dadosDoCiclo(db, k, ref, { consumirAjuste = false, agora = new D
   return { valor, ciclo, periodoInicio, periodoFim, ajusteId: ajuste?.id ?? null };
 }
 
+// Marca o ajuste "só a próxima" como usado pela cobrança que acabou de nascer.
+export function consumirAjuste(db, ajusteId, agora, cobrancaId) {
+  sql(db).aplicarAjuste.run(agora.toISOString(), cobrancaId, ajusteId);
+}
+
 // Cria as cobranças que já deviam existir (data do primeiro aviso chegou). Idempotente: roda quantas vezes quiser.
 export function gerarCobrancasDevidas(db, agora = new Date()) {
   const q = sql(db);

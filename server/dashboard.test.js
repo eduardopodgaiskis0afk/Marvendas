@@ -25,7 +25,7 @@ test('conta vazia: tudo zerado, 7 dias na semana, sem NaN/Infinity e com a data 
   try {
     const d = await dash(admin);
     assert.equal(d.hoje, '2026-11-20');
-    assert.deepEqual(d.contadores, { total: 0, inadimplentes: 0, ativos: 0, expiramHoje: 0 });
+    assert.deepEqual(d.contadores, { total: 0, inadimplentes: 0, ativos: 0, expiramHoje: 0, semServico: 0 });
     assert.deepEqual(d.financeiro, { mes: '2026-11', recebidoCentavos: 0, despesasCentavos: 0, lucroCentavos: 0, aReceberCentavos: 0 });
     assert.equal(d.semana.length, 7);
     assert.deepEqual(d.semana.map((x) => x.data), ['2026-11-14', '2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20']);
@@ -43,7 +43,7 @@ test('contadores: inadimplente, expira hoje, ativo e sem vencimento, cada um no 
     for (const [nome, data] of Object.entries(venc)) { ids[nome] = (await criarCliente(admin, plano, { nome: `Cli ${nome}` })).id; definirVencimento(s, ids[nome], data); }
     await criarCliente(admin, semValidade, { nome: 'Vitalício' }); // vencimento nulo
     const { contadores } = await dash(admin);
-    assert.deepEqual(contadores, { total: 5, inadimplentes: 1, ativos: 4, expiramHoje: 1 });
+    assert.deepEqual(contadores, { total: 5, inadimplentes: 1, ativos: 4, expiramHoje: 1, semServico: 0 });
     // removido não conta
     await admin('DELETE', `/api/clientes/${ids.longe}`);
     assert.equal((await dash(admin)).contadores.total, 4);

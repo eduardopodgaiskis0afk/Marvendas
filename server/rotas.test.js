@@ -42,6 +42,7 @@ const POLITICA = {
   'GET /api/contratacoes/:id': 'contratacoes:ler',
   'PATCH /api/contratacoes/:id': 'contratacoes:escrever',
   'POST /api/contratacoes/:id/suspender': 'contratacoes:escrever',
+  'POST /api/contratacoes/:id/pagamento': 'clientes:renovar',
   'POST /api/contratacoes/:id/reativar': 'contratacoes:escrever',
   'POST /api/contratacoes/:id/cancelar': 'contratacoes:escrever',
   'GET /api/contratacoes/:id/historico': 'contratacoes:ler',

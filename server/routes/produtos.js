@@ -2,6 +2,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { exigirPermissao, pode } from '../permissoes.js';
 import { sanitizarImagem } from '../lib/imagem.js';
+import { MODALIDADES } from '../lib/recorrencia.js';
 
 const VALOR_MAX_CENTAVOS = 99_999_999; // R$ 999.999,99
 const DIAS_MAX = 3650;
@@ -20,7 +21,28 @@ export function validarProduto(corpo) {
   if (diasValidade !== null && (!Number.isSafeInteger(diasValidade) || diasValidade < 1 || diasValidade > DIAS_MAX)) {
     return { erro: 'Os dias de validade devem ser um número inteiro entre 1 e 3650.' };
   }
-  return { dados: { nome: nome.trim(), valorCentavos, diasValidade } };
+  const padroes = lerPadroes(corpo);
+  if (padroes.erro) return { erro: padroes.erro };
+  return { dados: { nome: nome.trim(), valorCentavos, diasValidade, ...padroes.padroes } };
+}
+
+// Padrões de recorrência do plano-modelo (opcionais). Só PREENCHEM serviços novos; nunca alteram os que já existem.
+function lerPadroes(corpo) {
+  const { modalidadePadrao = null, diaFixoPadrao = null, intervaloPadrao = null } = corpo ?? {};
+  const vazio = { padroes: { modalidadePadrao: null, diaFixoPadrao: null, intervaloPadrao: null } };
+  if (modalidadePadrao === null) {
+    return diaFixoPadrao === null && intervaloPadrao === null ? vazio : { erro: 'Escolha a recorrência padrão antes de informar dia ou intervalo.' };
+  }
+  if (!MODALIDADES.includes(modalidadePadrao) || modalidadePadrao === 'PERSONALIZADA') return { erro: 'Recorrência padrão inválida.' };
+  const inteiro = (v, a, b) => Number.isSafeInteger(v) && v >= a && v <= b;
+  const usaDia = modalidadePadrao === 'DATA_FIXA_MENSAL' || modalidadePadrao === 'INTERVALO_MESES';
+  const usaIntervalo = modalidadePadrao === 'INTERVALO_DIAS' || modalidadePadrao === 'INTERVALO_MESES';
+  if (diaFixoPadrao !== null && (!usaDia || !inteiro(diaFixoPadrao, 1, 31))) return { erro: 'O dia fixo padrão deve estar entre 1 e 31 e só vale para recorrência mensal ou por meses.' };
+  if (usaIntervalo) {
+    const max = modalidadePadrao === 'INTERVALO_DIAS' ? DIAS_MAX : 24;
+    if (!inteiro(intervaloPadrao, 1, max)) return { erro: `Informe o intervalo padrão (1 a ${max}).` };
+  } else if (intervaloPadrao !== null) return { erro: 'O intervalo padrão só vale para recorrência por dias ou por meses.' };
+  return { padroes: { modalidadePadrao, diaFixoPadrao: usaDia ? diaFixoPadrao : null, intervaloPadrao: usaIntervalo ? intervaloPadrao : null } };
 }
 
 // Clientes por plano todos veem; a receita (dinheiro) só quem tem permissão financeira. O id interno do arquivo nunca sai.
@@ -29,6 +51,9 @@ const paraApi = (linha, verDinheiro = true) => ({
   nome: linha.nome,
   valorCentavos: linha.valor_centavos,
   diasValidade: linha.dias_validade,
+  modalidadePadrao: linha.modalidade_padrao,
+  diaFixoPadrao: linha.dia_fixo_padrao,
+  intervaloPadrao: linha.intervalo_padrao,
   temImagem: linha.imagem_arquivo_id !== null,
   clientes: linha.clientes,
   ...(verDinheiro && { receitaCentavos: linha.receita_centavos }),
@@ -57,10 +82,10 @@ export function rotasProdutos(db, sessoes) {
     try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
   };
   const inserir = db.prepare(
-    'INSERT INTO produtos (owner_id, nome, valor_centavos, dias_validade) VALUES (?, ?, ?, ?)'
+    'INSERT INTO produtos (owner_id, nome, valor_centavos, dias_validade, modalidade_padrao, dia_fixo_padrao, intervalo_padrao) VALUES (?, ?, ?, ?, ?, ?, ?)'
   );
   const atualizar = db.prepare(
-    'UPDATE produtos SET nome = ?, valor_centavos = ?, dias_validade = ? WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL'
+    'UPDATE produtos SET nome = ?, valor_centavos = ?, dias_validade = ?, modalidade_padrao = ?, dia_fixo_padrao = ?, intervalo_padrao = ? WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL'
   );
   const arquivar = db.prepare(
     "UPDATE produtos SET arquivado_em = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND arquivado_em IS NULL"
@@ -81,14 +106,14 @@ export function rotasProdutos(db, sessoes) {
   router.post('/', exigirPermissao('produtos:escrever'), (req, res) => {
     const { dados, erro } = validarProduto(req.body);
     if (erro) return res.status(400).json({ erro });
-    const info = inserir.run(req.usuario.contaId, dados.nome, dados.valorCentavos, dados.diasValidade);
+    const info = inserir.run(req.usuario.contaId, dados.nome, dados.valorCentavos, dados.diasValidade, dados.modalidadePadrao, dados.diaFixoPadrao, dados.intervaloPadrao);
     return res.status(201).json(paraApi(buscar.get(Number(info.lastInsertRowid), req.usuario.contaId), true));
   });
 
   router.put('/:id', exigirPermissao('produtos:escrever'), (req, res) => {
     const { dados, erro } = validarProduto(req.body);
     if (erro) return res.status(400).json({ erro });
-    const info = atualizar.run(dados.nome, dados.valorCentavos, dados.diasValidade, req.produtoId, req.usuario.contaId);
+    const info = atualizar.run(dados.nome, dados.valorCentavos, dados.diasValidade, dados.modalidadePadrao, dados.diaFixoPadrao, dados.intervaloPadrao, req.produtoId, req.usuario.contaId);
     if (info.changes === 0) return res.status(404).json({ erro: 'Produto não encontrado.' });
     return res.json(paraApi(buscar.get(req.produtoId, req.usuario.contaId), true));
   });
