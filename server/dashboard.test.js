@@ -112,7 +112,7 @@ test('DESPESAS: validação, lista, exclusão lógica; só as do mês atual entr
   try {
     const ok = await admin('POST', '/api/despesas', { descricao: 'Servidor', valorCentavos: 5000, data: '2026-11-10', categoria: 'servidor' });
     assert.equal(ok.status, 201);
-    assert.deepEqual(Object.keys(ok.corpo).sort(), ['categoria', 'data', 'descricao', 'id', 'valorCentavos']);
+    assert.deepEqual(Object.keys(ok.corpo).sort(), ['categoria', 'clienteId', 'clienteNome', 'contratacaoId', 'data', 'descricao', 'detalhes', 'id', 'servicoNome', 'tipo', 'valorCentavos']);
     await admin('POST', '/api/despesas', { descricao: 'Mês passado', valorCentavos: 9999, data: '2026-10-31', categoria: 'outros' });
     const apagada = (await admin('POST', '/api/despesas', { descricao: 'Apagada', valorCentavos: 7777, data: '2026-11-11', categoria: 'outros' })).corpo;
     assert.equal((await admin('DELETE', `/api/despesas/${apagada.id}`)).status, 204);
