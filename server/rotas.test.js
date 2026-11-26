@@ -49,6 +49,7 @@ const POLITICA = {
   'GET /api/config/imagem/:tipo': 'config:gerenciar',
   'PUT /api/config/imagem/:tipo': 'config:gerenciar',
   'DELETE /api/config/imagem/:tipo': 'config:gerenciar',
+  'GET /api/cobrancas': 'financeiro:ler',
   'GET /api/notificacoes': 'notificacoes:ler',
   'GET /api/notificacoes/contagem': 'notificacoes:ler',
   'POST /api/notificacoes/lidas': 'notificacoes:marcar',

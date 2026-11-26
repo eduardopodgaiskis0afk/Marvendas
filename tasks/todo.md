@@ -240,7 +240,8 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
   - *Aceite:* tabela `notificacoes_painel` com `dados` JSON (sem texto livre), sino com não lidas, tela e marcar como lida; renderização com **dia da semana, data e hora em `America/Sao_Paulo`** e tipo antecipada/no vencimento/em atraso; disponível também no ambiente de uso próprio do Super ADM.
   - Dependências: T23 · Arquivos: `server/routes/notificacoes.js`, `server/lib/notificacoes.js`, `src/components/Notificacoes.jsx`
 
-- [ ] **T29b: Cobranças (lista)** (S)
+- [x] **T29b: Cobranças (lista)** (S)
+  - *Feito (26/11/2026):* `GET /api/cobrancas` (financeiro:ler; filtros por situação inclusive "substituída", cliente, serviço, busca; paginada; resumo por situação; sem contato do cliente) e tela Cobranças (cartões, abas, busca, tabela por serviço/ciclo/período, histórico de substituídas); menu só para o admin. Mutação 7/7. **"Reenviar link" fica desativado** (com explicação na tela) até existirem o WhatsApp conectado (T34/T35) e a página de pagamento (Fase 5).
   - *Aceite:* pendentes/pagas/expiradas/em revisão com filtros e "Reenviar link"; só da conta do usuário (isolamento gerado cobre a rota nova).
   - **v7:** lista **por serviço e ciclo** (coluna Serviço, período), com cobranças `SUBSTITUIDA` visíveis como histórico.
   - Dependências: T23, T25, **S4** · Arquivos: `server/routes/cobrancas.js`, `src/painel/Cobrancas.jsx`

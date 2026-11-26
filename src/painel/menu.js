@@ -13,7 +13,7 @@ export const MENU = [
     itens: [
       { id: 'dashboard', rotulo: 'Dashboard', caminho: '/', icone: 'dashboard', papeis: AMBOS },
       { id: 'clientes', rotulo: 'Clientes', caminho: '/clientes', icone: 'clientes', papeis: AMBOS },
-      { id: 'cobrancas', rotulo: 'Cobranças', caminho: '/cobrancas', icone: 'cobrancas', papeis: AMBOS },
+      { id: 'cobrancas', rotulo: 'Cobranças', caminho: '/cobrancas', icone: 'cobrancas', papeis: SO_ADMIN },
       { id: 'despesas', rotulo: 'Despesas', caminho: '/despesas', icone: 'despesas', papeis: SO_ADMIN },
       { id: 'whatsapp', rotulo: 'WhatsApp', caminho: '/whatsapp', icone: 'whatsapp', papeis: SO_ADMIN },
       { id: 'notificacoes', rotulo: 'Notificações', caminho: '/notificacoes', icone: 'notificacoes', papeis: AMBOS },

@@ -15,6 +15,7 @@ import { rotasContratacoes } from './routes/contratacoes.js';
 import { rotasTemplates } from './routes/templates.js';
 import { rotasConfig } from './routes/config.js';
 import { rotasNotificacoes } from './routes/notificacoes.js';
+import { rotasCobrancas } from './routes/cobrancas.js';
 import { criarEmailNulo } from './lib/email.js';
 import { validarNovaConta, EMAIL_MAX, SENHA_MAX_BYTES } from './lib/conta.js';
 import { criarCripto, chavesDoAmbiente } from './lib/cripto.js';
@@ -199,6 +200,7 @@ export function criarApp({
   app.use('/api/clientes', rotasClientes(db, sessoes, { relogio, cripto, logger, aoMudarClientes }));
   app.use('/api', rotasContratacoes(db, sessoes, { relogio }));
   app.use('/api/templates', rotasTemplates(db, sessoes));
+  app.use('/api/cobrancas', rotasCobrancas(db, sessoes));
   app.use('/api/notificacoes', rotasNotificacoes(db, sessoes, { relogio }));
   app.use('/api/config', rotasConfig(db, sessoes, { cofre, appUrl, limitadores }));
   app.use('/api/equipe', rotasEquipe(db, sessoes, { hashSenha }));
