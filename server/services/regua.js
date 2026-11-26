@@ -82,7 +82,7 @@ export function criarRegua(db, { provedores, cripto, relogio = () => new Date(),
     `INSERT INTO mensagens_outbox (owner_id, cliente_id, contratacao_id, cobranca_id, tipo, finalidade, template_id, template_versao, hash_texto, com_imagem, estado, criada_em, vencimento_ref)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?, ?)`
   );
-  const concluir = db.prepare('UPDATE mensagens_outbox SET estado = ?, motivo = ?, enviada_em = ?, imagem_enviada = ? WHERE id = ? AND estado = \'PENDENTE\'');
+  const concluir = db.prepare('UPDATE mensagens_outbox SET estado = ?, motivo = ?, enviada_em = ?, imagem_enviada = ?, provedor_id = ? WHERE id = ? AND estado = \'PENDENTE\'');
   const expirar = db.prepare("UPDATE mensagens_outbox SET estado = 'FALHOU', motivo = 'EXPIRADA' WHERE estado = 'PENDENTE' AND criada_em < ?");
 
   async function processarDono(dono, { enviar, ignorarJanela, agora }) {
@@ -151,9 +151,13 @@ export function criarRegua(db, { provedores, cripto, relogio = () => new Date(),
         throw e;
       }
       let ok;
-      try { ok = (await geral.provedor.enviarTexto({ dono, tipo: it.tipo === 'CONFIRMACAO' ? 'CONFIRMACAO' : 'COBRANCA', para: contato, texto, comImagem: usarImagem, clienteId: c.id }))?.ok === true; } catch { ok = false; }
-      if (ok) { concluir.run('ENVIADA', null, agoraIso, usarImagem ? 1 : 0, id); r.enviadas.push(resumo); if (risco) await dormir(1000 + Math.floor(aleatorio() * 2000)); } else {
-        concluir.run('FALHOU', 'PROVEDOR', null, 0, id); r.falhas += 1;
+      let envio;
+      try { envio = await geral.provedor.enviarTexto({ dono, tipo: it.tipo === 'CONFIRMACAO' ? 'CONFIRMACAO' : 'COBRANCA', para: contato, texto, comImagem: usarImagem, imagemArquivoId: usarImagem ? p.imagem_arquivo_id : null, clienteId: c.id }); } catch { envio = null; }
+      ok = envio?.ok === true;
+      const imagemSaiu = usarImagem && envio?.imagemEnviada !== false; // o provedor diz se a imagem realmente foi junto
+      const provedorId = ok && envio.id !== undefined && envio.id !== null ? String(envio.id).slice(0, 100) : null;
+      if (ok) { concluir.run('ENVIADA', null, agoraIso, imagemSaiu ? 1 : 0, provedorId, id); r.enviadas.push(resumo); if (risco) await dormir(1000 + Math.floor(aleatorio() * 2000)); } else {
+        concluir.run('FALHOU', 'PROVEDOR', null, 0, null, id); r.falhas += 1;
         if (avaliarDisjuntor(db, dono, agora).pausado) { pausadoNoMeio = true; r.bloqueioGeral = 'PAUSADO'; }
       }
     }

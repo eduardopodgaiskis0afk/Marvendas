@@ -5,6 +5,8 @@ import { RISCO_HASH, RISCO_TEXTO, RISCO_VERSAO, cienciaVigente } from '../lib/wh
 import { lerConfig } from '../lib/config-conta.js';
 import { reiniciarRampa, retomar, saudeDaEmpresa } from '../lib/whatsapp/saude.js';
 import { registrarRespostaRecebida } from '../lib/whatsapp/opt-out.js';
+import { ErroDestino, conferirDestino } from '../lib/whatsapp/http-seguro.js';
+import { hashDoWebhook, novoTokenWebhook } from '../lib/whatsapp/webhook.js';
 
 // Conexão de WhatsApp da empresa (só o admin). Tudo da empresa da sessão: o QR é gerado e conferido só para ela, nunca gravado.
 // Interruptor: desligado ou desconectado = zero envios. Provedor com risco de banimento exige ciência registrada (versão + hash).
@@ -18,7 +20,7 @@ const MOTIVOS = {
 };
 const LISTA_MAX = 100;
 
-export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio = () => new Date() }) {
+export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio = () => new Date(), appUrl = 'http://localhost:5173', destino = {} }) {
   const router = express.Router();
   router.use(sessoes.exigirLogin, exigirPermissao('whatsapp:gerenciar'));
   const limite = limitadores?.alterar ? [limitadores.alterar] : [];
@@ -41,20 +43,22 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
       ligado: c.ligado === 1,
       risco: risco ? { versao: RISCO_VERSAO, texto: RISCO_TEXTO, hash: RISCO_HASH, cienciaVigente: cienciaVigente(c), cienciaEm: c.ciencia_em } : null,
       credencialEvolution: cofre ? cofre.status(dono).find((x) => x.tipo === 'evolution_chave')?.configurado === true : false,
+      evolution: { url: c.evolution_url, instancia: c.evolution_instancia, webhookConfigurado: c.webhook_hash !== null, disponivel: Boolean(provedores.EVOLUTION) },
+      provedoresDisponiveis: Object.keys(provedores),
     };
   };
 
   router.get('/', (req, res) => res.json(paraApi(req.usuario.contaId)));
 
   // Gera o QR (só na memória, só para esta empresa). Já conectado: desconecte antes de parear de novo.
-  router.post('/parear', ...limite, (req, res) => {
+  router.post('/parear', ...limite, async (req, res) => {
     const dono = req.usuario.contaId;
     const c = lerConexao(db, dono);
     const p = provedorDe(c);
     if (!p) return res.status(409).json({ erro: MOTIVOS.PROVEDOR_INDISPONIVEL });
     if (c.estado === 'CONECTADO') return res.status(409).json({ erro: 'O WhatsApp já está conectado. Desconecte para parear de novo.' });
     res.set('Cache-Control', 'no-store');
-    return res.json(p.iniciarPareamento(dono));
+    try { return res.json(await p.iniciarPareamento(dono)); } catch (e) { return res.status(e instanceof ErroDestino ? 409 : 502).json({ erro: e instanceof ErroDestino ? e.message : 'O provedor de WhatsApp não respondeu. Tente de novo em instantes.', codigo: e?.codigo }); }
   });
 
   // Só no provedor de teste: faz de conta que o celular leu o QR.
@@ -71,9 +75,11 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     return res.json(paraApi(dono));
   });
 
-  router.post('/desconectar', ...limite, (req, res) => {
+  router.post('/desconectar', ...limite, async (req, res) => {
     const dono = req.usuario.contaId;
-    lerConexao(db, dono);
+    const antes = lerConexao(db, dono);
+    const pv = provedorDe(antes);
+    if (typeof pv?.desconectar === 'function' && antes.estado === 'CONECTADO') { try { await pv.desconectar(dono); } catch { /* segue: do nosso lado fica desconectado de qualquer jeito */ } }
     atualizar.run('DESCONECTADO', null, 0, dono);
     cancelarFilaPendente(db, dono);
     reiniciarRampa(db, dono); // outro número = rampa de novo desde o começo
@@ -139,6 +145,65 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     if (p?.simulavel !== true) return res.status(409).json({ erro: 'Só disponível no modo de simulação.' });
     const r = registrarRespostaRecebida(db, cripto, { dono, de: req.body?.de, texto: req.body?.texto, agora: relogio() });
     return res.json(r);
+  });
+
+  // ---------- Evolution do próprio comprador ----------
+  // Endereço e instância (a CHAVE vai pelo cofre, em Configurações). O endereço passa pela proteção anti-SSRF ANTES de gravar.
+  router.put('/evolution', ...limite, async (req, res) => {
+    const dono = req.usuario.contaId;
+    const c = lerConexao(db, dono);
+    if (c.estado === 'CONECTADO' && c.provedor === 'EVOLUTION') return res.status(409).json({ erro: 'Desconecte o WhatsApp antes de mudar o servidor do Evolution.' });
+    const instancia = req.body?.instancia;
+    if (typeof instancia !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(instancia)) return res.status(400).json({ erro: 'O nome da instância pode ter letras, números, hífen e sublinhado (até 80).' });
+    let base;
+    try { base = await conferirDestino(req.body?.url, destino); } catch (e) { if (e instanceof ErroDestino) return res.status(400).json({ erro: e.message, codigo: e.codigo }); throw e; }
+    db.prepare('UPDATE whatsapp_conexoes SET evolution_url = ?, evolution_instancia = ?, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?').run(base, instancia, dono);
+    return res.json(paraApi(dono));
+  });
+
+  // Gera (ou troca) o token do webhook e tenta avisar o Evolution. A URL completa só aparece AGORA (depois só o hash existe).
+  router.post('/evolution/webhook', ...limite, async (req, res) => {
+    const dono = req.usuario.contaId;
+    const c = lerConexao(db, dono);
+    const p = provedores.EVOLUTION;
+    if (!p || !c.evolution_url || !c.evolution_instancia) return res.status(409).json({ erro: 'Informe o endereço e a instância do Evolution primeiro.' });
+    const token = novoTokenWebhook();
+    db.prepare('UPDATE whatsapp_conexoes SET webhook_hash = ?, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?').run(hashDoWebhook(token), dono);
+    const url = `${appUrl.replace(/\/+$/, '')}/api/webhook/whatsapp/${token}`;
+    let avisado;
+    try { avisado = await p.configurarWebhook(dono, url); } catch { avisado = false; }
+    res.set('Cache-Control', 'no-store');
+    return res.json({ url, avisado });
+  });
+
+  // Troca de provedor (Simulação ↔ Evolution): só desconectado e desligado; a ciência de risco vale por provedor.
+  router.put('/provedor', ...limite, (req, res) => {
+    const dono = req.usuario.contaId;
+    const alvo = req.body?.provedor;
+    if (typeof alvo !== 'string' || !Object.hasOwn(provedores, alvo)) return res.status(400).json({ erro: 'Provedor inválido.' });
+    const c = lerConexao(db, dono);
+    if (c.estado === 'CONECTADO' || c.ligado === 1) return res.status(409).json({ erro: 'Desconecte o WhatsApp antes de trocar de provedor.' });
+    if (alvo === 'EVOLUTION') {
+      const tem = cofre ? cofre.status(dono).find((x) => x.tipo === 'evolution_chave')?.configurado === true : false;
+      if (!c.evolution_url || !c.evolution_instancia || !tem) return res.status(409).json({ erro: 'Configure o endereço, a instância e a chave do Evolution primeiro.' });
+    }
+    db.prepare('UPDATE whatsapp_conexoes SET provedor = ?, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?').run(alvo, dono);
+    reiniciarRampa(db, dono);
+    return res.json(paraApi(dono));
+  });
+
+  // Pergunta ao provedor se o número está conectado e acerta o estado local (depois de ler o QR, ou para conferir).
+  router.post('/atualizar', ...limite, async (req, res) => {
+    const dono = req.usuario.contaId;
+    const c = lerConexao(db, dono);
+    const p = provedorDe(c);
+    if (typeof p?.estado !== 'function') return res.status(409).json({ erro: 'Este provedor não precisa de atualização.' });
+    try {
+      const e = await p.estado(dono);
+      if (e.conectado && c.estado !== 'CONECTADO') { atualizar.run('CONECTADO', lerConfig(db, dono).whatsapp_empresa ?? c.numero ?? '+5500000000000', 0, dono); reiniciarRampa(db, dono); }
+      if (!e.conectado && c.estado === 'CONECTADO') { atualizar.run('DESCONECTADO', null, 0, dono); cancelarFilaPendente(db, dono); }
+    } catch (err) { return res.status(err instanceof ErroDestino ? 409 : 502).json({ erro: err instanceof ErroDestino ? err.message : 'O Evolution não respondeu. Tente de novo em instantes.', codigo: err?.codigo }); }
+    return res.json(paraApi(dono));
   });
 
   router.get('/simulacao', (req, res) => {

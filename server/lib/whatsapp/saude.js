@@ -39,8 +39,10 @@ export function estatisticas(db, dono, desdeIso) {
   const enviadas = c("SELECT COUNT(*) n FROM mensagens_outbox WHERE owner_id = ? AND estado = 'ENVIADA' AND enviada_em >= ?");
   const falhas = c("SELECT COUNT(*) n FROM mensagens_outbox WHERE owner_id = ? AND estado = 'FALHOU' AND motivo = 'PROVEDOR' AND criada_em >= ?");
   const bloqueadas = c("SELECT COUNT(*) n FROM mensagens_outbox WHERE owner_id = ? AND estado = 'BLOQUEADA' AND criada_em >= ?");
+  const entregues = c("SELECT COUNT(*) n FROM mensagens_outbox WHERE owner_id = ? AND estado = 'ENVIADA' AND entregue_em >= ?");
+  const lidas = c("SELECT COUNT(*) n FROM mensagens_outbox WHERE owner_id = ? AND estado = 'ENVIADA' AND lida_em >= ?");
   const tentativas = enviadas + falhas;
-  return { enviadas, falhas, bloqueadas, tentativas, taxaFalha: tentativas === 0 ? 0 : falhas / tentativas };
+  return { enviadas, falhas, bloqueadas, entregues, lidas, tentativas, taxaFalha: tentativas === 0 ? 0 : falhas / tentativas };
 }
 
 // ---------- rampa (número novo) ----------

@@ -5,6 +5,7 @@ import { Aviso, Botao, Cartao, Pagina, Selo, Vazio } from '../ui/blocos.jsx';
 import { useToast } from '../ui/toast.js';
 import Automacao from './Automacao.jsx';
 import SaudeWhatsapp from './SaudeWhatsapp.jsx';
+import ProvedorWhatsapp from './ProvedorWhatsapp.jsx';
 
 const quando = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
 const TIPOS = { TESTE: 'Teste', MANUAL: 'Manual', COBRANCA: 'Cobrança', CONFIRMACAO: 'Confirmação' };
@@ -87,6 +88,8 @@ export default function Whatsapp() {
         </div>
       </Cartao>
 
+      <ProvedorWhatsapp e={e} aoMudar={carregar} />
+
       <SaudeWhatsapp aoMudar={carregar} />
 
       <Automacao aoExecutar={carregar} />
@@ -103,11 +106,12 @@ export default function Whatsapp() {
             {!qr ? <Botao carregando={ocupado} onClick={gerarQr}><QrCode className="h-4 w-4" aria-hidden="true" />Gerar QR</Botao> : (
               <div className="space-y-3">
                 <div className="inline-block rounded-xl border border-line bg-surface-2 p-4">
-                  <p className="text-xs text-fg-subtle">QR de simulação (expira em {segundos}s)</p>
-                  <p className="mt-1 break-all font-mono text-sm text-fg" data-testid="qr">{qr.qr}</p>
+                  <p className="text-xs text-fg-subtle">{e.provedor.simulavel ? 'QR de simulação' : 'Leia com o WhatsApp do celular'} (expira em {segundos}s)</p>
+                  {qr.imagem ? <img src={qr.qr} alt="QR code para conectar o WhatsApp" className="mt-2 h-56 w-56 bg-white p-2" /> : <p className="mt-1 break-all font-mono text-sm text-fg" data-testid="qr">{qr.qr}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {e.provedor.simulavel && <Botao carregando={ocupado} onClick={lerQr}>Simular leitura do QR</Botao>}
+                  {!e.provedor.simulavel && <Botao carregando={ocupado} onClick={async () => { const r = await chamar('/api/whatsapp/atualizar', { metodo: 'POST', corpo: {} }, 'Estado atualizado.'); if (r.ok) setQr(null); }}>Já li o QR: atualizar</Botao>}
                   <Botao variante="neutro" onClick={() => setQr(null)}>Cancelar</Botao>
                 </div>
               </div>

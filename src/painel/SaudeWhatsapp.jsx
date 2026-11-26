@@ -39,8 +39,10 @@ export default function SaudeWhatsapp({ aoMudar }) {
             </div>
           </Aviso>
         )}
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
           <Numero rotulo="Enviadas" valor={d.enviadas} />
+          <Numero rotulo="Entregues" valor={d.entregues} />
+          <Numero rotulo="Lidas" valor={d.lidas} />
           <Numero rotulo="Falhas" valor={d.falhas} tom={d.falhas > 0 ? 'text-danger' : ''} />
           <Numero rotulo="Taxa de falha" valor={pct(d.taxaFalha)} tom={d.taxaFalha > s.disjuntor.limiteFalha ? 'text-danger' : ''} />
           <Numero rotulo="Bloqueadas" valor={d.bloqueadas} />

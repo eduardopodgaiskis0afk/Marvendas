@@ -23,6 +23,8 @@ import { rotasConvite } from './routes/convite.js';
 import { rotasCheckout } from './routes/checkout.js';
 import { rotasAssinatura } from './routes/assinatura.js';
 import { rotasTrocaEmail } from './routes/troca-email.js';
+import { criarEvolutionProvider } from './lib/whatsapp/evolution.js';
+import { rotasWhatsappWebhook } from './routes/whatsapp-webhook.js';
 import { rotasVitrine } from './routes/vitrine.js';
 import { assinaturaAtiva, clientesEmUso, lerAssinatura, sincronizarAssinatura, statusEfetivo } from './lib/assinatura.js';
 import { criarMockProvider } from './lib/whatsapp/mock.js';
@@ -61,6 +63,7 @@ export function criarApp({
   ponte,                  // ponte de identidade do Super ADM (lib/ponte.js); sem ela a rota nem existe
   banco = null,           // banco de pagamento (lib/bank); sem ele a venda online responde 503
   bancoSimulado = false,  // só teste/desenvolvimento: libera a rota que simula o aviso de pagamento
+  permitirEvolutionLocal = false, // SÓ testes: libera o Evolution em http/localhost (anti-SSRF desligado)
   provedoresWhatsapp,     // { MOCK, EVOLUTION... } (lib/whatsapp); padrão: só o provedor de simulação
   // Trabalho que não pode atrasar a resposta (envio de e-mail): roda depois de responder. Injetável nos testes.
   agendar = (tarefa) => { setImmediate(() => { Promise.resolve().then(tarefa).catch((e) => registrarErro(e)); }); },
@@ -107,9 +110,10 @@ export function criarApp({
   // Dados de clientes e de sessão nunca devem ficar em cache de navegador/proxy
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   // Só a importação de CSV (até 500 linhas) aceita corpo maior; o resto da API fica em 10 KB
+  const jsonWebhook = express.json({ limit: '64kb' }); // eventos do Evolution (mensagens recebidas) são maiores que o resto da API
   const jsonPadrao = express.json({ limit: '10kb', verify: (req, _res, buf) => { if (req.path === '/api/checkout/webhook') req.rawBody = buf; } }); // o webhook assinado precisa do corpo BRUTO
   const jsonImportacao = express.json({ limit: '400kb' });
-  app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/clientes/importar' ? jsonImportacao : jsonPadrao)(req, res, next));
+  app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/clientes/importar' ? jsonImportacao : req.method === 'POST' && req.path.startsWith('/api/webhook/whatsapp/') ? jsonWebhook : jsonPadrao)(req, res, next));
   app.use(sessoes.verificarOrigem);
   app.use(sessoes.carregarSessao);
 
@@ -233,8 +237,8 @@ export function criarApp({
   app.use('/api/clientes', rotasClientes(db, sessoes, { relogio, cripto, logger, aoMudarClientes }));
   app.use('/api', rotasContratacoes(db, sessoes, { relogio }));
   app.use('/api/templates', rotasTemplates(db, sessoes));
-  const provedores = provedoresWhatsapp ?? { MOCK: criarMockProvider({ db, relogio }) };
-  app.use('/api/whatsapp', rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio }));
+  const provedores = provedoresWhatsapp ?? { MOCK: criarMockProvider({ db, relogio }), ...(cofre ? { EVOLUTION: criarEvolutionProvider({ db, cofre, relogio, permitirLocal: permitirEvolutionLocal }) } : {}) };
+  app.use('/api/whatsapp', rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio, appUrl, destino: { permitirLocal: permitirEvolutionLocal } }));
   app.use('/api/automacao', rotasAutomacao(db, sessoes, { provedores, cripto, limitadores, relogio }));
   app.use('/api', rotasMensagens(db, sessoes, { provedores, cripto, limitadores, relogio }));
   app.use('/api/cobrancas', rotasCobrancas(db, sessoes));
@@ -252,6 +256,7 @@ export function criarApp({
   app.use('/api/vitrine', rotasVitrine(plataforma));
   app.use('/api/assinatura', rotasAssinatura(plataforma, sessoes, { banco, limitadores, relogio, simulacao: bancoSimulado && !producao }));
   app.use('/api/checkout', rotasCheckout(db, plataforma, { banco, limitadores, email, appUrl, relogio, logger, agendar, simulacao: bancoSimulado && !producao }));
+  app.use('/api/webhook/whatsapp', rotasWhatsappWebhook(db, cripto, { limitadores, relogio, logger }));
   app.use('/api/troca-email', rotasTrocaEmail(plataforma, { limitadores, relogio }));
   app.use('/api/convite', rotasConvite(db, plataforma, { limitadores, hashSenha, relogio, logger }));
   app.use('/api/senha', rotasSenha(db, sessoes, { limitadores, bloqueio, hashSenha, email, appUrl, relogio, logger, agendar }));

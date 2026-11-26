@@ -48,8 +48,8 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
   const ajuste = db.prepare('SELECT valor_centavos FROM contratacao_ajustes WHERE contratacao_id = ? AND aplicado_em IS NULL AND descartado_em IS NULL');
   const recentes = db.prepare("SELECT COUNT(*) AS n FROM mensagens_outbox WHERE owner_id = ? AND tipo = 'MANUAL' AND estado = 'ENVIADA' AND enviada_em >= ?");
   const registrar = db.prepare(
-    `INSERT INTO mensagens_outbox (owner_id, cliente_id, contratacao_id, tipo, finalidade, template_id, template_versao, hash_texto, com_imagem, imagem_enviada, estado, motivo, usuario_id, criada_em, enviada_em)
-     VALUES (?, ?, ?, 'MANUAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO mensagens_outbox (owner_id, cliente_id, contratacao_id, tipo, finalidade, template_id, template_versao, hash_texto, com_imagem, imagem_enviada, estado, motivo, usuario_id, criada_em, enviada_em, provedor_id)
+     VALUES (?, ?, ?, 'MANUAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
 
   // Junta o que a mensagem precisa saber. Devolve { erro } (cliente/serviço inexistente) ou o contexto.
@@ -122,7 +122,7 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
 
       const hash = crypto.createHash('sha256').update(texto).digest('hex');
       const agoraIso = ctx.agora.toISOString();
-      const anotar = (estado, motivo, extra = {}) => registrar.run(dono, clienteId, ctx.k?.id ?? null, finalidade, Number.isSafeInteger(templateId) ? templateId : null, null, hash, extra.comImagem ? 1 : 0, extra.imagemEnviada ? 1 : 0, estado, motivo, usuarioId, agoraIso, estado === 'ENVIADA' ? agoraIso : null);
+      const anotar = (estado, motivo, extra = {}) => registrar.run(dono, clienteId, ctx.k?.id ?? null, finalidade, Number.isSafeInteger(templateId) ? templateId : null, null, hash, extra.comImagem ? 1 : 0, extra.imagemEnviada ? 1 : 0, estado, motivo, usuarioId, agoraIso, estado === 'ENVIADA' ? agoraIso : null, extra.provedorId ?? null);
 
       const { bloqueios, provedor } = avaliar(dono, ctx);
       if (bloqueios.length > 0) {
@@ -144,14 +144,15 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
 
       let r;
       try {
-        r = await provedor.enviarTexto({ dono, tipo: 'MANUAL', para: ctx.contato, texto, comImagem: usaImagem, clienteId });
+        r = await provedor.enviarTexto({ dono, tipo: 'MANUAL', para: ctx.contato, texto, comImagem: usaImagem, imagemArquivoId: usaImagem ? ctx.p.imagem_arquivo_id : null, clienteId });
       } catch { r = { ok: false }; }
       if (r?.ok !== true) {
         anotar('FALHOU', 'PROVEDOR', { comImagem: usaImagem });
         return falha(502, 'O provedor de WhatsApp não conseguiu enviar. Tente de novo em instantes.', { codigo: 'FALHOU' });
       }
-      const id = Number(anotar('ENVIADA', null, { comImagem: usaImagem, imagemEnviada: usaImagem }).lastInsertRowid);
-      return { ok: true, id, estado: 'ENVIADA', imagemEnviada: usaImagem, imagemIndisponivel: comImagem && !usaImagem };
+      const imagemSaiu = usaImagem && r.imagemEnviada !== false;
+      const id = Number(anotar('ENVIADA', null, { comImagem: usaImagem, imagemEnviada: imagemSaiu, provedorId: r.id === undefined || r.id === null ? null : String(r.id).slice(0, 100) }).lastInsertRowid);
+      return { ok: true, id, estado: 'ENVIADA', imagemEnviada: imagemSaiu, imagemIndisponivel: comImagem && !usaImagem };
     },
   };
 }
