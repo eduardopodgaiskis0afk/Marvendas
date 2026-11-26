@@ -5,7 +5,7 @@ import { calcularVencimento, dataValida, diferencaDias, hoje, novoVencimento } f
 import { montarRotasLote } from './clientes-lote.js';
 import { contratacaoDoCliente, espelharCliente } from '../lib/contratacoes.js';
 import { notificarRenovacao } from '../lib/notificacoes.js';
-import { lerContato, protegerContato, SQL_ANONIMIZAR } from '../lib/protecao-dados.js';
+import { apagarSimulacaoDeAnonimizados, lerContato, protegerContato, SQL_ANONIMIZAR } from '../lib/protecao-dados.js';
 
 // Valida o corpo de criação/edição. Devolve { dados } ou { erro }.
 export function validarCliente(corpo) {
@@ -261,6 +261,7 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
   router.post('/:id/anonimizar', exigirPermissao('clientes:anonimizar'), (req, res) => {
     const info = anonimizar.run(req.clienteId, req.usuario.contaId);
     if (info.changes === 0) return res.status(404).json({ erro: 'Cliente não encontrado.' });
+    apagarSimulacaoDeAnonimizados(db);
     logger.info('lgpd_anonimizacao', { usuario: req.usuario.id, conta: req.usuario.contaId, clienteId: req.clienteId });
     aoMudarClientes(req.usuario.contaId);
     return res.status(204).end();

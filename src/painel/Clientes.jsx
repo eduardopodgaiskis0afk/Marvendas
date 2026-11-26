@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { BellOff, CalendarClock, Download, Eye, Layers, Pencil, Plus, RefreshCw, Trash2, Upload, Users } from 'lucide-react';
+import { BellOff, CalendarClock, Download, Eye, Layers, MessageSquare, Pencil, Plus, RefreshCw, Trash2, Upload, Users } from 'lucide-react';
 import { chamarApi } from '../api.js';
 import { formatarData, formatarContato } from '../lib/datas.js';
 import { formatarReais } from '../lib/dinheiro.js';
@@ -11,6 +11,7 @@ import { useToast } from '../ui/toast.js';
 import { clienteDaApi } from './adaptadores.js';
 import ImportarClientes from './ImportarClientes.jsx';
 import { avisarNotificacoes } from './notificacoes-evento.js';
+import EnviarMensagem from './EnviarMensagem.jsx';
 import Servicos from './Servicos.jsx';
 
 const validarEmail = (valor) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
@@ -48,6 +49,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   const [detalhe, setDetalhe] = useState(null);
   const [excluir, setExcluir] = useState(null);
   const [excluindo, setExcluindo] = useState(false);
+  const [mensagemPara, setMensagemPara] = useState(null); // cliente que vai receber uma mensagem manual
   const [duplicado, setDuplicado] = useState(null); // { nome, existentes: [{ id, nome }] } depois de cadastrar um contato que já existe
   const [servicosDe, setServicosDe] = useState(null); // cliente cujos serviços estão abertos (tela cheia)
 
@@ -204,6 +206,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
         acoes={(c) => (
           <>
             <Botao variante="fantasma" aria-label={`Ver detalhes de ${c.nome}`} title="Detalhes" onClick={() => setDetalhe(c)}><Eye className="h-4 w-4" aria-hidden="true" /></Botao>
+            {podeEscrever && <Botao variante="fantasma" aria-label={`Enviar mensagem para ${c.nome}`} title="Enviar mensagem" onClick={() => setMensagemPara(c)}><MessageSquare className="h-4 w-4" aria-hidden="true" /></Botao>}
             <Botao variante="fantasma" aria-label={`Serviços de ${c.nome}`} title="Serviços" onClick={() => setServicosDe(c)}><Layers className="h-4 w-4" aria-hidden="true" /></Botao>
             <Botao variante="neutro" carregando={renovandoId === c.id} disabled={renovandoId !== null || c.dataVencimento === null} onClick={() => renovar(c)} title="Renovar o plano do cadastro pelo período dele"><RefreshCw className="h-4 w-4" aria-hidden="true" /><span className="hidden xl:inline">Renovar</span></Botao>
             {podeEscrever && <Botao variante="fantasma" aria-label={`Editar ${c.nome}`} title="Editar" onClick={() => abrirEdicao(c)}><Pencil className="h-4 w-4" aria-hidden="true" /></Botao>}
@@ -258,6 +261,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
         </Modal>
       )}
 
+      {mensagemPara && <EnviarMensagem cliente={mensagemPara} aoFechar={() => setMensagemPara(null)} aoEnviado={() => setMensagemPara(null)} />}
       {duplicado && (
         <Modal titulo="Já existe cliente com este contato" aoFechar={() => setDuplicado(null)} largura="max-w-md"
           rodape={(

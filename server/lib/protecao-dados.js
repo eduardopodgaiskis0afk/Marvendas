@@ -67,10 +67,14 @@ export const SQL_ANONIMIZAR = `
 
 // Política de retenção: cliente excluído é anonimizado automaticamente depois de `dias` dias.
 // (Cliente ativo é mantido enquanto durar a relação comercial.)
+// Mensagens simuladas trazem nome e telefone do cliente: somem junto com a anonimização dele.
+export const apagarSimulacaoDeAnonimizados = (db) => Number(db.prepare('DELETE FROM whatsapp_simulacao WHERE cliente_id IN (SELECT id FROM clientes WHERE anonimizado_em IS NOT NULL)').run().changes);
+
 export function anonimizarExcluidosAntigos(db, { dias, agora = new Date() }) {
   const corte = new Date(agora.getTime() - dias * 86_400_000).toISOString().slice(0, 19).replace('T', ' ');
   const info = db.prepare(
     `${SQL_ANONIMIZAR} WHERE excluido_em IS NOT NULL AND anonimizado_em IS NULL AND excluido_em < ?`
   ).run(corte);
+  apagarSimulacaoDeAnonimizados(db);
   return Number(info.changes);
 }

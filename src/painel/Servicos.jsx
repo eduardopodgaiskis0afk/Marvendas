@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Ban, CircleDollarSign, History, Layers, Pause, Pencil, Play, Plus } from 'lucide-react';
+import { ArrowLeft, Ban, CircleDollarSign, History, Layers, MessageSquare, Pause, Pencil, Play, Plus } from 'lucide-react';
 import { chamarApi } from '../api.js';
 import { formatarData } from '../lib/datas.js';
 import { formatarReais } from '../lib/dinheiro.js';
@@ -11,6 +11,7 @@ import AcaoServico from './AcaoServico.jsx';
 import AdicionarServico from './AdicionarServico.jsx';
 import DetalheServico from './DetalheServico.jsx';
 import EditarServico from './EditarServico.jsx';
+import EnviarMensagem from './EnviarMensagem.jsx';
 import { avisarNotificacoes } from './notificacoes-evento.js';
 import { resumoDaRecorrencia, rotuloStatus } from './servicos.js';
 
@@ -96,6 +97,7 @@ export default function Servicos({ cliente, produtos, podeEscrever, aoVoltar }) 
             <>
               <Botao variante="fantasma" aria-label={`Histórico de ${k.nomeServico}`} title="Histórico e cobranças" onClick={() => setModal({ tipo: 'detalhe', k })}><History className="h-4 w-4" aria-hidden="true" /></Botao>
               {k.origem === 'MANUAL' && k.status === 'ATIVA' && k.proximoVencimento && <Botao variante="fantasma" aria-label={`Registrar pagamento de ${k.nomeServico}`} title="Registrar pagamento" onClick={() => setModal({ tipo: 'pagamento', k })}><CircleDollarSign className="h-4 w-4" aria-hidden="true" /></Botao>}
+              {podeEscrever && !['CANCELADA', 'ENCERRADA'].includes(k.status) && <Botao variante="fantasma" aria-label={`Enviar mensagem sobre ${k.nomeServico}`} title="Enviar mensagem" onClick={() => setModal({ tipo: 'mensagem', k })}><MessageSquare className="h-4 w-4" aria-hidden="true" /></Botao>}
               {editavel(k) && <Botao variante="fantasma" aria-label={`Editar ${k.nomeServico}`} title="Editar" onClick={() => setModal({ tipo: 'editar', k })}><Pencil className="h-4 w-4" aria-hidden="true" /></Botao>}
               {editavel(k) && k.status === 'ATIVA' && <Botao variante="fantasma" aria-label={`Suspender ${k.nomeServico}`} title="Suspender" onClick={() => setModal({ tipo: 'suspender', k })}><Pause className="h-4 w-4" aria-hidden="true" /></Botao>}
               {editavel(k) && k.status === 'SUSPENSA' && <Botao variante="fantasma" aria-label={`Reativar ${k.nomeServico}`} title="Reativar" onClick={() => setModal({ tipo: 'reativar', k })}><Play className="h-4 w-4" aria-hidden="true" /></Botao>}
@@ -108,6 +110,7 @@ export default function Servicos({ cliente, produtos, podeEscrever, aoVoltar }) 
       {modal?.tipo === 'editar' && <EditarServico servico={modal.k} aoFechar={fecharModal} aoConflito={conflito} aoSalvar={(novo, aviso) => { trocar(novo); setModal(null); avisar(aviso ? `Serviço atualizado. ${aviso}` : 'Serviço atualizado.', 'sucesso'); }} />}
       {['suspender', 'reativar', 'cancelar'].includes(modal?.tipo) && <AcaoServico tipo={modal.tipo} servico={modal.k} aoFechar={fecharModal} aoConflito={conflito} aoConcluir={(novo) => { trocar(novo); setModal(null); avisar(modal.tipo === 'suspender' ? 'Serviço suspenso.' : modal.tipo === 'reativar' ? 'Serviço reativado.' : 'Serviço cancelado.', 'sucesso'); }} />}
       {modal?.tipo === 'pagamento' && <Confirmar titulo="Registrar pagamento" rotuloConfirmar="Registrar pagamento" carregando={pagando} aoCancelar={fecharModal} aoConfirmar={registrarPagamento} texto={`Confirmar o pagamento de ${formatarReais(modal.k.valorCentavos)} de ${modal.k.nomeServico}, com vencimento em ${formatarData(modal.k.proximoVencimento)}? O próximo vencimento é calculado pela regra do serviço.`} />}
+      {modal?.tipo === 'mensagem' && <EnviarMensagem cliente={cliente} contratacaoId={modal.k.id} aoFechar={fecharModal} aoEnviado={fecharModal} />}
       {modal?.tipo === 'detalhe' && <DetalheServico servico={modal.k} aoFechar={fecharModal} />}
     </Pagina>
   );

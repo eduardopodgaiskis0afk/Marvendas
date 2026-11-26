@@ -7,7 +7,7 @@
 //   simulavel          true só no provedor de teste: permite "simular a leitura do QR"
 //   iniciarPareamento(dono)       → { qr, expiraEm }   o QR NUNCA é gravado nem logado; vale por pouco tempo
 //   confirmarPareamento(dono, qr) → { numero } | null  (só provedores simuláveis)
-//   enviarTexto({ dono, tipo, para, texto, comImagem }) → { ok, id }
+//   enviarTexto({ dono, tipo, para, texto, comImagem, clienteId }) → { ok, id }   (clienteId: para apagar a mensagem ao anonimizar o cliente)
 export const CAMPOS_PROVEDOR = Object.freeze(['id', 'rotulo', 'riscoBanimento', 'iniciarPareamento', 'enviarTexto']);
 
 export function validarProvedor(p) {

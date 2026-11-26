@@ -50,6 +50,8 @@ const POLITICA = {
   'PUT /api/config/imagem/:tipo': 'config:gerenciar',
   'DELETE /api/config/imagem/:tipo': 'config:gerenciar',
   'GET /api/cobrancas': 'financeiro:ler',
+  'POST /api/clientes/:id/mensagens/previa': 'mensagens:enviar',
+  'POST /api/clientes/:id/mensagens': 'mensagens:enviar',
   'GET /api/whatsapp': 'whatsapp:gerenciar',
   'POST /api/whatsapp/parear': 'whatsapp:gerenciar',
   'POST /api/whatsapp/parear/simular-leitura': 'whatsapp:gerenciar',
