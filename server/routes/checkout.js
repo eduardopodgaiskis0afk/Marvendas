@@ -10,7 +10,7 @@ import { ASSINATURA_CABECALHO } from '../lib/bank/fake.js';
 // Checkout público (T17). Sem login. O preço vem do plano no servidor; o pagamento só vale pelo webhook ASSINADO do banco.
 export function rotasCheckout(db, plataforma, { banco, limitadores, email, appUrl = 'http://localhost:5173', relogio = () => new Date(), agendar = (t) => setImmediate(t), logger, simulacao = false }) {
   const router = express.Router();
-  const limite = limitadores?.checkout ? [limitadores.checkout] : [];
+  const limite = [limitadores.checkout]; // obrigatório: sem limitador a rota nem sobe (nunca fica sem limite por esquecimento)
   const base = appUrl.replace(/\/+$/, '');
   const temConta = db.prepare('SELECT 1 FROM usuarios WHERE email = ?');
   const disponivel = (_req, res, next) => (banco ? next() : res.status(503).json({ erro: 'A venda online ainda não está disponível.' }));

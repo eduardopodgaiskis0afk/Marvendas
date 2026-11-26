@@ -133,3 +133,13 @@ test('formato de data da empresa: novos presets são aceitos na configuração e
     assert.match(pr.corpo.texto, /\d{2} de \w+ de 2026/);
   } finally { fechar(); }
 });
+
+test('duas pessoas criando o MESMO texto ao mesmo tempo: a segunda recebe 409 (nunca 500)', async () => {
+  const { s, fechar } = await ambiente();
+  try {
+    const { salvarTemplateSistema } = await import('../lib/templates-sistema.js');
+    // a segunda gravação "chega" quando a linha já existe, mas com a versão 0 que ela lia antes
+    s.plataforma.prepare("INSERT INTO templates_sistema (finalidade, conteudo, versao, atualizado_em) VALUES ('vencimento_hoje', '{empresa} a', 1, 'x')").run();
+    assert.throws(() => salvarTemplateSistema(s.plataforma, { finalidade: 'vencimento_hoje', conteudo: TXT, versao: 0 }), (e) => e.status === 409);
+  } finally { fechar(); }
+});

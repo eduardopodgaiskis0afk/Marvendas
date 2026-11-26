@@ -202,3 +202,19 @@ test('sem banco configurado: renovar responde 503, mas a consulta continua e a c
     assert.equal(g.corpo.online, false);
   } finally { app.fechar(); }
 });
+
+test('erro inesperado na renovação não consome o evento; conta desativada volta a ATIVO na mesma transação', async () => {
+  const a = await ambiente();
+  try {
+    alterarStatus(a.plataforma, { contaId: a.contaId, para: 'DESATIVADO', motivo: 'vencida', agora: a.relogio.agora });
+    const r = await a.u('POST', '/api/assinatura/renovar', { planoId: a.pro.id });
+    a.plataforma.exec("CREATE TRIGGER falha_teste BEFORE UPDATE OF vence_em ON contas BEGIN SELECT RAISE(ABORT, 'banco ocupado'); END");
+    await assert.rejects(a.pagar(r.corpo.pedido.id).then((x) => { if (x.status >= 500) throw new Error('500'); return x; }));
+    assert.equal(a.plataforma.prepare('SELECT count(*) n FROM eventos_pagamento').get().n, 0, 'evento desfeito');
+    assert.equal(a.plataforma.prepare('SELECT estado FROM pedidos_renovacao').get().estado, 'AGUARDANDO', 'nada ficou pela metade');
+    assert.equal(a.conta().status, 'DESATIVADO');
+    a.plataforma.exec('DROP TRIGGER falha_teste');
+    assert.equal((await a.pagar(r.corpo.pedido.id)).corpo.resultado, 'pago');
+    assert.equal(a.conta().status, 'ATIVO');
+  } finally { a.fechar(); }
+});

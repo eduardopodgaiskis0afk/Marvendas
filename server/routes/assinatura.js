@@ -15,7 +15,7 @@ export function rotasAssinatura(plataforma, sessoes, { banco, limitadores, relog
   const tratar = (fn) => (req, res, next) => {
     try { return fn(req, res); } catch (e) { return e instanceof ErroConta ? res.status(e.status).json({ erro: e.message }) : next(e); }
   };
-  const limite = limitadores?.checkout ? [limitadores.checkout] : [];
+  const limite = [limitadores.checkout]; // obrigatório: sem limitador a rota nem sobe (nunca fica sem limite por esquecimento)
 
   router.get('/', (req, res) => {
     const c = plataforma.prepare('SELECT plano_nome, valor_centavos, duracao_dias, vence_em FROM contas WHERE id = ?').get(req.usuario.contaId);

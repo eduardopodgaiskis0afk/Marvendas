@@ -72,6 +72,14 @@ function revisar(plataforma, pedido, motivo, valor, agora) {
 export function processarPagamento(plataforma, evento, { emailJaTemConta, agora = new Date() }) {
   const novo = plataforma.prepare('INSERT OR IGNORE INTO eventos_pagamento (evento_id, id_externo, valor_centavos, recebido_em) VALUES (?, ?, ?, ?)').run(evento.eventoId, evento.idExterno, evento.valorCentavos, agora.toISOString());
   if (Number(novo.changes) !== 1) return { resultado: 'repetido' };
+  try { return aplicarPagamento(plataforma, evento, emailJaTemConta, agora); } catch (e) {
+    // erro inesperado (ex.: banco ocupado): o evento NÃO pode ficar consumido, senão a reentrega do banco seria ignorada
+    plataforma.prepare('DELETE FROM eventos_pagamento WHERE evento_id = ?').run(evento.eventoId);
+    throw e;
+  }
+}
+
+function aplicarPagamento(plataforma, evento, emailJaTemConta, agora) {
   const p = plataforma.prepare('SELECT * FROM pedidos_checkout WHERE id_externo = ?').get(evento.idExterno);
   if (!p) return { resultado: 'ignorado' };
   if (p.estado === 'PAGO' || p.estado === 'REVISAO_MANUAL') return { resultado: 'ignorado' };

@@ -88,7 +88,7 @@ const banco = !PRODUCAO || process.env.BANCO_FAKE === 'true'
 
 const { app } = criarApp({
   banco,
-  bancoSimulado: !PRODUCAO,
+  bancoSimulado: !PRODUCAO && process.env.BANCO_SIMULADO !== 'false',
   db,
   plataforma,
   origens: ORIGENS,

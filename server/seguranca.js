@@ -74,6 +74,7 @@ export const LIMITES_PADRAO = {
   esqueci: { windowMs: 60 * MINUTO, limit: 10 },     // pedidos de link de redefinição
   redefinir: { windowMs: 15 * MINUTO, limit: 20 },   // só falhas contam: chute de token
   alterar: { windowMs: 15 * MINUTO, limit: 20 },     // só falhas contam: senha atual errada
+  checkout: { windowMs: 60 * MINUTO, limit: 30 },    // pedidos de compra/renovação (cada um cria uma cobrança no banco)
 };
 
 export function criarLimitadores(limites = {}) {
@@ -83,6 +84,7 @@ export function criarLimitadores(limites = {}) {
     esqueci: { ...LIMITES_PADRAO.esqueci, ...limites.esqueci },
     redefinir: { ...LIMITES_PADRAO.redefinir, ...limites.redefinir },
     alterar: { ...LIMITES_PADRAO.alterar, ...limites.alterar },
+    checkout: { ...LIMITES_PADRAO.checkout, ...limites.checkout },
   };
   const base = {
     standardHeaders: 'draft-7',
@@ -96,6 +98,7 @@ export function criarLimitadores(limites = {}) {
     esqueci: rateLimit({ ...base, ...cfg.esqueci }),
     redefinir: rateLimit({ ...base, ...cfg.redefinir, skipSuccessfulRequests: true }),
     alterar: rateLimit({ ...base, ...cfg.alterar, skipSuccessfulRequests: true }),
+    checkout: rateLimit({ ...base, ...cfg.checkout }),
   };
 }
 

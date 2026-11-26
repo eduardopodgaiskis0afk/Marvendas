@@ -240,3 +240,41 @@ test('banco falso: só aceita segredo longo e confere assinatura em tempo consta
   const frac = Buffer.from(JSON.stringify({ eventoId: 'e-123', idExterno: 'x', valorCentavos: 5.5 }));
   assert.throws(() => b.lerWebhook(frac, b.assinar(frac)), /evento/);
 });
+
+test('limite de pedidos por IP: excedente recebe 429 (compra e renovação dividem o mesmo limite)', async () => {
+  const a = await ambiente({ limites: { checkout: { limit: 3 } } });
+  try {
+    const codigos = [];
+    for (let i = 0; i < 5; i++) codigos.push((await a.chamar('POST', '/api/checkout', COMPRADOR(a.plano.id, { email: `l${i}@loja.com` }))).status);
+    assert.deepEqual(codigos, [201, 201, 201, 429, 429]);
+    const u = await a.app.novoUsuario('renova@loja.com');
+    assert.equal((await u('POST', '/api/assinatura/renovar', { planoId: a.plano.id })).status, 429, 'o mesmo IP já estourou o limite de pedidos');
+    assert.equal(a.plataforma.prepare('SELECT count(*) n FROM pedidos_checkout').get().n, 3);
+  } finally { a.fechar(); }
+});
+
+test('erro inesperado ao aplicar o pagamento NÃO consome o evento: a reentrega do banco ativa normalmente', async () => {
+  const a = await ambiente();
+  try {
+    const { ped } = await a.comprar();
+    const ev = { eventoId: 'evt-retry-1', idExterno: ped.id_externo, valorCentavos: 9900 };
+    // simula um erro de banco (ex.: ocupado) no meio da aplicação
+    a.plataforma.exec("CREATE TRIGGER falha_teste BEFORE INSERT ON convites_ativacao BEGIN SELECT RAISE(ABORT, 'banco ocupado'); END");
+    assert.equal((await a.webhook(ev)).status, 500);
+    assert.equal(a.plataforma.prepare('SELECT count(*) n FROM eventos_pagamento').get().n, 0, 'o evento foi desfeito');
+    assert.equal(a.plataforma.prepare('SELECT estado FROM pedidos_checkout WHERE id = ?').get(ped.id).estado, 'AGUARDANDO');
+    a.plataforma.exec('DROP TRIGGER falha_teste');
+    assert.equal((await a.webhook(ev)).status, 200, 'o banco reenvia o MESMO evento');
+    await espera();
+    assert.equal(a.plataforma.prepare('SELECT estado FROM pedidos_checkout WHERE id = ?').get(ped.id).estado, 'PAGO');
+    assert.equal(a.enviados.length, 1);
+  } finally { a.fechar(); }
+});
+
+test('simulação NUNCA existe com producao=true, mesmo com bancoSimulado=true (falha fechada)', async () => {
+  const a = await ambiente({ producao: true, bancoSimulado: true, custoBcrypt: 12 });
+  try {
+    const { r } = await a.comprar();
+    assert.equal((await a.chamar('POST', `/api/checkout/pedido/${r.corpo.pedido}/simular-pagamento`, {})).status, 404);
+  } finally { a.fechar(); }
+});

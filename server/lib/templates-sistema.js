@@ -36,7 +36,10 @@ export function salvarTemplateSistema(plataforma, { finalidade, conteudo, versao
     const r = plataforma.prepare('UPDATE templates_sistema SET conteudo = ?, versao = versao + 1, atualizado_em = ? WHERE finalidade = ? AND versao = ?').run(conteudo, t, finalidade, versao);
     if (Number(r.changes) !== 1) throw new ErroConta('Este texto foi alterado por outra pessoa. Recarregue a lista.', 409);
   } else {
-    plataforma.prepare('INSERT INTO templates_sistema (finalidade, conteudo, versao, atualizado_em) VALUES (?, ?, 1, ?)').run(finalidade, conteudo, t);
+    try { plataforma.prepare('INSERT INTO templates_sistema (finalidade, conteudo, versao, atualizado_em) VALUES (?, ?, 1, ?)').run(finalidade, conteudo, t); } catch (e) {
+      if (e?.errcode === 1555 || e?.errcode === 2067 || /UNIQUE|PRIMARY/i.test(String(e?.message))) throw new ErroConta('Este texto foi alterado por outra pessoa. Recarregue a lista.', 409);
+      throw e;
+    }
   }
   auditar(plataforma, agora, 'template_sistema_alterado', finalidade);
   return listarTemplatesSistema(plataforma).find((x) => x.finalidade === finalidade);

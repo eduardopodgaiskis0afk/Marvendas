@@ -1,4 +1,4 @@
-import { ErroConta, alterarStatus } from './contas.js';
+import { ErroConta } from './contas.js';
 import { PEDIDO_VALIDADE_HORAS } from './checkout.js';
 
 // Renovação da assinatura pelo comprador logado (T22). Regras:
@@ -60,9 +60,18 @@ function revisar(plataforma, p, motivo, valor, agora) {
 }
 
 // Webhook já VERIFICADO. Idempotente por eventoId (mesma tabela de eventos da compra).
-export function processarRenovacao(plataforma, evento, { agora = new Date() } = {}) {
+export function processarRenovacao(plataforma, evento, opcoes = {}) {
+  const agora = opcoes.agora ?? new Date();
   const novo = plataforma.prepare('INSERT OR IGNORE INTO eventos_pagamento (evento_id, id_externo, valor_centavos, recebido_em) VALUES (?, ?, ?, ?)').run(evento.eventoId, evento.idExterno, evento.valorCentavos, agora.toISOString());
   if (Number(novo.changes) !== 1) return { resultado: 'repetido' };
+  try { return aplicarRenovacao(plataforma, evento, agora); } catch (e) {
+    // erro inesperado (ex.: banco ocupado): o evento NÃO pode ficar marcado como consumido, senão a reentrega do banco seria ignorada
+    plataforma.prepare('DELETE FROM eventos_pagamento WHERE evento_id = ?').run(evento.eventoId);
+    throw e;
+  }
+}
+
+function aplicarRenovacao(plataforma, evento, agora) {
   const p = plataforma.prepare('SELECT * FROM pedidos_renovacao WHERE id_externo = ?').get(evento.idExterno);
   if (!p || p.estado === 'PAGO' || p.estado === 'REVISAO_MANUAL') return { resultado: 'ignorado' };
   if (evento.valorCentavos !== p.preco_centavos) { revisar(plataforma, p, 'valor pago diferente do pedido', evento.valorCentavos, agora); return { resultado: 'revisao' }; }
@@ -77,9 +86,12 @@ export function processarRenovacao(plataforma, evento, { agora = new Date() } = 
     plataforma.prepare('UPDATE contas SET vence_em = ?, valor_centavos = ?, duracao_dias = ?, plano_nome = ? WHERE id = ?').run(vence, p.preco_centavos, p.duracao_dias, p.plano_nome, conta.id);
     if (conta.plano_nome !== p.plano_nome) plataforma.prepare('UPDATE uso_conta SET limite = ?, atualizado_em = ? WHERE conta_id = ?').run(p.limite_clientes, agora.toISOString(), conta.id); // plano novo traz o limite dele
     plataforma.prepare('INSERT INTO audit_log (em, ator, acao, conta_id, detalhe) VALUES (?, ?, ?, ?, ?)').run(agora.toISOString(), 'sistema', 'renovacao_paga', conta.id, `renovação ${p.id}: vence ${vence}`);
+    if (conta.status !== 'ATIVO') { // volta a ATIVO na MESMA transação (o gatilho do banco confere a transição)
+      plataforma.prepare('UPDATE contas SET status = ?, temporario_ate = NULL, status_alterado_em = ? WHERE id = ?').run('ATIVO', agora.toISOString(), conta.id);
+      plataforma.prepare('INSERT INTO audit_log (em, ator, acao, conta_id, detalhe) VALUES (?, ?, ?, ?, ?)').run(agora.toISOString(), 'sistema', 'status_alterado', conta.id, `${conta.status}→ATIVO: renovação ${p.id} paga`);
+    }
     plataforma.exec('COMMIT');
   } catch (e) { plataforma.exec('ROLLBACK'); throw e; }
-  if (conta.status !== 'ATIVO') alterarStatus(plataforma, { contaId: conta.id, para: 'ATIVO', motivo: `renovação ${p.id} paga`, ator: 'sistema', agora });
   return { resultado: 'pago', venceEm: vence };
 }
 
