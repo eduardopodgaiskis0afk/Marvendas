@@ -3,10 +3,11 @@ import { reconciliar } from '../lib/plataforma.js';
 import { registrarBatimento } from '../services/regua.js';
 import { expirarTemporarias } from '../lib/contas.js';
 import { sincronizarTodas } from '../lib/assinatura.js';
+import { aplicarTrocasEmail } from '../lib/troca-email.js';
 
 // Tarefas periódicas do worker. Cada uma só registra NÚMEROS no log (nunca dado de comprador).
 // `regua` (opcional): { executar() } da régua de cobrança; roda a cada minuto e deixa um batimento para a tela mostrar "automação ativa".
-export function criarJobs({ privado, plataforma, logger, relogio = () => new Date(), retencaoDias = 30, regua = null }) {
+export function criarJobs({ privado, plataforma, logger, relogio = () => new Date(), retencaoDias = 30, regua = null, email = null }) {
   const reconciliarAgora = () => {
     const r = reconciliar(plataforma, privado, relogio());
     if (r.contasCriadas || r.usosCorrigidos) logger.info('reconciliacao', { contasCriadas: r.contasCriadas, usosCorrigidos: r.usosCorrigidos });
@@ -20,6 +21,14 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
     sincronizarTodas(privado, plataforma, relogio());
     if (expiradas) logger.info('acesso_temporario_expirou', { contas: expiradas });
     return expiradas;
+  };
+
+  // Trocas de e-mail de login pedidas pelo Super ADM: o worker aplica (alcança o privado.db) e avisa o e-mail antigo e o novo.
+  const trocasEmailAgora = async () => {
+    if (!email) return { aplicadas: 0, falhas: 0 };
+    const r = await aplicarTrocasEmail({ privado, plataforma, email, agora: relogio(), logger });
+    if (r.aplicadas || r.falhas) logger.info('trocas_email', r);
+    return r;
   };
 
   // Política de retenção (docs/privacidade.md): cliente excluído é anonimizado após `retencaoDias`
@@ -57,6 +66,7 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
     reconciliarAgora,
     retencaoAgora,
     assinaturasAgora,
+    trocasEmailAgora,
     reguaAgora,
     // `manterVivo`: o worker precisa continuar rodando; em testes os timers não seguram o processo.
     iniciar({ reconciliacaoMs = 10 * 60 * 1000, retencaoMs = 24 * 60 * 60 * 1000, reguaMs = 60 * 1000, manterVivo = false } = {}) {
@@ -64,6 +74,7 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
       retencaoAgora();
       assinaturasAgora();
       timers = [setInterval(reconciliarAgora, reconciliacaoMs), setInterval(retencaoAgora, retencaoMs), setInterval(assinaturasAgora, reguaMs)];
+      if (email) { trocasEmailAgora().catch((e) => logger.erro('trocas_email_falhou', { erro: e })); timers.push(setInterval(() => trocasEmailAgora().catch((e) => logger.erro('trocas_email_falhou', { erro: e })), reguaMs)); }
       if (regua) { reguaAgora(); timers.push(setInterval(reguaAgora, reguaMs)); }
       if (!manterVivo) timers.forEach((t) => t.unref());
     },

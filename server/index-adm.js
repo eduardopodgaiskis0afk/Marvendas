@@ -42,7 +42,7 @@ if (!DOIS_FATORES && PRODUCAO) {
 
 const { app } = criarAppAdm({
   exigir2fa: DOIS_FATORES,
-  adm, plataforma, cripto, email, ponte, logger, producao: PRODUCAO, admUrl: ADM_URL,
+  adm, plataforma, cripto, email, ponte, logger, producao: PRODUCAO, admUrl: ADM_URL, appUrl: process.env.APP_URL || 'http://localhost:5173',
   custo: PRODUCAO ? CUSTO_PRODUCAO : Number(process.env.BCRYPT_COST) || CUSTO_PRODUCAO,
   origens: lista(process.env.ADM_ORIGENS, ['http://localhost:5173']),
   ipsPermitidos: lista(process.env.ADM_IPS),

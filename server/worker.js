@@ -8,6 +8,7 @@ import { criarCripto } from './lib/cripto.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarMockProvider } from './lib/whatsapp/mock.js';
 import { criarRegua } from './services/regua.js';
+import { criarEmailArquivo, criarEmailNulo, criarEmailSmtp } from './lib/email.js';
 
 // Processo worker: tarefas em segundo plano (retenção, reconciliação; régua e WhatsApp nas próximas tarefas).
 // Abre privado.db e plataforma.db; nunca o adm.db, e nunca recebe a chave do Super ADM.
@@ -19,8 +20,12 @@ const { privado, plataforma } = abrirBancos({ dir: diretorioDeDados(PASTA), proc
 // A régua precisa decifrar o telefone do cliente (mesma chave de dados do app) e enviar pelo provedor de WhatsApp.
 const PRODUCAO = process.env.NODE_ENV === 'production';
 const cripto = criarCripto(carregarChaves({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-dev'), logger }));
+// E-mail (avisos de troca de e-mail de login): SMTP quando configurado; em dev, arquivos; senão, nulo + aviso.
+const email = process.env.SMTP_URL
+  ? criarEmailSmtp({ url: process.env.SMTP_URL, remetente: process.env.EMAIL_REMETENTE })
+  : (!PRODUCAO ? criarEmailArquivo({ pasta: path.join(PASTA, '.emails-dev'), producao: false }) : criarEmailNulo(logger));
 const regua = criarRegua(privado, { provedores: { MOCK: criarMockProvider({ db: privado }) }, cripto });
-const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua });
+const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua, email });
 
 jobs.iniciar({ manterVivo: true });
 console.log('Worker rodando');

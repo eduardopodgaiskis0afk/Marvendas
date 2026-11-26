@@ -181,3 +181,6 @@ export function alterarAssinatura(plataforma, { contaId, campos, motivo, ator = 
 export function historicoDaConta(plataforma, contaId, limite = 100) {
   return plataforma.prepare('SELECT em, ator, acao, detalhe FROM audit_log WHERE conta_id = ? ORDER BY id DESC LIMIT ?').all(contaId, limite).map((l) => ({ ...l }));
 }
+
+// Usado pela ativação manual: valida um campo da assinatura com as mesmas regras da edição.
+export const validarCampoAssinatura = lerCampo;

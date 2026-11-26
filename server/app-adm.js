@@ -9,6 +9,7 @@ import { criarNucleo } from './adm/nucleo.js';
 import { criarRotasAuth } from './adm/rotas-auth.js';
 import { criarRotasConta } from './adm/rotas-conta.js';
 import { criarRotasContas } from './adm/rotas-contas.js';
+import { criarRotasAtivacao } from './adm/rotas-ativacao.js';
 import { criarRotasRecuperacao } from './adm/rotas-recuperacao.js';
 import { criarSessoesAdm } from './adm/sessoes.js';
 import { CUSTO_PRODUCAO } from './adm/senha.js';
@@ -23,6 +24,7 @@ export function criarAppAdm({
   adm, plataforma, cripto, email, ponte, logger = criarLogger(), registrarErro = (e) => logger.erro('erro_interno', { erro: e }),
   producao = false, custo = CUSTO_PRODUCAO, origens = ['http://localhost:5173'], admUrl, ipsPermitidos = [], trustProxy,
   relogio = () => new Date(), agendar, limites, exigir2fa = true,
+  appUrl = 'http://localhost:5173', // endereço PÚBLICO do app dos compradores: base do link do convite (nunca vem de cabeçalho)
 }) {
   const app = express();
   app.disable('x-powered-by');
@@ -50,6 +52,7 @@ export function criarAppAdm({
   app.use('/api/adm', criarRotasAuth({ exigir2fa, adm, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, relogio, limites }));
   app.use('/api/adm', criarRotasRecuperacao({ adm, cripto, nucleo, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, relogio, limites, agendar }));
   app.use('/api/adm', criarRotasContas({ plataforma, ponte, sessoes, bloqueio, verificacao, eventos, alertas, origens, ipsPermitidos, relogio, limites }));
+  app.use('/api/adm', criarRotasAtivacao({ plataforma, sessoes, bloqueio, verificacao, eventos, alertas, origens, ipsPermitidos, relogio, limites, email, appUrl, agendar, logger }));
   app.use('/api/adm', criarRotasConta({ nucleo, verificacao, sessoes, bloqueio, eventos, alertas, origens, ipsPermitidos, limites }));
 
   const tratadores = tratadoresDeErro(registrarErro);

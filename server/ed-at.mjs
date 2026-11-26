@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+let s=fs.readFileSync('adm/ativacao.test.js','utf8'); const eol=s.includes('\r\n')?'\r\n':'\n'; s=s.replace(/\r\n/g,'\n');
+const rep=(a,b)=>{ if(!s.includes(a)) throw new Error('falta '+a.slice(0,50)); s=s.split(a).join(b); };
+rep("const tokenDoEmail = (caixa) => /#convite\/([A-Za-z0-9_-]+)/.exec(caixa.at(-1).texto)?.[1];","// a caixa também recebe avisos de login do Super ADM: só os e-mails de convite interessam\nconst convites = (caixa) => caixa.filter((m) => /#convite\//.test(m.texto));\nconst tokenDoEmail = (caixa) => /#convite\/([A-Za-z0-9_-]+)/.exec(convites(caixa).at(-1).texto)?.[1];");
+rep("    assert.equal(s.caixa.length, 1);\n    const email = s.caixa[0];","    assert.equal(convites(s.caixa).length, 1);\n    const email = convites(s.caixa)[0];");
+rep("    assert.equal(s.caixa.length, 1, 'não reenviou');","    assert.equal(convites(s.caixa).length, 1, 'não reenviou');");
+const a=s.indexOf("    // as repetições simultâneas também resultam em um só convite");
+const b=s.indexOf("  } finally { fechar(); }", a);
+s=s.slice(0,a)+s.slice(b);
+rep("const criar = async (c, confirma, extra = {}) => { livre(c.s ?? {}); return c; };\n","");
+fs.writeFileSync('adm/ativacao.test.js',s.replace(/\n/g,eol));

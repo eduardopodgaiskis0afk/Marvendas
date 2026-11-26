@@ -3,6 +3,7 @@ import Login from "./pages/auth/Login/Login.jsx";
 import Cadastro from "./pages/auth/register/Register.jsx";
 import RecuperarSenha from "./pages/auth/passaword-reset/password.jsx";
 import RedefinirSenha from "./pages/auth/redefinir-senha/RedefinirSenha.jsx";
+import ConviteAtivacao from "./pages/auth/convite/ConviteAtivacao.jsx";
 import Painel from "./painel/Painel.jsx";
 
 function telaDoHash() {
@@ -10,6 +11,7 @@ function telaDoHash() {
   if (hash === "#cadastro") return "Cadastro";
   if (hash === "#recuperar") return "Recuperar";
   if (hash === "#redefinir" || hash.startsWith("#redefinir/")) return "Redefinir";
+  if (hash === "#convite" || hash.startsWith("#convite/")) return "Convite";
   return "Login";
 }
 
@@ -28,7 +30,8 @@ export default function App() {
         if (cancelado) return;
         if (dados) {
           setUsuario(dados);
-          setTelaAtual("Home");
+          // quem abre um convite de ativação continua nele, mesmo que já haja outra sessão aberta neste navegador
+          setTelaAtual((atual) => (atual === "Convite" ? atual : "Home"));
         }
         setVerificandoSessao(false);
       });
@@ -91,6 +94,10 @@ export default function App() {
 
   if (telaAtual === "Redefinir") {
     return <RedefinirSenha />;
+  }
+
+  if (telaAtual === "Convite") {
+    return <ConviteAtivacao />;
   }
 
   return <Painel usuario={usuario} aoSair={sair} />;

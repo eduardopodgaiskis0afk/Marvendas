@@ -19,6 +19,7 @@ import { rotasCobrancas } from './routes/cobrancas.js';
 import { rotasWhatsapp } from './routes/whatsapp.js';
 import { rotasMensagens } from './routes/mensagens.js';
 import { rotasAutomacao } from './routes/automacao.js';
+import { rotasConvite } from './routes/convite.js';
 import { assinaturaAtiva, clientesEmUso, lerAssinatura, sincronizarAssinatura, statusEfetivo } from './lib/assinatura.js';
 import { criarMockProvider } from './lib/whatsapp/mock.js';
 import { criarEmailNulo } from './lib/email.js';
@@ -240,6 +241,7 @@ export function criarApp({
     };
     app.use('/api/cofre', rotasCofre(db, sessoes, { cofre, testadores, limitadores, aoMudarCofre, logger }));
   }
+  app.use('/api/convite', rotasConvite(db, plataforma, { limitadores, hashSenha, relogio, logger }));
   app.use('/api/senha', rotasSenha(db, sessoes, { limitadores, bloqueio, hashSenha, email, appUrl, relogio, logger, agendar }));
 
   if (ponte) app.use('/api/ponte', rotasPonte(db, sessoes, { ponte, limitadores, relogio, logger }));

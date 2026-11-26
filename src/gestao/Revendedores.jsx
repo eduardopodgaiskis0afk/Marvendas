@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { History, Pencil, ReceiptText } from 'lucide-react';
+import { AtSign, Banknote, History, Pencil, ReceiptText } from 'lucide-react';
 import { formatarData } from '../lib/datas.js';
 import { formatarReais, reaisParaCentavos } from '../lib/dinheiro.js';
 import { Aviso, Botao, Campo, Pagina, Selo } from '../ui/blocos.jsx';
 import DataTable from '../ui/DataTable.jsx';
 import Modal from '../ui/Modal.jsx';
 import { useToast } from '../ui/toast.js';
+import { BotaoNovaAtivacao, Convites, NovaAtivacao, PagamentoManual, TrocarEmail } from './Ativacoes.jsx';
 import { chamar } from './api.js';
 
 // Revendedores = usuários do sistema (os compradores). O Super Admin vê SÓ a assinatura (nome, plano, valor, validade, contato
@@ -29,6 +30,10 @@ export default function Revendedores({ usuario }) {
   const [alvo, setAlvo] = useState(null);          // alterar situação
   const [editando, setEditando] = useState(null);  // editar assinatura
   const [historico, setHistorico] = useState(null); // { conta, itens }
+  const [ativando, setAtivando] = useState(false);
+  const [pagando, setPagando] = useState(null);
+  const [trocandoEmail, setTrocandoEmail] = useState(null);
+  const [versaoConvites, setVersaoConvites] = useState(0);
   const [para, setPara] = useState('');
   const [motivo, setMotivo] = useState('');
   const [fim, setFim] = useState('');
@@ -132,7 +137,7 @@ export default function Revendedores({ usuario }) {
   const mudar = (campo) => (e) => setF((a) => ({ ...a, [campo]: e.target.value }));
 
   return (
-    <Pagina titulo="Revendedores" descricao="Quem usa o sistema: assinatura, situação e uso. Você não vê clientes, planos de serviço, mensagens nem chaves deles.">
+    <Pagina titulo="Revendedores" descricao="Quem usa o sistema: assinatura, situação e uso. Você não vê clientes, planos de serviço, mensagens nem chaves deles." acoes={<BotaoNovaAtivacao aoClicar={() => setAtivando(true)} />}>
       <div role="tablist" aria-label="Situação" className="inline-flex flex-wrap rounded-lg border border-line bg-surface p-0.5">
         {FILTROS.map((x) => (
           <button key={x.id} type="button" role="tab" aria-selected={filtro === x.id} onClick={() => setFiltro(x.id)}
@@ -146,11 +151,18 @@ export default function Revendedores({ usuario }) {
         acoes={(c) => (
           <>
             <Botao variante="fantasma" aria-label={`Histórico de ${c.nome}`} title="Histórico" onClick={() => abrirHistorico(c)}><History className="h-4 w-4" aria-hidden="true" /></Botao>
+            <Botao variante="fantasma" aria-label={`Pagamento manual de ${c.nome}`} title="Registrar pagamento manual" onClick={() => setPagando(c)}><Banknote className="h-4 w-4" aria-hidden="true" /></Botao>
+            <Botao variante="fantasma" aria-label={`Trocar e-mail de ${c.nome}`} title="Trocar e-mail de acesso" onClick={() => setTrocandoEmail(c)}><AtSign className="h-4 w-4" aria-hidden="true" /></Botao>
             <Botao variante="neutro" onClick={() => abrirEdicao(c)} title="Editar assinatura"><ReceiptText className="h-4 w-4" aria-hidden="true" /><span className="hidden xl:inline">Assinatura</span></Botao>
             {c.usoProprio ? <span className="text-xs text-fg-subtle">sempre ativa</span> : <Botao variante="neutro" onClick={() => abrirSituacao(c)} title="Alterar a situação"><Pencil className="h-4 w-4" aria-hidden="true" /><span className="hidden xl:inline">Situação</span></Botao>}
           </>
         )}
       />
+
+      <Convites doisFatores={doisFatores} versao={versaoConvites} />
+      {ativando && <NovaAtivacao doisFatores={doisFatores} aoFechar={() => setAtivando(false)} aoCriar={() => { setAtivando(false); setVersaoConvites((n) => n + 1); }} />}
+      {pagando && <PagamentoManual conta={pagando} doisFatores={doisFatores} aoFechar={() => setPagando(null)} aoRegistrar={() => { setPagando(null); carregar(); }} />}
+      {trocandoEmail && <TrocarEmail conta={trocandoEmail} doisFatores={doisFatores} aoFechar={() => setTrocandoEmail(null)} aoPedir={() => setTrocandoEmail(null)} />}
 
       {alvo && (
         <Modal titulo={`Alterar situação: ${alvo.nome}`} descricao={`Agora: ${ROTULO[alvo.status]}. A mudança fica registrada com o motivo.`} aoFechar={() => setAlvo(null)}

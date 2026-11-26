@@ -88,3 +88,47 @@ Se foi você, não precisa fazer nada. Se NÃO foi você, use "Esqueci minha sen
 criar uma nova senha agora e avise o administrador da sua conta.`,
   };
 }
+
+// ---------- ativação manual e troca de e-mail (T20) ----------
+export function mensagemConvite({ nome, link, dias }) {
+  return {
+    assunto: 'Sua conta está pronta: defina sua senha',
+    texto:
+`Olá${nome ? `, ${primeiroNome(nome)}` : ''}!
+
+Sua conta foi criada. Para começar, abra o link abaixo e escolha a sua própria senha
+(vale por ${dias} dias e só pode ser usado uma vez):
+
+${link}
+
+Ninguém além de você conhece ou define a sua senha. Se você não esperava este e-mail, ignore-o.
+Não encaminhe este e-mail a ninguém.`,
+  };
+}
+
+// O endereço novo aparece mascarado no aviso ao e-mail antigo (quem lê pode não ser o dono atual).
+export const mascararEmail = (e) => { const [u = '', d = ''] = String(e).split('@'); return `${u.slice(0, 1)}***@${d}`; };
+
+export function mensagemTrocaEmailAntigo({ nome, novo }) {
+  return {
+    assunto: 'O e-mail de acesso da sua conta foi alterado',
+    texto:
+`Olá${nome ? `, ${primeiroNome(nome)}` : ''}!
+
+O e-mail de acesso da sua conta foi alterado para ${mascararEmail(novo)}, a pedido da administração da plataforma.
+Se você não reconhece essa alteração, fale com o suporte imediatamente.
+
+Por segurança, as sessões abertas foram encerradas.`,
+  };
+}
+
+export function mensagemTrocaEmailNovo({ nome }) {
+  return {
+    assunto: 'Este é agora o e-mail de acesso da sua conta',
+    texto:
+`Olá${nome ? `, ${primeiroNome(nome)}` : ''}!
+
+Este endereço passou a ser o e-mail de acesso da sua conta, a pedido da administração da plataforma.
+Entre com este e-mail e a sua senha de sempre. Se você não esperava esta mensagem, fale com o suporte.`,
+  };
+}
