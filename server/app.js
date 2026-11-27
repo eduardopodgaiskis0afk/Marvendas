@@ -254,6 +254,7 @@ export function criarApp({
   app.use('/api/financeiro', rotasFinanceiro(db, sessoes, { relogio }));
   if (cofre) {
     const aoMudarCofre = (contaId, tipo, configurado) => {
+      if (tipo === 'meta_token') seguro('invalidar_validacao_meta_falhou', () => db.prepare('UPDATE whatsapp_conexoes SET meta_validada_em = NULL WHERE owner_id = ?').run(contaId));
       if (tipo === 'pagamento_token') seguro('publicar_servico_falhou', () => publicarServico(plataforma, contaId, 'pagamento_configurado', configurado ? 1 : 0, relogio()));
     };
     app.use('/api/cofre', rotasCofre(db, sessoes, { cofre, testadores, limitadores, aoMudarCofre, logger }));

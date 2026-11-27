@@ -13,7 +13,7 @@ const IMAGENS = [
 const CHAVE_LOGO = { 'logo-claro': 'claro', 'logo-escuro': 'escuro', favicon: 'favicon' };
 
 // Segredo do cofre: WRITE-ONLY. A tela nunca recebe o valor; mostra só "configurada" e deixa trocar ou remover (com a senha).
-function CampoSegredo({ tipo, rotulo, ajuda, configurado, aoMudar }) {
+export function CampoSegredo({ tipo, rotulo, ajuda, configurado, aoMudar }) {
   const avisar = useToast();
   const [segredo, setSegredo] = useState('');
   const [senha, setSenha] = useState('');

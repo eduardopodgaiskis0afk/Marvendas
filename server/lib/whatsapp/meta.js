@@ -37,6 +37,21 @@ const MENSAGENS = Object.freeze({
   OUTRO: 'A Meta respondeu de um jeito inesperado. Tente de novo e, se persistir, confira as credenciais.',
 });
 
+// Texto para a tela, por motivo de falha do envio (nunca inclui token nem resposta crua da Meta).
+export const MENSAGENS_ENVIO = Object.freeze({
+  NUMERO: 'O número de destino não é válido para o WhatsApp.',
+  CREDENCIAL: 'A Meta recusou o token de acesso. Confira se ele está correto, não expirou e tem permissão para este número.',
+  CONFIGURACAO: 'A Meta não encontrou este número. Confira o identificador do número.',
+  FORA_JANELA: 'Texto livre só pode ser enviado até 24 horas depois de o cliente falar com a empresa. Fora desse prazo a Meta exige um modelo de mensagem aprovado.',
+  DESTINO_NAO_AUTORIZADO: 'Na conta de teste da Meta, o destino precisa estar na lista de números autorizados do painel da Meta.',
+  LIMITE: 'A Meta limitou o envio por excesso de mensagens. Tente de novo mais tarde.',
+  META: 'A Meta está com instabilidade. Tente de novo em instantes.',
+  REDE: 'Não foi possível falar com a Meta agora. Tente de novo em instantes.',
+  SEM_TOKEN: 'Configure o token de acesso da Meta.',
+  NAO_CONFIGURADO: 'Informe o identificador do número da API oficial.',
+  RECUSADO: 'A Meta recusou a mensagem.',
+});
+
 export function criarMetaProvider({ db, cofre, http = requisicaoSegura, baseUrl = BASE_PADRAO, versao = VERSAO_PADRAO, permitirLocal = false, resolver } = {}) {
   const config = db.prepare('SELECT meta_phone_number_id FROM whatsapp_conexoes WHERE owner_id = ?');
 
@@ -90,11 +105,28 @@ export function criarMetaProvider({ db, cofre, http = requisicaoSegura, baseUrl 
     // Mesmo formato dos outros provedores: conectado = a Meta aceitou token e número AGORA.
     async estado(dono) {
       const r = await validarConexao(dono);
-      return { conectado: r.ok, estado: r.codigo };
+      return { conectado: r.ok, estado: r.codigo, numero: r.numero ?? null };
     },
 
     // Não há sessão para encerrar na Meta (o acesso é por token): o sistema só marca como desconectado.
     async desconectar() { return true; },
+
+    // Teste de envio por MODELO: o modelo "hello_world" já existe em toda conta de teste da Meta e pode ser enviado FORA da janela de
+    // 24 h (texto livre não pode). Serve para provar que o envio real funciona. NUNCA lança: devolve { ok, id } ou { ok: false, motivo }.
+    async enviarModeloTeste({ dono, para }) {
+      const numero = digitos(para);
+      if (numero.length < 10 || numero.length > 15) return { ok: false, motivo: 'NUMERO' };
+      try {
+        const r = await chamar(dono, 'POST', '/messages', {
+          messaging_product: 'whatsapp', recipient_type: 'individual', to: numero, type: 'template', template: { name: 'hello_world', language: { code: 'en_US' } },
+        });
+        if (r.status < 200 || r.status >= 300) return { ok: false, motivo: motivoDoEnvio(r.status, r.json?.error?.code) };
+        const id = r.json?.messages?.[0]?.id;
+        return { ok: true, id: typeof id === 'string' ? id.slice(0, 100) : null };
+      } catch (e) {
+        return { ok: false, motivo: e instanceof ErroDestino ? e.codigo : 'REDE' };
+      }
+    },
 
     // Envia texto. NUNCA lança: qualquer problema vira { ok: false, motivo } (a régua conta a falha).
     async enviarTexto({ dono, para, texto }) {

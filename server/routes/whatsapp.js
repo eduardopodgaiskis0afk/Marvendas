@@ -7,6 +7,7 @@ import { reiniciarRampa, retomar, saudeDaEmpresa } from '../lib/whatsapp/saude.j
 import { registrarRespostaRecebida } from '../lib/whatsapp/opt-out.js';
 import { ErroDestino, conferirDestino } from '../lib/whatsapp/http-seguro.js';
 import { hashDoWebhook, novoTokenWebhook } from '../lib/whatsapp/webhook.js';
+import { MENSAGENS_ENVIO } from '../lib/whatsapp/meta.js';
 
 // Conexão de WhatsApp da empresa (só o admin). Tudo da empresa da sessão: o QR é gerado e conferido só para ela, nunca gravado.
 // Interruptor: desligado ou desconectado = zero envios. Provedor com risco de banimento exige ciência registrada (versão + hash).
@@ -128,7 +129,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     if (!cfg.whatsapp_empresa) return res.status(409).json({ erro: 'Informe o WhatsApp da empresa em Configurações para receber o teste.' });
     const texto = `Teste de conexão enviado por ${cfg.nome_empresa ?? 'sua empresa'}. Se você recebeu esta mensagem, está tudo certo.`;
     const r = await g.provedor.enviarTexto({ dono, tipo: 'TESTE', para: cfg.whatsapp_empresa, texto });
-    return res.json({ ok: r?.ok === true });
+    return res.json(r?.ok === true ? { ok: true } : { ok: false, motivo: r?.motivo ?? 'FALHA', mensagem: MENSAGENS_ENVIO[r?.motivo] ?? 'Não foi possível enviar a mensagem de teste.' });
   });
 
   // Painel de saúde: enviadas, falhas, bloqueios, opt-outs, rampa e se a fila está pausada (disjuntor). Só números.
@@ -183,6 +184,45 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     return res.json({ url, avisado });
   });
 
+  // API oficial da Meta: identificadores (não são segredo; token e segredo do app vão pelo cofre). Mudar o número invalida a validação.
+  router.put('/meta', ...limite, (req, res) => {
+    const dono = req.usuario.contaId;
+    const c = lerConexao(db, dono);
+    if (c.provedor === 'META_CLOUD' && (c.estado === 'CONECTADO' || c.ligado === 1)) return res.status(409).json({ erro: 'Desconecte o WhatsApp antes de mudar os dados da API oficial.' });
+    const { phoneNumberId, wabaId } = req.body ?? {};
+    if (typeof phoneNumberId !== 'string' || !/^\d{5,30}$/.test(phoneNumberId)) return res.status(400).json({ erro: 'O identificador do número (Phone Number ID) tem só dígitos, de 5 a 30.' });
+    const waba = wabaId === undefined || wabaId === null || wabaId === '' ? null : wabaId;
+    if (waba !== null && (typeof waba !== 'string' || !/^\d{5,30}$/.test(waba))) return res.status(400).json({ erro: 'O identificador da conta WhatsApp Business tem só dígitos, de 5 a 30.' });
+    const mudou = phoneNumberId !== c.meta_phone_number_id || waba !== c.meta_waba_id;
+    db.prepare('UPDATE whatsapp_conexoes SET meta_phone_number_id = ?, meta_waba_id = ?, meta_validada_em = CASE WHEN ? THEN NULL ELSE meta_validada_em END, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?').run(phoneNumberId, waba, mudou ? 1 : 0, dono);
+    return res.json(paraApi(dono));
+  });
+
+  // Valida a conexão de VERDADE (chamada à Meta com o token do cofre). Só uma resposta boa grava a data de validação; qualquer falha a apaga.
+  router.post('/meta/validar', ...limite, async (req, res) => {
+    const dono = req.usuario.contaId;
+    const p = provedores.META_CLOUD;
+    if (!p) return res.status(409).json({ erro: 'A API oficial não está disponível neste servidor.' });
+    const c = lerConexao(db, dono);
+    const r = await p.validarConexao(dono);
+    db.prepare('UPDATE whatsapp_conexoes SET meta_validada_em = ?, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?').run(r.ok ? relogio().toISOString() : null, dono);
+    if (!r.ok && c.provedor === 'META_CLOUD' && c.estado === 'CONECTADO') { atualizar.run('DESCONECTADO', null, 0, dono); cancelarFilaPendente(db, dono); }
+    res.set('Cache-Control', 'no-store');
+    return res.json({ ok: r.ok, codigo: r.codigo, mensagem: r.mensagem, numero: r.numero ?? null, nomeVerificado: r.nomeVerificado ?? null });
+  });
+
+  // Teste de envio por MODELO (hello_world) para o WhatsApp DA EMPRESA (nunca um número da requisição). Exige conexão validada.
+  router.post('/meta/teste', ...limite, async (req, res) => {
+    const dono = req.usuario.contaId;
+    const p = provedores.META_CLOUD;
+    const c = lerConexao(db, dono);
+    if (!p || !c.meta_validada_em) return res.status(409).json({ erro: 'Valide a conexão com a Meta antes de enviar um teste.' });
+    const cfg = lerConfig(db, dono);
+    if (!cfg.whatsapp_empresa) return res.status(409).json({ erro: 'Informe o WhatsApp da empresa em Configurações para receber o teste.' });
+    const r = await p.enviarModeloTeste({ dono, para: cfg.whatsapp_empresa });
+    return res.json(r.ok ? { ok: true } : { ok: false, motivo: r.motivo, mensagem: MENSAGENS_ENVIO[r.motivo] ?? 'Não foi possível enviar a mensagem de teste.' });
+  });
+
   // API oficial da Meta: gera (ou troca) o token do webhook. A URL e o token de verificação só aparecem AGORA (depois só o hash existe);
   // quem cadastra a URL na Meta usa a URL como "Callback URL" e o token como "Verify token".
   router.post('/meta/webhook', ...limite, (req, res) => {
@@ -223,7 +263,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     if (typeof p?.estado !== 'function') return res.status(409).json({ erro: 'Este provedor não precisa de atualização.' });
     try {
       const e = await p.estado(dono);
-      if (e.conectado && c.estado !== 'CONECTADO') { atualizar.run('CONECTADO', lerConfig(db, dono).whatsapp_empresa ?? c.numero ?? '+5500000000000', 0, dono); reiniciarRampa(db, dono); }
+      if (e.conectado && c.estado !== 'CONECTADO') { atualizar.run('CONECTADO', e.numero ?? lerConfig(db, dono).whatsapp_empresa ?? c.numero ?? '+5500000000000', 0, dono); reiniciarRampa(db, dono); }
       if (!e.conectado && c.estado === 'CONECTADO') { atualizar.run('DESCONECTADO', null, 0, dono); cancelarFilaPendente(db, dono); }
     } catch (err) { return res.status(err instanceof ErroDestino ? 409 : 502).json({ erro: err instanceof ErroDestino ? err.message : 'O Evolution não respondeu. Tente de novo em instantes.', codigo: err?.codigo }); }
     return res.json(paraApi(dono));

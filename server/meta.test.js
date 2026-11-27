@@ -83,7 +83,7 @@ test('validarConexao: credencial boa → VALIDADA com número e nome verificado;
     assert.equal(c.meta.log.length, 1);
     assert.deepEqual([c.meta.log[0].m, c.meta.log[0].auth, c.meta.log[0].u.split('?')[0]], ['GET', `Bearer ${TOKEN}`, `/${VERSAO}/${FONE_ID}`]);
     assert.ok(!JSON.stringify(r).includes(TOKEN), 'token na resposta');
-    assert.deepEqual(await c.provedor.estado(1), { conectado: true, estado: 'VALIDADA' });
+    assert.deepEqual(await c.provedor.estado(1), { conectado: true, estado: 'VALIDADA', numero: '+5511912345678' });
   } finally { await c.fechar(); }
 });
 

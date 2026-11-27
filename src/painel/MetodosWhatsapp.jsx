@@ -4,6 +4,7 @@ import { chamarApi } from '../api.js';
 import Confirmar from '../ui/Confirmar.jsx';
 import { Aviso, Botao, Cartao, Selo } from '../ui/blocos.jsx';
 import { useToast } from '../ui/toast.js';
+import TutorialMeta from './TutorialMeta.jsx';
 import { AVISO_COMPARACAO, COMPARACAO, METODOS, ordemDosMetodos, situacaoDoMetodo, textoDaTroca } from './whatsapp-metodos.js';
 
 const PASSO = (ok) => (ok ? 'text-success' : 'text-fg-subtle');
@@ -15,6 +16,7 @@ export default function MetodosWhatsapp({ e, aoMudar }) {
   const [alvo, setAlvo] = useState(null); // método aguardando confirmação
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
+  const [tutorial, setTutorial] = useState(false);
 
   const trocar = async () => {
     setOcupado(true); setErro('');
@@ -94,6 +96,7 @@ export default function MetodosWhatsapp({ e, aoMudar }) {
                         <li className={PASSO(e.credencialEvolution)}>{e.credencialEvolution ? '✓' : '○'} Chave da instância (guardada no cofre)</li>
                       </ul>
                     )}
+                    {id === 'META_CLOUD' && <Botao variante={s.ativo ? 'neutro' : 'primario'} onClick={() => setTutorial(true)}>Configurar API Oficial</Botao>}
                     {s.ativo ? <p className="text-sm font-medium text-success">Este é o método em uso.</p> : (
                       <>
                         <Botao variante={s.podeUsar ? 'primario' : 'neutro'} disabled={!s.podeUsar || ocupado} onClick={() => setAlvo(id)}>Usar este método</Botao>
@@ -135,6 +138,8 @@ export default function MetodosWhatsapp({ e, aoMudar }) {
         </div>
         <p className="border-t border-line px-5 py-3 text-xs text-fg-subtle">{AVISO_COMPARACAO}</p>
       </Cartao>
+
+      {tutorial && <TutorialMeta e={e} aoMudar={aoMudar} aoFechar={() => setTutorial(false)} />}
 
       {alvo && (
         <Confirmar
