@@ -3,7 +3,7 @@ import fs from 'node:fs';
 
 // Cofre de credenciais WRITE-ONLY. A API pública NÃO tem "ler": o segredo só chega a quem precisa dele (o
 // provedor de pagamento, o cliente do WhatsApp) dentro de um callback de `usar`, no servidor.
-export const TIPOS = Object.freeze(['pagamento_token', 'pagamento_segredo_webhook', 'evolution_chave']);
+export const TIPOS = Object.freeze(['pagamento_token', 'pagamento_segredo_webhook', 'evolution_chave', 'meta_token', 'meta_segredo_app']);
 const ERRO = 'Credencial inválida: use de 8 a 2000 caracteres, sem espaços nem quebras de linha.';
 
 export function criarCofre({ db, cripto, relogio = () => new Date() }) {
