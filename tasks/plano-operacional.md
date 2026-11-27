@@ -83,8 +83,8 @@ Sem uma das duas, o QR real não pode ser gerado. Nenhum download é feito sem s
   Redis sem porta publicada, sem o painel manager, sem reinício automático; `.env` gerado com API Key e senha aleatórias (fora do git) e a
   Evolution guardando só a instância (sem mensagens, contatos, conversas nem histórico; telemetria desligada; log só erro/aviso) — fecha a
   lacuna 3.5 da O8. Guia em `docs/INICIAR.md`. Pendente de teste real: os eventos do Docker chegarem à api via `host.docker.internal`.
-- **Checkpoint final:** suíte completa, varredura de bugs nas telas, sondagem de segurança, relatório (sistema, WhatsApp, cobranças,
-  bugs, segurança, documentos, arquivos) com o que foi verificado de verdade e o que depende de você.
+- [x] **Checkpoint final — FEITO.** Suíte completa (726 + 81), lint, build e audit limpos; 18 telas varridas sem erro de console; sondagem de
+  segurança na api rodando (401/404/403/429 e cabeçalhos ok); nenhum segredo em log ou banco. Relatório: `tasks/relatorio-final.md`.
 
 ## Ordem
 O4 → O1 → O2 → O3 → O5 → O6 → O7 → O8 → O9 → checkpoint. O2 só termina de verdade (QR lido no celular) com a Evolution instalada.
