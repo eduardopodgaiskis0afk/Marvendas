@@ -13,3 +13,4 @@ server/.env.adm
 .emails-dev-adm/
 .chave-ponte-dev
 .chave-cofre-dev
+tasks/*.rar
