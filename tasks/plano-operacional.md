@@ -46,15 +46,17 @@ Sem uma das duas, o QR real não pode ser gerado. Nenhum download é feito sem s
 - [x] **O4 · Fim das simulações no produto — FEITA.** Simulação de WhatsApp e banco simulado deixam de existir na interface e no padrão
   (continuam só nos testes automatizados). Sem número inventado. Corrigir `webhookUrl` inexistente. Conta nova começa
   "WhatsApp não configurado", não "simulação".
-- **O5 · Pix em dois modos (decisão sua).**
-  - **Manual:** a mensagem leva a chave Pix da empresa (celular, e-mail, CPF/CNPJ) para o cliente copiar e pagar; o admin marca a
-    cobrança como paga. Sem configuração de banco.
-  - **Automático (com a API do seu banco):** a mensagem leva um **link** `/p/:token`, não um QR pronto (o QR expira em ~10 min).
-    Na página, o cliente clica em "Gerar Pix" e o sistema cria o pagamento NA HORA, no banco, com o valor exato da cobrança; mostra
-    QR e copia e cola com a validade; reaproveita o Pix ainda válido (sem duplicar); o webhook assinado do banco confirma e a cobrança
-    é baixada uma única vez. Antes da documentação do banco: página, rotas, idempotência, estados e interface do adaptador prontos;
-    a página diz com clareza que o pagamento automático ainda não está configurado (nada simulado). O adaptador do banco é escrito
-    quando você mandar a documentação.
+- [x] **O5 · Pix em dois modos — FEITA (o adaptador do banco espera a documentação).**
+  - **Manual:** a mensagem leva "Chave Pix: ...". Em Cobranças, "Marcar como paga" registra o pagamento do serviço (renova pela regra dele;
+    só a cobrança do vencimento atual; serviço-espelho segue pelo "Renovar" do cliente).
+  - **Automático:** a mensagem (régua e envio manual) leva o link `/p/:token` da cobrança — token aleatório de 256 bits, guardado só em hash
+    + cifrado; sempre o MESMO link. A página pública mostra empresa, primeiro nome, serviço, valor e vencimento (nunca contato nem nome
+    completo; noindex). "Gerar Pix" pede o Pix ao banco NA HORA com o valor exato; reaproveita o Pix válido sem chamar o banco; um Pix vivo
+    por cobrança (índice único); chave de idempotência estável entre tentativas. Webhook `/api/webhooks/pagamento/:token` (a URL de
+    Configurações agora existe): evento autenticado pelo adaptador, baixa UMA vez; valor diferente ou serviço já alterado → revisão manual
+    + aviso no painel. "Copiar link" em Cobranças.
+  - **Sem adaptador (hoje):** a página diz "pagamento automático ainda não configurado", o webhook responde 503, Configurações avisa e sugere
+    o modo Manual. O contrato do adaptador está em `server/lib/pagamento-empresa.js`; falta escrevê-lo com a documentação do banco.
 - **O6 · Envios e histórico.** Histórico por mensagem separando: solicitada, aceita pelo provedor, entregue, lida, falhou (com motivo).
   Reprocessar falha, cancelar pendente, agendar envio manual para data/hora (fila + worker, respeitando janela e bloqueios).
 - **O7 · Estado do sistema.** Painel com o estado real: banco, WhatsApp, automação (último batimento), pendências de configuração,

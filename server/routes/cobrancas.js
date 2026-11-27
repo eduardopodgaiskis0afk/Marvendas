@@ -1,5 +1,7 @@
 import express from 'express';
 import { exigirPermissao } from '../permissoes.js';
+import { linkDaCobranca } from '../lib/pagamento-empresa.js';
+import { criarEdicaoContratacoes } from '../services/contratacao-edicao.js';
 
 // Lista de cobranças da empresa, por serviço e ciclo (T29b). Só para quem vê financeiro (há valores). Somente leitura:
 // cobrança PAGA nunca muda e as demais mudam pelos fluxos próprios (editar/suspender/pagar o serviço). O contato do cliente
@@ -13,7 +15,7 @@ const BUSCA_MAX = 80;
 const escapar = (t) => t.replace(/[\\%_]/g, (c) => `\\${c}`);
 const paraIso = (s) => (s ? (s.includes('T') ? s : `${s.replace(' ', 'T')}Z`) : null);
 
-export function rotasCobrancas(db, sessoes) {
+export function rotasCobrancas(db, sessoes, { cripto, appUrl = 'http://localhost:5173', relogio = () => new Date() } = {}) {
   const router = express.Router();
   router.use(sessoes.exigirLogin);
 
@@ -64,6 +66,31 @@ export function rotasCobrancas(db, sessoes) {
       total,
       resumo,
     });
+  });
+
+  // O5: link da página de pagamento desta cobrança (para copiar e mandar por outro canal). Só PENDENTE; sempre o MESMO link.
+  const daConta = db.prepare('SELECT * FROM cobrancas WHERE id = ? AND owner_id = ?');
+  router.post('/:id/link', exigirPermissao('financeiro:ler'), (req, res) => {
+    if (!ID.test(req.params.id) || !cripto) return res.status(404).json({ erro: 'Cobrança não encontrada.' });
+    const b = daConta.get(Number(req.params.id), req.usuario.contaId);
+    if (!b) return res.status(404).json({ erro: 'Cobrança não encontrada.' });
+    if (b.estado !== 'PENDENTE') return res.status(409).json({ erro: 'Só cobranças pendentes têm link de pagamento.' });
+    return res.json({ link: linkDaCobranca(db, cripto, { dono: b.owner_id, cobrancaId: b.id, base: appUrl }) });
+  });
+
+  // O5 (modo manual): o admin marca a cobrança como PAGA = registrar o pagamento do serviço (renova pela regra dele). Só a cobrança
+  // do vencimento ATUAL do serviço; as outras se resolvem pela ficha do serviço.
+  const edicao = criarEdicaoContratacoes(db);
+  router.post('/:id/pagar', exigirPermissao('clientes:renovar'), (req, res) => {
+    if (!ID.test(req.params.id)) return res.status(404).json({ erro: 'Cobrança não encontrada.' });
+    const b = daConta.get(Number(req.params.id), req.usuario.contaId);
+    if (!b) return res.status(404).json({ erro: 'Cobrança não encontrada.' });
+    if (b.estado !== 'PENDENTE') return res.status(409).json({ erro: b.estado === 'PAGA' ? 'Esta cobrança já está paga.' : 'Só cobranças pendentes podem ser marcadas como pagas.' });
+    const k = b.contratacao_id ? db.prepare('SELECT id, versao, proximo_vencimento FROM contratacoes WHERE id = ? AND owner_id = ?').get(b.contratacao_id, b.owner_id) : null;
+    if (!k || k.proximo_vencimento !== b.vencimento_ref) return res.status(409).json({ erro: 'Esta cobrança não é a do vencimento atual do serviço. Registre o pagamento pela ficha do serviço.' });
+    const r = edicao.registrarPagamento(b.owner_id, k.id, { versao: k.versao }, req.usuario.id, relogio());
+    if (r?.erro) return res.status(r.status ?? 409).json({ erro: r.erro });
+    return res.json({ ok: true, cobrancaId: r.cobranca?.id ?? b.id });
   });
 
   return router;

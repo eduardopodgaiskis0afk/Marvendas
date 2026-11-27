@@ -13,7 +13,7 @@ const COLUNA_IMAGEM = { 'logo-claro': 'logo_claro_id', 'logo-escuro': 'logo_escu
 const PIX = /^[\w.@+-]{3,77}$/;
 const ehObjeto = (c) => c !== null && typeof c === 'object' && !Array.isArray(c);
 
-export function rotasConfig(db, sessoes, { cofre, appUrl = 'http://localhost:5173', limitadores } = {}) {
+export function rotasConfig(db, sessoes, { cofre, appUrl = 'http://localhost:5173', limitadores, automaticoDisponivel = false } = {}) {
   const router = express.Router();
   router.use(sessoes.exigirLogin, exigirPermissao('config:gerenciar'));
 
@@ -37,7 +37,9 @@ export function rotasConfig(db, sessoes, { cofre, appUrl = 'http://localhost:517
         metodo: c.metodo_pagamento,
         chavePix: c.chave_pix,
         // automático precisa da credencial do banco; manual precisa da chave Pix para o cliente pagar
-        pronto: c.metodo_pagamento === 'AUTOMATICO' ? credencial : c.chave_pix !== null,
+        // O5: o modo automático só fica pronto quando existe a integração com o banco (adaptador) E a credencial guardada
+        automaticoDisponivel,
+        pronto: c.metodo_pagamento === 'AUTOMATICO' ? credencial && automaticoDisponivel : c.chave_pix !== null,
         webhookUrl: `${appUrl.replace(/\/$/, '')}/api/webhooks/pagamento/${c.webhook_token}`,
       },
       logos: { claro: c.logo_claro_id !== null, escuro: c.logo_escuro_id !== null, favicon: c.favicon_id !== null },

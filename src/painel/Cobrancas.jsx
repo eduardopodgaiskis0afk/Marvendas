@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Receipt, Search, Send } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Link2, Receipt, Search } from 'lucide-react';
 import { chamarApi } from '../api.js';
 import { formatarData } from '../lib/datas.js';
 import { formatarReais } from '../lib/dinheiro.js';
 import { Aviso, Botao, Cartao, CartaoNumero, Pagina, Selo, Vazio } from '../ui/blocos.jsx';
+import Confirmar from '../ui/Confirmar.jsx';
+import { useToast } from '../ui/toast.js';
 
 const FILTROS = [
   { id: '', rotulo: 'Todas' }, { id: 'PENDENTE', rotulo: 'Pendentes' }, { id: 'PAGA', rotulo: 'Pagas' }, { id: 'EXPIRADA', rotulo: 'Expiradas' },
@@ -20,7 +22,7 @@ function SeloEstado({ c }) {
   return <Selo>{MOTIVOS[c.canceladaMotivo] ?? 'Cancelada'}</Selo>;
 }
 
-// Cobranças da empresa por serviço e ciclo (somente leitura). A lista é paginada e filtrada NO SERVIDOR.
+// Cobranças da empresa por serviço e ciclo. Pendentes: copiar o link da página de pagamento e marcar como paga (modo manual, O5). A lista é paginada e filtrada NO SERVIDOR.
 export default function Cobrancas() {
   const [filtro, setFiltro] = useState('');
   const [busca, setBusca] = useState('');
@@ -29,6 +31,9 @@ export default function Cobrancas() {
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState('');
   const sequencia = useRef(0);
+  const avisar = useToast();
+  const [pagar, setPagar] = useState(null); // cobrança aguardando confirmação
+  const [ocupado, setOcupado] = useState(false);
 
   // busca: espera 350 ms sem digitar; volta para a página 1
   useEffect(() => {
@@ -47,6 +52,19 @@ export default function Cobrancas() {
   }, [filtro, termo, pagina]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- carga dos dados da tela
   useEffect(() => { carregar(); }, [carregar]);
+
+  const copiarLink = async (c) => {
+    const { ok, dados: d } = await chamarApi(`/api/cobrancas/${c.id}/link`, { metodo: 'POST', corpo: {} });
+    if (!ok) { avisar(d?.erro || 'Não foi possível obter o link.', 'erro'); return; }
+    try { await navigator.clipboard.writeText(d.link); avisar('Link de pagamento copiado.', 'sucesso'); } catch { window.prompt('Copie o link de pagamento:', d.link); }
+  };
+  const confirmarPagamento = async () => {
+    setOcupado(true);
+    const { ok, dados: d } = await chamarApi(`/api/cobrancas/${pagar.id}/pagar`, { metodo: 'POST', corpo: {} });
+    setOcupado(false);
+    setPagar(null);
+    if (ok) { avisar('Pagamento registrado. O serviço foi renovado.', 'sucesso'); await carregar(); } else avisar(d?.erro || 'Não foi possível registrar o pagamento.', 'erro');
+  };
 
   const r = dados?.resumo;
   const totalPaginas = dados ? Math.max(1, Math.ceil(dados.total / LIMITE)) : 1;
@@ -98,7 +116,12 @@ export default function Cobrancas() {
                       <td className="px-3 py-3 text-right tabular-nums">{formatarReais(c.valorCentavos)}</td>
                       <td className="px-3 py-3"><div className="flex flex-col items-start gap-1"><SeloEstado c={c} />{c.pagoEm && <span className="text-xs text-fg-subtle">em {new Date(c.pagoEm).toLocaleDateString('pt-BR')}</span>}{c.substituidaPor && <span className="text-xs text-fg-subtle">por nova cobrança nº {c.substituidaPor}</span>}</div></td>
                       <td className="px-5 py-3 text-right">
-                        {c.estado === 'PENDENTE' && <Botao variante="neutro" disabled title="Chega com a conexão do WhatsApp e a página de pagamento" aria-label={`Reenviar link da cobrança de ${c.clienteNome} (indisponível por enquanto)`}><Send className="h-4 w-4" aria-hidden="true" /><span className="hidden xl:inline">Reenviar link</span></Botao>}
+                        {c.estado === 'PENDENTE' && (
+                          <div className="flex justify-end gap-2">
+                            <Botao variante="neutro" onClick={() => copiarLink(c)} aria-label={`Copiar o link de pagamento da cobrança de ${c.clienteNome}`}><Link2 className="h-4 w-4" aria-hidden="true" /><span className="hidden xl:inline">Copiar link</span></Botao>
+                            <Botao variante="neutro" onClick={() => setPagar(c)} aria-label={`Marcar como paga a cobrança de ${c.clienteNome}`}><CheckCircle2 className="h-4 w-4" aria-hidden="true" /><span className="hidden xl:inline">Marcar como paga</span></Botao>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -116,7 +139,14 @@ export default function Cobrancas() {
           </div>
         </Cartao>
       )}
-      <p className="text-xs text-fg-subtle">O botão "Reenviar link" fica ativo quando o WhatsApp e a página de pagamento estiverem conectados.</p>
+      <p className="text-xs text-fg-subtle">"Copiar link" copia a página de pagamento da cobrança (a mesma que vai nas mensagens no modo automático). Para reenviar pelo WhatsApp, use "Enviar mensagem" na ficha do cliente.</p>
+      {pagar && (
+        <Confirmar
+          titulo={`Marcar como paga a cobrança de ${pagar.clienteNome}?`} rotuloConfirmar="Marcar como paga" carregando={ocupado}
+          texto={`Use quando o cliente já pagou (ex.: pela sua chave Pix). A cobrança de ${formatarReais(pagar.valorCentavos)} com vencimento em ${formatarData(pagar.vencimento)} fica paga e o serviço é renovado pela regra dele. Não dá para desfazer por aqui.`}
+          aoConfirmar={confirmarPagamento} aoCancelar={() => setPagar(null)}
+        />
+      )}
     </Pagina>
   );
 }

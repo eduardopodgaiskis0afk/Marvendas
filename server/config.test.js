@@ -71,7 +71,7 @@ test('salvar: parcial (o que não vem não muda), validações claras e normaliz
   } finally { s.fechar(); }
 });
 
-test('pagamento: automático só fica "pronto" com a credencial no cofre; o segredo nunca volta em nenhuma resposta', async () => {
+test('pagamento: automático só fica "pronto" com a credencial no cofre E a integração do banco; o segredo nunca volta em nenhuma resposta', async () => {
   const { s, admin } = await cenario();
   try {
     await admin('PUT', '/api/config', { metodoPagamento: 'AUTOMATICO' });
@@ -82,7 +82,8 @@ test('pagamento: automático só fica "pronto" com a credencial no cofre; o segr
     await admin('PUT', '/api/cofre/pagamento_segredo_webhook', { segredo: 'segredo-do-webhook-9876543210', senhaAtual: SENHA });
     const c = await get(admin);
     assert.deepEqual(c.integracoes.pagamento, { credencial: true, segredoWebhook: true });
-    assert.equal(c.pagamento.pronto, true);
+    // O5: sem a integração com o banco (adaptador) o automático NÃO está pronto, mesmo com a credencial guardada
+    assert.deepEqual([c.pagamento.automaticoDisponivel, c.pagamento.pronto], [false, false]);
     const todas = JSON.stringify([c, (await admin('PUT', '/api/config', { chavePix: 'k-pix-123' })).corpo]);
     assert.ok(!todas.includes(SEGREDO) && !todas.includes('segredo-do-webhook'), 'segredo vazou na resposta');
     assert.ok(!s.db.prepare('SELECT * FROM config_conta').all().map((l) => JSON.stringify(l)).join('').includes(SEGREDO), 'segredo foi parar na tabela de configuração');

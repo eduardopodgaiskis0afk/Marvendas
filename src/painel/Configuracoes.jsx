@@ -175,7 +175,7 @@ export default function Configuracoes() {
           <div className="space-y-4">
             <fieldset className="grid gap-2 sm:grid-cols-2">
               <legend className="sr-only">Método de pagamento</legend>
-              {[['MANUAL', 'Manual', 'O cliente paga na sua chave Pix e você registra o pagamento.'], ['AUTOMATICO', 'Automático', 'Pix gerado pelo seu banco, com baixa automática.']].map(([v, t, d]) => (
+              {[['MANUAL', 'Manual', 'O cliente paga na sua chave Pix e você registra o pagamento.'], ['AUTOMATICO', 'Automático', 'A mensagem leva um link; o cliente gera o Pix na hora, no seu banco, e a baixa é automática.']].map(([v, t, d]) => (
                 <label key={v} className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-sm ${f.metodo === v ? 'border-primary bg-primary-soft' : 'border-line'}`}>
                   <input type="radio" name="metodo" value={v} checked={f.metodo === v} onChange={() => setF((a) => ({ ...a, metodo: v }))} className="mt-0.5 h-4 w-4 accent-[rgb(var(--primary))]" />
                   <span><strong className="text-fg">{t}</strong><br /><span className="text-fg-muted">{d}</span></span>
@@ -183,7 +183,7 @@ export default function Configuracoes() {
               ))}
             </fieldset>
             <Campo id="cf-pix" rotulo="Chave Pix (manual)" value={f.chavePix} onChange={mudar('chavePix')} maxLength={77} ajuda="CPF/CNPJ, e-mail, telefone (+55…) ou chave aleatória." />
-            {cfg.pagamento.pronto ? <Aviso tom="sucesso">Pagamento pronto para uso.</Aviso> : <Aviso tom="alerta">{cfg.pagamento.metodo === 'AUTOMATICO' ? 'Falta guardar a credencial do banco (abaixo).' : 'Falta informar a chave Pix.'}</Aviso>}
+            {cfg.pagamento.pronto ? <Aviso tom="sucesso">Pagamento pronto para uso.</Aviso> : <Aviso tom="alerta">{cfg.pagamento.metodo === 'AUTOMATICO' ? (cfg.pagamento.automaticoDisponivel ? 'Falta guardar a credencial do banco (abaixo).' : 'A integração com o banco ainda não está disponível neste sistema. Até lá, a página de pagamento avisa o cliente que o Pix automático não está configurado. Para receber agora, use o modo Manual com a sua chave Pix.') : 'Falta informar a chave Pix.'}</Aviso>}
           </div>
         </Cartao>
 

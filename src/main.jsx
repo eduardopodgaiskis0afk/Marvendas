@@ -16,6 +16,12 @@ const pagina = (Tela) => raiz.render(<StrictMode><Tela /></StrictMode>);
 // compradores nunca baixa esse módulo.
 async function iniciar() {
   const caminho = window.location.pathname;
+  // O5: página pública de pagamento do cliente final (chunk próprio; não carrega o painel nem a área restrita)
+  const pagamento = /^\/p\/([A-Za-z0-9_-]{43})$/.exec(caminho);
+  if (pagamento) {
+    const { default: PaginaPagamento } = await import('./publico/PaginaPagamento.jsx');
+    return raiz.render(<StrictMode><PaginaPagamento token={pagamento[1]} /></StrictMode>);
+  }
   if (caminho !== '/' && casar(caminho, CAMINHOS_DO_PAINEL) === null) {
     try {
       const { telaRestrita } = await import('./gestao/entrada.js');

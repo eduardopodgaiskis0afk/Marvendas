@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { textoDoPagamento } from '../lib/pagamento-empresa.js';
 import { diferencaDias, hoje } from '../lib/datas.js';
 import { lerConfig } from '../lib/config-conta.js';
 import { lerContato } from '../lib/protecao-dados.js';
@@ -38,19 +39,20 @@ export function finalidadeSugerida(dias) {
   return `dias_atraso_${[...FUTURAS].reverse().find((n) => n <= -dias) ?? 1}`;
 }
 
-// Dados que preenchem as variáveis do modelo. Sem página de pagamento ainda: com chave Pix, o "link" é a chave da empresa.
+// Dados que preenchem as variáveis do modelo. {link_pagamento} (O5): modo manual = chave Pix da empresa; modo automático = link
+// /p/:token da cobrança (ctx.link, calculado por textoDoPagamento).
 export const dadosDaMensagem = (ctx) => ({
   nome: ctx.c.nome, servico: ctx.servico ?? '', plano: ctx.p?.nome ?? ctx.servico ?? '', data: ctx.vencimento ?? undefined,
   valorCentavos: ctx.valorCentavos ?? undefined, diasRestantes: ctx.dias ?? undefined,
-  link: ctx.cfg.chave_pix ? `Chave Pix: ${ctx.cfg.chave_pix}` : '', empresa: ctx.cfg.nome_empresa ?? '',
+  link: ctx.link ?? (ctx.cfg.chave_pix ? `Chave Pix: ${ctx.cfg.chave_pix}` : ''), empresa: ctx.cfg.nome_empresa ?? '',
 });
 
-export function criarServicoMensagens(db, { provedores, cripto, relogio = () => new Date() }) {
+export function criarServicoMensagens(db, { provedores, cripto, relogio = () => new Date(), appUrl = 'http://localhost:5173' }) {
   const cliente = db.prepare('SELECT * FROM clientes WHERE id = ? AND owner_id = ? AND excluido_em IS NULL AND anonimizado_em IS NULL');
   const contratacaoDe = db.prepare('SELECT * FROM contratacoes WHERE id = ? AND owner_id = ? AND cliente_id = ?');
   const melhorServico = db.prepare("SELECT * FROM contratacoes WHERE cliente_id = ? AND owner_id = ? AND status IN ('ATIVA', 'AGENDADA') ORDER BY proximo_vencimento IS NULL, proximo_vencimento, id LIMIT 1");
   const plano = db.prepare('SELECT id, nome, imagem_arquivo_id FROM produtos WHERE id = ? AND owner_id = ?');
-  const pendente = db.prepare("SELECT valor_centavos FROM cobrancas WHERE contratacao_id = ? AND vencimento_ref = ? AND estado = 'PENDENTE'");
+  const pendente = db.prepare("SELECT id, valor_centavos FROM cobrancas WHERE contratacao_id = ? AND vencimento_ref = ? AND estado = 'PENDENTE'");
   const ajuste = db.prepare('SELECT valor_centavos FROM contratacao_ajustes WHERE contratacao_id = ? AND aplicado_em IS NULL AND descartado_em IS NULL');
   const jaSaiu = db.prepare("SELECT 1 FROM mensagens_outbox WHERE owner_id = ? AND cliente_id = ? AND tipo = 'MANUAL' AND estado = 'ENVIADA' AND hash_texto = ? AND enviada_em >= ? LIMIT 1");
   const emVoo = new Set(); // pedidos iguais ainda em andamento neste processo (o clique duplo chega antes de o primeiro terminar)
@@ -74,9 +76,11 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
     const vencimento = k?.proximo_vencimento ?? null;
     const dias = vencimento ? diferencaDias(hojeData, vencimento) : null;
     let valorCentavos = k?.valor_centavos ?? null;
-    if (k && vencimento) valorCentavos = pendente.get(k.id, vencimento)?.valor_centavos ?? ajuste.get(k.id)?.valor_centavos ?? k.valor_centavos;
+    const aberta = k && vencimento ? pendente.get(k.id, vencimento) : null;
+    if (k && vencimento) valorCentavos = aberta?.valor_centavos ?? ajuste.get(k.id)?.valor_centavos ?? k.valor_centavos;
+    const link = textoDoPagamento(db, cripto, { dono, cobrancaId: aberta?.id ?? null, base: appUrl });
     const { contato } = lerContato(cripto, c);
-    return { c, k, p, cfg, agora, vencimento, dias, valorCentavos, contato, servico: k?.nome_servico ?? p?.nome ?? null };
+    return { c, k, p, cfg, agora, vencimento, dias, valorCentavos, contato, link, servico: k?.nome_servico ?? p?.nome ?? null };
   }
 
   // O que impede (bloqueios) e o que só merece atenção (avisos), SEM enviar nada.
@@ -102,7 +106,7 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
       const modelo = resolverTemplate(db, dono, fin, ctx.p?.id ?? null);
       const texto = renderizar(modelo.conteudo, dadosDaMensagem(ctx), { formatoData: ctx.cfg.formato_data });
       const { bloqueios, avisos } = avaliar(dono, ctx);
-      if (modelo.conteudo.includes('{link_pagamento}') && !ctx.cfg.chave_pix) avisos.push({ codigo: 'SEM_LINK', erro: 'Ainda não há link de pagamento nem chave Pix configurada: a mensagem ficou sem essa parte. Edite o texto se precisar.' });
+      if (modelo.conteudo.includes('{link_pagamento}') && !ctx.link) avisos.push({ codigo: 'SEM_LINK', erro: 'Ainda não há link de pagamento nem chave Pix configurada: a mensagem ficou sem essa parte. Edite o texto se precisar.' });
       if (ctx.vencimento === null) avisos.push({ codigo: 'SEM_VENCIMENTO', erro: 'Este cliente não tem um vencimento a cobrar: data e valor podem ficar em branco.' });
       const temImagem = ctx.p?.imagem_arquivo_id != null;
       return {

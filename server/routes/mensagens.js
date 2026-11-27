@@ -6,9 +6,9 @@ import { criarServicoMensagens } from '../services/mensagens.js';
 // NENHUMA rota recebe número de telefone: o destino é sempre o do cadastro do cliente da empresa da sessão.
 const ID = /^\d{1,15}$/;
 
-export function rotasMensagens(db, sessoes, { provedores, cripto, limitadores, relogio = () => new Date() }) {
+export function rotasMensagens(db, sessoes, { provedores, cripto, limitadores, relogio = () => new Date(), appUrl }) {
   const router = express.Router();
-  const servico = criarServicoMensagens(db, { provedores, cripto, relogio });
+  const servico = criarServicoMensagens(db, { provedores, cripto, relogio, appUrl });
   const logado = sessoes.exigirLogin;
   const limite = limitadores?.alterar ? [limitadores.alterar] : [];
   const responder = (res, r) => (r.erro ? res.status(r.status).json({ erro: r.erro, ...(r.codigo && { codigo: r.codigo }) }) : res.json(r));

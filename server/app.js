@@ -28,6 +28,8 @@ import { criarEvolutionProvider } from './lib/whatsapp/evolution.js';
 import { criarEvolutionSistemaProvider } from './lib/whatsapp/evolution-sistema.js';
 import { estadoEvolutionGlobal } from './lib/evolution-global.js';
 import { rotasWhatsappSistemaWebhook } from './routes/whatsapp-sistema-webhook.js';
+import { criarPagamentoEmpresa } from './lib/pagamento-empresa.js';
+import { rotasPaginaPagamento, rotasWebhookPagamento } from './routes/pagina-pagamento.js';
 import { auditarEmergenciaDaEmpresa, bloqueioDaConta, protegerProvedores } from './lib/whatsapp-bloqueio.js';
 import { criarMetaProvider } from './lib/whatsapp/meta.js';
 import { rotasWhatsappWebhook } from './routes/whatsapp-webhook.js';
@@ -72,6 +74,7 @@ export function criarApp({
   bancoSimulado = false,  // só teste/desenvolvimento: libera a rota que simula o aviso de pagamento
   permitirEvolutionLocal = false, // SÓ testes: libera o Evolution em http/localhost (anti-SSRF desligado)
   provedoresWhatsapp,     // { EVOLUTION, META_CLOUD... } (lib/whatsapp); padrão: os provedores reais
+  bancoEmpresa = null,    // O5: adaptador do banco DAS EMPRESAS para o Pix automático (lib/pagamento-empresa.js). Sem ele: página diz "não configurado"
   evolutionGlobal = null, // O2: Evolution GLOBAL (lib/evolution-global.js); com ela (e o cofre) existe o QR Code pelo servidor do sistema
   webhookWhatsappBase,    // O2: endereço que a Evolution usa para chamar ESTA api (padrão: appUrl)
   simulacaoWhatsapp = false, // SÓ testes automatizados: inclui o provedor de simulação (MOCK). O produto nunca o oferece.
@@ -121,7 +124,7 @@ export function criarApp({
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   // Só a importação de CSV (até 500 linhas) aceita corpo maior; o resto da API fica em 10 KB
   const jsonWebhook = express.json({ limit: '64kb' }); // eventos do Evolution (mensagens recebidas) são maiores que o resto da API
-  const jsonPadrao = express.json({ limit: '10kb', verify: (req, _res, buf) => { if (req.path === '/api/checkout/webhook') req.rawBody = buf; } }); // o webhook assinado precisa do corpo BRUTO
+  const jsonPadrao = express.json({ limit: '10kb', verify: (req, _res, buf) => { if (req.path === '/api/checkout/webhook' || req.path.startsWith('/api/webhooks/pagamento/')) req.rawBody = buf; } }); // o webhook assinado precisa do corpo BRUTO
   const jsonMeta = express.json({ limit: '256kb', verify: (req, _res, buf) => { req.rawBody = buf; } }); // eventos da Meta: a assinatura é sobre o corpo BRUTO
   const jsonImportacao = express.json({ limit: '400kb' });
   app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/clientes/importar' ? jsonImportacao : req.method === 'POST' && req.path.startsWith('/api/webhook/whatsapp/') ? jsonWebhook : req.method === 'POST' && req.path.startsWith('/api/webhook/meta/') ? jsonMeta : jsonPadrao)(req, res, next));
@@ -255,11 +258,11 @@ export function criarApp({
     ...(cofre && evolutionGlobal ? { EVOLUTION_SISTEMA: criarEvolutionSistemaProvider({ db, cofre, evolutionGlobal, relogio, webhookBase: webhookWhatsappBase ?? appUrl }) } : {}),
   }, plataforma);
   app.use('/api/whatsapp', rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio, appUrl, destino: { permitirLocal: permitirEvolutionLocal }, servicoSistema: () => estadoEvolutionGlobal(plataforma), bloqueioPlataforma: (dono) => bloqueioDaConta(plataforma, dono), auditarEmergencia: (dono) => auditarEmergenciaDaEmpresa(plataforma, dono, relogio()) }));
-  app.use('/api/automacao', rotasAutomacao(db, sessoes, { provedores, cripto, limitadores, relogio }));
-  app.use('/api', rotasMensagens(db, sessoes, { provedores, cripto, limitadores, relogio }));
-  app.use('/api/cobrancas', rotasCobrancas(db, sessoes));
+  app.use('/api/automacao', rotasAutomacao(db, sessoes, { provedores, cripto, limitadores, relogio, appUrl }));
+  app.use('/api', rotasMensagens(db, sessoes, { provedores, cripto, limitadores, relogio, appUrl }));
+  app.use('/api/cobrancas', rotasCobrancas(db, sessoes, { cripto, appUrl, relogio }));
   app.use('/api/notificacoes', rotasNotificacoes(db, sessoes, { relogio }));
-  app.use('/api/config', rotasConfig(db, sessoes, { cofre, appUrl, limitadores }));
+  app.use('/api/config', rotasConfig(db, sessoes, { cofre, appUrl, limitadores, automaticoDisponivel: bancoEmpresa !== null }));
   app.use('/api/equipe', rotasEquipe(db, sessoes, { hashSenha }));
   app.use('/api/dashboard', rotasDashboard(db, sessoes, { relogio, cripto }));
   app.use('/api/despesas', rotasDespesas(db, sessoes, { relogio }));
@@ -275,6 +278,9 @@ export function criarApp({
   app.use('/api/assinatura', rotasAssinatura(plataforma, sessoes, { banco, limitadores, relogio, simulacao: bancoSimulado && !producao }));
   app.use('/api/checkout', rotasCheckout(db, plataforma, { banco, limitadores, email, appUrl, relogio, logger, agendar, simulacao: bancoSimulado && !producao }));
   app.use('/api/webhook/whatsapp', rotasWhatsappWebhook(db, cripto, { limitadores, relogio, logger }));
+  const pagamentoEmpresa = criarPagamentoEmpresa(db, { adaptador: bancoEmpresa, relogio });
+  app.use('/api/p', rotasPaginaPagamento(pagamentoEmpresa, { limitadores }));
+  app.use('/api/webhooks/pagamento', rotasWebhookPagamento(db, pagamentoEmpresa, { limitadores, logger }));
   app.use('/api/webhook/whatsapp-sistema', rotasWhatsappSistemaWebhook(db, cripto, { limitadores, relogio, logger }));
   app.use('/api/webhook/meta', rotasMetaWebhook(db, cripto, { cofre, limitadores, relogio, logger }));
   app.use('/api/troca-email', rotasTrocaEmail(plataforma, { limitadores, relogio }));

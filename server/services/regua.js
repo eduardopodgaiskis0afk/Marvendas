@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { textoDoPagamento } from '../lib/pagamento-empresa.js';
 import { diferencaDias, hoje } from '../lib/datas.js';
 import { lerConfig } from '../lib/config-conta.js';
 import { ativarAgendadas } from '../lib/contratacoes.js';
@@ -59,7 +60,7 @@ export const lerBatimento = (db) => db.prepare('SELECT em, duracao_ms, ciclos, u
 // Ritmo e proteção (T36): balde de fichas com jitter, rampa de número novo, 1 aviso por destinatário a cada 24 h, backoff por aviso e
 // disjuntor (pausa por taxa de falha). `dormir` espaça os envios reais (1–3 s, só em provedor com risco); `aleatorio` sorteia o jitter.
 const dormirReal = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
-export function criarRegua(db, { provedores, cripto, relogio = () => new Date(), dormir = dormirReal, aleatorio = Math.random }) {
+export function criarRegua(db, { provedores, cripto, relogio = () => new Date(), dormir = dormirReal, aleatorio = Math.random, appUrl = 'http://localhost:5173' }) {
   const donosSql = db.prepare("SELECT DISTINCT owner_id FROM cobrancas WHERE estado IN ('PENDENTE', 'PAGA') AND (? IS NULL OR owner_id = ?)");
   const pendentes = db.prepare(
     `SELECT b.id AS cobranca_id, b.cliente_id, b.contratacao_id, b.valor_centavos, b.vencimento_ref, k.nome_servico, k.produto_id, k.aviso_antes, k.aviso_no_vencimento, k.aviso_apos, k.proximo_vencimento
@@ -139,7 +140,7 @@ export function criarRegua(db, { provedores, cripto, relogio = () => new Date(),
       if (!consumirFicha(db, dono, agora, aleatorio)) { bloquear('RITMO'); continue; }                    // balde de fichas com jitter
 
       const modelo = resolverTemplate(db, dono, it.finalidade, p?.id ?? null);
-      const ctx = { c, p, cfg, servico: it.l.nome_servico, vencimento: it.data, dias: it.dias, valorCentavos: it.l.valor_centavos };
+      const ctx = { c, p, cfg, servico: it.l.nome_servico, vencimento: it.data, dias: it.dias, valorCentavos: it.l.valor_centavos, link: textoDoPagamento(db, cripto, { dono, cobrancaId: it.tipo === 'AVISO' ? it.l.cobranca_id : null, base: appUrl }) };
       const texto = renderizar(modelo.conteudo, dadosDaMensagem(ctx), { formatoData: cfg.formato_data });
       const usarImagem = modelo.comImagem && p?.imagem_arquivo_id != null;
       const agoraIso = agora.toISOString();

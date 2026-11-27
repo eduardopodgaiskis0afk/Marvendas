@@ -7,10 +7,10 @@ import { JANELA, criarRegua, lerBatimento } from '../services/regua.js';
 // régua agora SÓ para esta empresa, com as mesmas guardas do worker. O status vem do batimento do worker (uma linha global).
 const ATIVA_ATE_MS = 3 * 60 * 1000; // sem batimento há mais que isso = parada
 
-export function rotasAutomacao(db, sessoes, { provedores, cripto, limitadores, relogio = () => new Date() }) {
+export function rotasAutomacao(db, sessoes, { provedores, cripto, limitadores, relogio = () => new Date(), appUrl }) {
   const router = express.Router();
   router.use(sessoes.exigirLogin, exigirPermissao('automacao:gerenciar'));
-  const regua = criarRegua(db, { provedores, cripto, relogio });
+  const regua = criarRegua(db, { provedores, cripto, relogio, appUrl });
   const limite = limitadores?.alterar ? [limitadores.alterar] : [];
   const enviadasHoje = db.prepare("SELECT COUNT(*) AS n FROM mensagens_outbox WHERE owner_id = ? AND tipo IN ('AVISO', 'CONFIRMACAO') AND estado = 'ENVIADA' AND enviada_em >= ?");
   const falhasHoje = db.prepare("SELECT COUNT(*) AS n FROM mensagens_outbox WHERE owner_id = ? AND tipo IN ('AVISO', 'CONFIRMACAO') AND estado = 'FALHOU' AND criada_em >= ?");
