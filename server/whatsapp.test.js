@@ -136,7 +136,7 @@ test('aviso de risco: só quando o provedor declara; recusa ligar sem ciência v
     const e = await estado(admin);
     assert.equal(e.provedor.riscoBanimento, true);
     assert.deepEqual([e.risco.versao, e.risco.hash, e.risco.cienciaVigente, e.risco.cienciaEm], [RISCO_VERSAO, RISCO_HASH, false, null]);
-    assert.match(e.risco.texto, /NÃO oficial/);
+    assert.match(e.risco.texto, /alternativo de integração por QR Code/);
     const bloqueado = await admin('PUT', '/api/whatsapp/interruptor', { ligado: true });
     assert.equal(bloqueado.status, 409);
     assert.equal(bloqueado.corpo.codigo, 'SEM_CIENCIA');

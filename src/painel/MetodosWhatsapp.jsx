@@ -11,7 +11,7 @@ const PASSO = (ok) => (ok ? 'text-success' : 'text-fg-subtle');
 
 // Escolha do método de integração (W4): API oficial da Meta (preferencial) ou QR Code (alternativa não oficial), com as diferenças
 // à vista ANTES de escolher. Só um método envia por vez; trocar pede confirmação e NÃO apaga a configuração do outro.
-export default function MetodosWhatsapp({ e, aoMudar }) {
+export default function MetodosWhatsapp({ e, aoMudar, aoConectarQr }) {
   const avisar = useToast();
   const [alvo, setAlvo] = useState(null); // método aguardando confirmação
   const [ocupado, setOcupado] = useState(false);
@@ -97,6 +97,7 @@ export default function MetodosWhatsapp({ e, aoMudar }) {
                       </ul>
                     )}
                     {id === 'META_CLOUD' && <Botao variante={s.ativo ? 'neutro' : 'primario'} onClick={() => setTutorial(true)}>Configurar API Oficial</Botao>}
+                    {id === 'EVOLUTION' && s.ativo && e.estado !== 'CONECTADO' && <Botao onClick={aoConectarQr}>{e.quedaEm ? 'Reconectar WhatsApp' : 'Conectar por QR Code'}</Botao>}
                     {s.ativo ? <p className="text-sm font-medium text-success">Este é o método em uso.</p> : (
                       <>
                         <Botao variante={s.podeUsar ? 'primario' : 'neutro'} disabled={!s.podeUsar || ocupado} onClick={() => setAlvo(id)}>Usar este método</Botao>

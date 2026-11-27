@@ -7,6 +7,8 @@ import Automacao from './Automacao.jsx';
 import SaudeWhatsapp from './SaudeWhatsapp.jsx';
 import ProvedorWhatsapp from './ProvedorWhatsapp.jsx';
 import MetodosWhatsapp from './MetodosWhatsapp.jsx';
+import ConexaoQr from './ConexaoQr.jsx';
+import { MENSAGEM_QUEDA } from './tutorial-qr.js';
 
 const quando = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
 const TIPOS = { TESTE: 'Teste', MANUAL: 'Manual', COBRANCA: 'Cobrança', CONFIRMACAO: 'Confirmação' };
@@ -31,6 +33,7 @@ export default function Whatsapp() {
   const [li, setLi] = useState(false);
   const [caixa, setCaixa] = useState([]);
   const [ocupado, setOcupado] = useState(false);
+  const [conexaoQr, setConexaoQr] = useState(null); // { inicio } quando a janela do QR Code está aberta
 
   const carregar = useCallback(async () => {
     const [a, b] = await Promise.all([chamarApi('/api/whatsapp'), chamarApi('/api/whatsapp/simulacao')]);
@@ -74,6 +77,15 @@ export default function Whatsapp() {
     <Pagina titulo="WhatsApp" descricao="Conexão do número da empresa, interruptor de envios e caixa de simulação.">
       {e.provedor.simulavel && <Aviso tom="alerta">Modo de <strong>simulação</strong>: nenhuma mensagem real é enviada. Tudo o que o sistema enviaria aparece na caixa de simulação abaixo.</Aviso>}
 
+      {e.provedor.id !== 'MOCK' && !conectado && e.quedaEm && (
+        <Aviso tom="alerta">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p><strong>{MENSAGEM_QUEDA.titulo}</strong> {MENSAGEM_QUEDA.texto}</p>
+            {e.provedor.id === 'EVOLUTION' && <Botao onClick={() => setConexaoQr({ inicio: 2 })}>Reconectar WhatsApp</Botao>}
+          </div>
+        </Aviso>
+      )}
+
       <Cartao titulo="Envios" descricao="Chave geral. Desligada, nenhuma mensagem sai, nem as que já estavam na fila.">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1 text-sm">
@@ -89,7 +101,7 @@ export default function Whatsapp() {
         </div>
       </Cartao>
 
-      <MetodosWhatsapp e={e} aoMudar={carregar} />
+      <MetodosWhatsapp e={e} aoMudar={carregar} aoConectarQr={() => setConexaoQr({ inicio: 0 })} />
 
       <ProvedorWhatsapp e={e} aoMudar={carregar} />
 
@@ -97,7 +109,22 @@ export default function Whatsapp() {
 
       <Automacao aoExecutar={carregar} />
 
-      {e.provedor.id === 'META_CLOUD' ? (
+      {e.provedor.id === 'EVOLUTION' ? (
+        <Cartao titulo="Conexão" descricao={conectado ? 'O número está pareado por QR Code.' : 'Conecte o número da empresa lendo um QR Code, com o passo a passo e o aviso de risco.'}>
+          {conectado ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Botao variante="neutro" carregando={ocupado} onClick={() => chamar('/api/whatsapp/desconectar', { metodo: 'POST', corpo: {} }, 'WhatsApp desconectado.')}>Desconectar</Botao>
+              <Botao variante="neutro" disabled={ocupado || !e.ligado} onClick={() => chamar('/api/whatsapp/teste', { metodo: 'POST', corpo: {} }, 'Mensagem de teste enviada para o WhatsApp da empresa.')}>Enviar teste</Botao>
+              <span className="text-xs text-fg-subtle">O teste vai sempre para o WhatsApp informado em Configurações.</span>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Botao onClick={() => setConexaoQr({ inicio: e.quedaEm ? 2 : 0 })}><QrCode className="h-4 w-4" aria-hidden="true" />{e.quedaEm ? 'Reconectar WhatsApp' : 'Conectar por QR Code'}</Botao>
+              <p className="text-xs text-fg-subtle">O QR aparece só para você, vale por 1 minuto e não é guardado em lugar nenhum.</p>
+            </div>
+          )}
+        </Cartao>
+      ) : e.provedor.id === 'META_CLOUD' ? (
         <Cartao titulo="Conexão" descricao="A API oficial não usa QR Code: a conexão é feita pelas credenciais (token e número).">
           <div className="flex flex-wrap items-center gap-3">
             <Botao variante="neutro" disabled={ocupado || !e.ligado} onClick={() => chamar('/api/whatsapp/teste', { metodo: 'POST', corpo: {} }, 'Mensagem de teste enviada para o WhatsApp da empresa.')}>Enviar teste</Botao>
@@ -166,6 +193,7 @@ export default function Whatsapp() {
           </ul>
         )}
       </Cartao>
+      {conexaoQr && <ConexaoQr e={e} aoMudar={carregar} inicio={conexaoQr.inicio} aoFechar={() => setConexaoQr(null)} />}
     </Pagina>
   );
 }

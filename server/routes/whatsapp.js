@@ -32,6 +32,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
   const simulacao = db.prepare('SELECT id, tipo, para, texto, com_imagem, criada_em FROM whatsapp_simulacao WHERE owner_id = ? ORDER BY id DESC LIMIT ?');
   const limparSimulacao = db.prepare('DELETE FROM whatsapp_simulacao WHERE owner_id = ?');
 
+  const registrarQueda = db.prepare('UPDATE whatsapp_conexoes SET queda_em = ? WHERE owner_id = ?');
   const provedorDe = (c) => provedores[c.provedor];
   const paraApi = (dono) => {
     const c = lerConexao(db, dono);
@@ -41,6 +42,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
       provedor: p ? { id: p.id, rotulo: p.rotulo, riscoBanimento: risco, simulavel: p.simulavel === true } : { id: c.provedor, rotulo: c.provedor, riscoBanimento: false, simulavel: false, indisponivel: true },
       estado: c.estado,
       numero: c.numero,
+      quedaEm: c.queda_em,
       ligado: c.ligado === 1,
       risco: risco ? { versao: RISCO_VERSAO, texto: RISCO_TEXTO, hash: RISCO_HASH, cienciaVigente: cienciaVigente(c), cienciaEm: c.ciencia_em } : null,
       credencialEvolution: cofre ? cofre.status(dono).find((x) => x.tipo === 'evolution_chave')?.configurado === true : false,
@@ -206,7 +208,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     const c = lerConexao(db, dono);
     const r = await p.validarConexao(dono);
     db.prepare('UPDATE whatsapp_conexoes SET meta_validada_em = ?, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?').run(r.ok ? relogio().toISOString() : null, dono);
-    if (!r.ok && c.provedor === 'META_CLOUD' && c.estado === 'CONECTADO') { atualizar.run('DESCONECTADO', null, 0, dono); cancelarFilaPendente(db, dono); }
+    if (!r.ok && c.provedor === 'META_CLOUD' && c.estado === 'CONECTADO') { atualizar.run('DESCONECTADO', null, 0, dono); registrarQueda.run(relogio().toISOString(), dono); cancelarFilaPendente(db, dono); }
     res.set('Cache-Control', 'no-store');
     return res.json({ ok: r.ok, codigo: r.codigo, mensagem: r.mensagem, numero: r.numero ?? null, nomeVerificado: r.nomeVerificado ?? null });
   });
@@ -264,7 +266,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     try {
       const e = await p.estado(dono);
       if (e.conectado && c.estado !== 'CONECTADO') { atualizar.run('CONECTADO', e.numero ?? lerConfig(db, dono).whatsapp_empresa ?? c.numero ?? '+5500000000000', 0, dono); reiniciarRampa(db, dono); }
-      if (!e.conectado && c.estado === 'CONECTADO') { atualizar.run('DESCONECTADO', null, 0, dono); cancelarFilaPendente(db, dono); }
+      if (!e.conectado && c.estado === 'CONECTADO') { atualizar.run('DESCONECTADO', null, 0, dono); registrarQueda.run(relogio().toISOString(), dono); cancelarFilaPendente(db, dono); }
     } catch (err) { return res.status(err instanceof ErroDestino ? 409 : 502).json({ erro: err instanceof ErroDestino ? err.message : 'O Evolution não respondeu. Tente de novo em instantes.', codigo: err?.codigo }); }
     return res.json(paraApi(dono));
   });

@@ -62,7 +62,7 @@ export function processarEventoEvolution(db, cripto, { dono, instancia }, corpo,
     }
     if (estado === 'close') {
       // caiu: nada sai até reconectar (e o que estava reservado não sai depois)
-      db.prepare("UPDATE whatsapp_conexoes SET estado = 'DESCONECTADO', ligado = 0, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?").run(dono);
+      db.prepare("UPDATE whatsapp_conexoes SET queda_em = CASE WHEN estado = 'CONECTADO' THEN ? ELSE queda_em END, estado = 'DESCONECTADO', ligado = 0, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?").run(em, dono);
       cancelarFilaPendente(db, dono);
       return { tratado: 'DESCONECTADO' };
     }
