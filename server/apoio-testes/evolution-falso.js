@@ -12,7 +12,7 @@ const IMAGEM_QR = (() => {
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
 })();
 
-export function criarEvolutionTeste({ chave = 'chave-teste-local', instancia = 'minha_instancia', autoConectarMs = 8000, escrever = () => {}, http: cliente = fetch } = {}) {
+export function criarEvolutionTeste({ chave = 'chave-teste-local', chaveGlobal = null, instancia = 'minha_instancia', autoConectarMs = 8000, escrever = () => {}, http: cliente = fetch } = {}) {
   const estado = { state: 'close', webhook: null, enviadas: [], timer: null };
 
   const conectar = () => { clearTimeout(estado.timer); estado.state = 'open'; escrever('WhatsApp de teste CONECTADO (simulado).'); };
@@ -36,6 +36,11 @@ export function criarEvolutionTeste({ chave = 'chave-teste-local', instancia = '
       if (caminho === '/_teste/queda') { await cair(); return json(200, { state: estado.state }); }
       if (caminho === '/_teste/estado') return json(200, { state: estado.state, enviadas: estado.enviadas.length });
 
+      // GET /instance/fetchInstances: só com a chave GLOBAL (como o guard da Evolution v2 com uma chave que não é de instância)
+      if (caminho === '/instance/fetchInstances') {
+        if (!chaveGlobal || req.headers.apikey !== chaveGlobal) return json(401, { status: 401, error: 'Unauthorized' });
+        return json(200, [{ name: instancia, connectionStatus: estado.state, token: 'NAO-DEVE-SER-GUARDADO' }]);
+      }
       if (req.headers.apikey !== chave) return json(401, { status: 401, error: 'Unauthorized' });
       if (!caminho.endsWith(`/${instancia}`)) return json(404, { status: 404, error: 'instance not found' });
       let corpo;

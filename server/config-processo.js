@@ -41,7 +41,7 @@ export function caminhoLegado(base, env = process.env) {
 export const portaDe = (valor, padrao) => (valor === undefined || valor === '' ? padrao : Number(valor));
 
 // Libera o Evolution em http://localhost (anti-SSRF desligado para o endereço do Evolution). SÓ para desenvolvimento: com NODE_ENV=production
-// a variável é ignorada. Use junto com `npm run evolution:teste`.
+// a variável é ignorada. Use com a Evolution rodando nesta máquina (Docker em http://localhost:8080).
 export const evolutionLocalPermitido = (env = process.env) => env.NODE_ENV !== 'production' && env.EVOLUTION_PERMITIR_LOCAL === '1';
 
 // Banco de pagamento FALSO (sem dinheiro) e rota "simular pagamento": existem só para testes automatizados. Precisam ser pedidos

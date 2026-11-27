@@ -4,6 +4,7 @@ import Painel from '../painel/Painel.jsx';
 import { chamar, CAMINHO, entrarNoApp } from './api.js';
 import { useAcao } from './acao.js';
 import Entrar from './Entrar.jsx';
+import Integracoes from './Integracoes.jsx';
 import { MENU_PLATAFORMA } from './menu.js';
 import PlanosSistema from './PlanosSistema.jsx';
 import Recuperar from './Recuperar.jsx';
@@ -62,7 +63,7 @@ function Reconfirmar({ doisFatores, aoConfirmar, aoSair }) {
   );
 }
 
-const TELAS = { revendedores: Revendedores, 'planos-sistema': PlanosSistema, 'textos-padrao': TextosPadrao, seguranca: Seguranca };
+const TELAS = { revendedores: Revendedores, 'planos-sistema': PlanosSistema, 'textos-padrao': TextosPadrao, integracoes: Integracoes, seguranca: Seguranca };
 
 // Área restrita do Super Admin. UM painel só: depois do login ele abre o painel completo (as telas do seu negócio, via
 // ponte para a conta de uso próprio) mais a seção Plataforma. Nada de "modo": quem comanda é o menu.

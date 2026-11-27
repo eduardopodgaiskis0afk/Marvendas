@@ -20,9 +20,13 @@ automações reais, cobranças com link real, segurança/LGPD e documentos legai
 Sem uma das duas, o QR real não pode ser gerado. Nenhum download é feito sem sua autorização.
 
 ## Tarefas (cada uma: testes, lint, build, navegador, commit)
-- **O1 · Configuração GLOBAL da Evolution pelo Super Admin.** Endereço + API Key global gravados pelo Super ADM em `plataforma.db`,
-  cifrados com chave pública (o api-adm só cifra; só o api-app/worker decifram). Tela no painel do Super ADM: salvar, verificar o
-  serviço (chamada real), estado. A chave nunca volta para nenhuma tela. Auditoria.
+- [x] **O1 · Configuração GLOBAL da Evolution pelo Super Admin — FEITA.** Endereço + API Key global gravados pelo Super ADM em `plataforma.db`,
+  selados com chave pública X25519 derivada da CHAVE_COFRE (`lib/selo.js`; o api-adm só sela; só o api-app/worker abrem). O endereço vai
+  DENTRO do selo (trocar só a coluna não redireciona a chave). Tela "Plataforma › Integrações": salvar e remover (com senha + código),
+  "Verificar agora", estado real. A verificação é feita pelo worker: `GET /instance/fetchInstances` com `apikey` (rota e cabeçalho conferidos
+  no código oficial); só o código HTTP é usado. Estados: Não configurado, Verificando, OK, Chave recusada, Indisponível, Endereço recusado,
+  Chave do sistema mudou, Resposta inesperada. Auditoria em `audit_log` e nos eventos do Super ADM. Limite conhecido: a Evolution também aceita
+  em `fetchInstances` um token de INSTÂNCIA (quando guarda instâncias no banco); a prova de que é a chave GLOBAL vem na O2, ao criar instância.
 - **O2 · Instância por empresa, criada pelo sistema.** Ao conectar, o backend cria/identifica a instância da empresa
   (`POST /instance/create`, nome derivado da conta, token próprio guardado no cofre da empresa), pede o QR real, configura o webhook
   com segredo em cabeçalho e eventos mínimos. Estados reais: Não configurado, Serviço indisponível, Instância criada, Aguardando

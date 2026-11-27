@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrirBancos } from './bancos.js';
-import { diretorioDeDados, portaDe, verificarAmbiente } from './config-processo.js';
+import { diretorioDeDados, evolutionLocalPermitido, portaDe, verificarAmbiente } from './config-processo.js';
 import { criarAppAdm } from './app-adm.js';
 import { criarLogger } from './lib/logger.js';
 import { carregarChavePonte, criarPonte } from './lib/ponte.js';
@@ -42,6 +42,7 @@ if (!DOIS_FATORES && PRODUCAO) {
 
 const { app } = criarAppAdm({
   exigir2fa: DOIS_FATORES,
+  permitirEvolutionLocal: evolutionLocalPermitido(),
   adm, plataforma, cripto, email, ponte, logger, producao: PRODUCAO, admUrl: ADM_URL,
   custo: PRODUCAO ? CUSTO_PRODUCAO : Number(process.env.BCRYPT_COST) || CUSTO_PRODUCAO,
   origens: lista(process.env.ADM_ORIGENS, ['http://localhost:5173']),

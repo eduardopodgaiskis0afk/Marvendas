@@ -12,6 +12,7 @@ const ROTULO_EVENTO = {
   usuario_alterado: 'Usuário alterado', email_troca_pedida: 'Troca de e-mail pedida', email_troca_cancelada: 'Troca de e-mail cancelada',
   totp_reconfigurado: '2FA reconfigurado', chaves_regeneradas: 'Chaves de resgate regeneradas', sessao_revogada: 'Sessão revogada',
   sessoes_encerradas: 'Todas as sessões encerradas', confirmacao_falha: 'Confirmação incorreta', resgate_servidor: 'Resgate no servidor',
+  evolution_global_salva: 'Evolution global configurada', evolution_global_removida: 'Evolution global removida',
 };
 
 // Tela “Segurança da conta” (item do menu Plataforma). Toda alteração de credencial exige a senha atual e, quando o

@@ -47,6 +47,9 @@ const PERMITIDO_ADM = new Set([
   'adm/rotas-ativacao.js', 'lib/ativacao.js', // venda direta: só plataforma.db, sem dado de comprador
   'adm/rotas-planos.js', 'lib/planos-sistema.js', // planos do sistema e vitrine: só plataforma.db
   'adm/rotas-templates.js', 'lib/templates-sistema.js', 'lib/templates.js', 'lib/formato-data.js', // textos padrão: só modelos com variáveis
+  // Evolution global (O1): o api-adm só SELA com a chave pública (lib/selo.js: selar); abrir exige a CHAVE_COFRE, que este processo não tem.
+  // http-seguro entra só pela validação do formato do endereço (validarUrl); o api-adm não chama a Evolution.
+  'adm/rotas-integracoes.js', 'lib/evolution-global.js', 'lib/selo.js', 'lib/whatsapp/http-seguro.js',
 ]);
 
 test('o processo do Super ADM só carrega módulos da lista fechada (nada de rotas, cofre ou dados de comprador)', () => {

@@ -67,11 +67,11 @@ test('defesa em profundidade: a conexão recusa ATTACH/DETACH/extensões/VACUUM 
   adm.exec('CREATE TABLE IF NOT EXISTS attachments_teste (x INTEGER)'); // "attachments" não é o comando ATTACH
 });
 
-test('cada banco é migrado com as SUAS migrações (adm 4, plataforma 9, privado 32)', () => {
+test('cada banco é migrado com as SUAS migrações (adm 4, plataforma 10, privado 32)', () => {
   const n = (db) => db.prepare('SELECT count(*) AS n FROM schema_migrations').get().n;
   const adm = abrirBancos({ dir: ':memory:', processo: 'adm' });
   const app = abrirBancos({ dir: ':memory:', processo: 'app' });
-  assert.deepEqual([n(adm.adm), n(adm.plataforma), n(app.privado)], [4, 9, 32]);
+  assert.deepEqual([n(adm.adm), n(adm.plataforma), n(app.privado)], [4, 10, 32]);
 });
 
 test('adotarBancoLegado: o recarga.db vira privado.db (com -wal/-shm), sem copiar nem apagar dados', () => {

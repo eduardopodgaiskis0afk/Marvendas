@@ -6,6 +6,8 @@ import { criarApp } from './app.js';
 import { carregarChavePonte, criarPonte } from './lib/ponte.js';
 import { criarCripto } from './lib/cripto.js';
 import { criarCofre, carregarChaveCofre } from './lib/cofre.js';
+import { chavesDoSelo } from './lib/selo.js';
+import { publicarChavePublica } from './lib/evolution-global.js';
 import { reconciliarEspelhos } from './lib/contratacoes.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarLogger } from './lib/logger.js';
@@ -77,7 +79,10 @@ if (PRODUCAO && process.env.TRUST_PROXY === undefined) {
   logger.warn('trust_proxy_nao_configurado', { aviso: 'TRUST_PROXY ausente em produção: se houver proxy/CDN à frente, defina o nº de proxies; se o servidor for exposto direto, ignore.' });
 }
 
-const cofre = criarCofre({ db, cripto: criarCripto(carregarChaveCofre({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-cofre-dev'), logger })) });
+const chaveCofre = carregarChaveCofre({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-cofre-dev'), logger });
+const cofre = criarCofre({ db, cripto: criarCripto(chaveCofre) });
+// Chave PÚBLICA das integrações globais (O1): o Super ADM sela a API Key da Evolution com ela; só este processo e o worker abrem.
+publicarChavePublica(plataforma, chavesDoSelo(chaveCofre.chave));
 const ponte = criarPonte({ chave: carregarChavePonte({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-ponte-dev'), logger }) });
 
 // Banco de pagamento: até a integração com a API do banco existir, não há banco real. O banco FALSO (sem dinheiro) só sobe se for
