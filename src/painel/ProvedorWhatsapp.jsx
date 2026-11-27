@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Copy } from 'lucide-react';
 import { chamarApi } from '../api.js';
 import { irPara } from '../ui/roteador.js';
-import { Aviso, Botao, Cartao, Campo, Selo } from '../ui/blocos.jsx';
+import { Aviso, Botao, Cartao, Campo } from '../ui/blocos.jsx';
 import { useToast } from '../ui/toast.js';
 
 // Provedor de WhatsApp (T37): Simulação ou o SEU Evolution (endereço + instância; a chave vai em Configurações, no cofre).
@@ -15,7 +15,6 @@ export default function ProvedorWhatsapp({ e, aoMudar }) {
   const [webhook, setWebhook] = useState(null); // { url, avisado } — a URL só aparece uma vez
   const [ocupado, setOcupado] = useState(false);
   const travado = e.estado === 'CONECTADO';
-  const evolution = e.provedor.id === 'EVOLUTION';
 
   const chamar = async (caminho, metodo, corpo, ok) => {
     setOcupado(true); setErro('');
@@ -30,15 +29,8 @@ export default function ProvedorWhatsapp({ e, aoMudar }) {
 
   if (!e.evolution.disponivel) return null;
   return (
-    <Cartao titulo="Provedor" descricao="Como as mensagens saem. Para trocar, desconecte o número antes.">
+    <Cartao titulo="Configuração do QR Code (Evolution)" descricao="Endereço e instância do SEU Evolution. Para usar este método, escolha-o acima.">
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Selo tom={evolution ? 'alerta' : 'neutro'}>{evolution ? 'Evolution (WhatsApp não oficial)' : 'Simulação'}</Selo>
-          {evolution
-            ? <Botao variante="neutro" disabled={travado || ocupado} onClick={() => chamar('/api/whatsapp/provedor', 'PUT', { provedor: 'MOCK' }, 'Voltou para a simulação.')}>Usar simulação</Botao>
-            : <Botao variante="neutro" disabled={travado || ocupado} onClick={() => chamar('/api/whatsapp/provedor', 'PUT', { provedor: 'EVOLUTION' }, 'Evolution selecionado.')}>Usar o meu Evolution</Botao>}
-        </div>
-
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo id="ev-url" rotulo="Endereço do Evolution" value={url} onChange={(x) => setUrl(x.target.value)} placeholder="https://evolution.suaempresa.com.br" disabled={travado} ajuda="Só https. Endereços internos são recusados." />
           <Campo id="ev-inst" rotulo="Nome da instância" value={instancia} onChange={(x) => setInstancia(x.target.value)} placeholder="minha_instancia" disabled={travado} />

@@ -6,6 +6,7 @@ import { useToast } from '../ui/toast.js';
 import Automacao from './Automacao.jsx';
 import SaudeWhatsapp from './SaudeWhatsapp.jsx';
 import ProvedorWhatsapp from './ProvedorWhatsapp.jsx';
+import MetodosWhatsapp from './MetodosWhatsapp.jsx';
 
 const quando = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
 const TIPOS = { TESTE: 'Teste', MANUAL: 'Manual', COBRANCA: 'Cobrança', CONFIRMACAO: 'Confirmação' };
@@ -88,12 +89,22 @@ export default function Whatsapp() {
         </div>
       </Cartao>
 
+      <MetodosWhatsapp e={e} aoMudar={carregar} />
+
       <ProvedorWhatsapp e={e} aoMudar={carregar} />
 
       <SaudeWhatsapp aoMudar={carregar} />
 
       <Automacao aoExecutar={carregar} />
 
+      {e.provedor.id === 'META_CLOUD' ? (
+        <Cartao titulo="Conexão" descricao="A API oficial não usa QR Code: a conexão é feita pelas credenciais (token e número).">
+          <div className="flex flex-wrap items-center gap-3">
+            <Botao variante="neutro" disabled={ocupado || !e.ligado} onClick={() => chamar('/api/whatsapp/teste', { metodo: 'POST', corpo: {} }, 'Mensagem de teste enviada para o WhatsApp da empresa.')}>Enviar teste</Botao>
+            <span className="text-xs text-fg-subtle">O teste vai sempre para o WhatsApp informado em Configurações.</span>
+          </div>
+        </Cartao>
+      ) : (
       <Cartao titulo="Conexão" descricao={conectado ? 'O número está pareado.' : 'Gere um QR e leia com o celular do número da empresa.'}>
         {conectado ? (
           <div className="flex flex-wrap items-center gap-3">
@@ -120,6 +131,7 @@ export default function Whatsapp() {
           </div>
         )}
       </Cartao>
+      )}
 
       {e.risco && (
         <Cartao titulo="Aviso de risco de banimento" descricao="Este provedor usa o WhatsApp de forma não oficial. Leia antes de ligar os envios.">
