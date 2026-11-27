@@ -229,11 +229,13 @@ test('falha do provedor: 502, registrada como FALHOU e nada na caixa; limite de 
     assert.equal(db.prepare("SELECT estado, motivo FROM mensagens_outbox").get().estado, 'FALHOU');
     assert.equal((await caixa(admin)).length, 0);
     provedores.MOCK.enviarTexto = original;
-    for (let i = 0; i < LIMITE_MANUAL_POR_MINUTO; i += 1) assert.equal((await enviar(admin, claudia.id, corpo)).status, 200, `envio ${i + 1}`);
-    const estourou = await enviar(admin, claudia.id, corpo);
+    // textos DIFERENTES: o mesmo texto em seguida seria barrado como duplicado (veja mensagens-duplicidade.test.js)
+    const variar = (n) => ({ ...corpo, texto: `${corpo.texto} (${n})` });
+    for (let i = 0; i < LIMITE_MANUAL_POR_MINUTO; i += 1) assert.equal((await enviar(admin, claudia.id, variar(i))).status, 200, `envio ${i + 1}`);
+    const estourou = await enviar(admin, claudia.id, variar('estouro'));
     assert.deepEqual([estourou.status, estourou.corpo.codigo], [429, 'LIMITE']);
     clock.agora = new Date(clock.agora.getTime() + 61_000);
-    assert.equal((await enviar(admin, claudia.id, corpo)).status, 200, 'passado um minuto, libera');
+    assert.equal((await enviar(admin, claudia.id, variar('depois'))).status, 200, 'passado um minuto, libera');
   } finally { s.fechar(); }
 });
 

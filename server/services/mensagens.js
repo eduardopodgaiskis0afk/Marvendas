@@ -9,6 +9,9 @@ import { avaliarEnvio } from '../lib/whatsapp/conexao.js';
 // Passa pelas mesmas guardas do automático no instante do envio: interruptor, conexão, ciência de risco, opt-out e
 // "notificações = Não" (esta, só com confirmação explícita). Cada tentativa vira uma linha na fila (outbox) com o hash do texto.
 export const LIMITE_MANUAL_POR_MINUTO = 10;
+// Anti-duplicidade (clique duplo, reenvio do mesmo pedido): a MESMA mensagem ao MESMO cliente não sai de novo dentro desta janela.
+// Só envios que de fato saíram contam; falha ou bloqueio não impedem tentar outra vez.
+export const JANELA_DUPLICIDADE_MS = 30_000;
 const FUTURAS = [1, 2, 3, 5, 7];
 const MENSAGENS = {
   ASSINATURA_INATIVA: 'A assinatura desta conta não está ativa: nenhum envio é feito.',
@@ -20,6 +23,7 @@ const MENSAGENS = {
   SEM_WHATSAPP: 'Este cliente não tem um WhatsApp (telefone) cadastrado.',
   OPT_OUT: 'O cliente pediu para não receber mensagens.',
   SEM_EMPRESA: 'Informe o nome da empresa em Configurações: ele aparece em toda mensagem.',
+  DUPLICADA: 'Esta mesma mensagem acabou de ser enviada para este cliente. Se quiser enviar de novo, aguarde alguns segundos.',
 };
 const controle = (c) => { const n = c.charCodeAt(0); return (n < 32 && n !== 9 && n !== 10 && n !== 13) || n === 127; };
 const falha = (status, erro, extra = {}) => ({ status, erro, ...extra });
@@ -46,6 +50,8 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
   const plano = db.prepare('SELECT id, nome, imagem_arquivo_id FROM produtos WHERE id = ? AND owner_id = ?');
   const pendente = db.prepare("SELECT valor_centavos FROM cobrancas WHERE contratacao_id = ? AND vencimento_ref = ? AND estado = 'PENDENTE'");
   const ajuste = db.prepare('SELECT valor_centavos FROM contratacao_ajustes WHERE contratacao_id = ? AND aplicado_em IS NULL AND descartado_em IS NULL');
+  const jaSaiu = db.prepare("SELECT 1 FROM mensagens_outbox WHERE owner_id = ? AND cliente_id = ? AND tipo = 'MANUAL' AND estado = 'ENVIADA' AND hash_texto = ? AND enviada_em >= ? LIMIT 1");
+  const emVoo = new Set(); // pedidos iguais ainda em andamento neste processo (o clique duplo chega antes de o primeiro terminar)
   const recentes = db.prepare("SELECT COUNT(*) AS n FROM mensagens_outbox WHERE owner_id = ? AND tipo = 'MANUAL' AND estado = 'ENVIADA' AND enviada_em >= ?");
   const registrar = db.prepare(
     `INSERT INTO mensagens_outbox (owner_id, cliente_id, contratacao_id, tipo, finalidade, template_id, template_versao, hash_texto, com_imagem, imagem_enviada, estado, motivo, usuario_id, criada_em, enviada_em, provedor_id)
@@ -139,13 +145,17 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
       if (/\{[a-z_]+\}/.test(texto)) return falha(400, 'Há uma variável não preenchida na mensagem (como {nome}). Apague ou corrija.');
       if (!texto.includes(ctx.cfg.nome_empresa)) return falha(400, `A mensagem precisa citar o nome da empresa (${ctx.cfg.nome_empresa}).`);
 
+      const chave = `${dono}:${clienteId}:${hash}`;
+      if (emVoo.has(chave) || jaSaiu.get(dono, clienteId, hash, new Date(ctx.agora.getTime() - JANELA_DUPLICIDADE_MS).toISOString())) return falha(409, MENSAGENS.DUPLICADA, { codigo: 'DUPLICADA' });
+
       const desde = new Date(ctx.agora.getTime() - 60_000).toISOString();
       if (recentes.get(dono, desde).n >= LIMITE_MANUAL_POR_MINUTO) return falha(429, `Muitos envios seguidos (máximo ${LIMITE_MANUAL_POR_MINUTO} por minuto). Aguarde um instante.`, { codigo: 'LIMITE' });
 
       let r;
+      emVoo.add(chave); // a checagem acima e esta marcação acontecem sem nenhuma espera no meio: dois pedidos não passam juntos
       try {
         r = await provedor.enviarTexto({ dono, tipo: 'MANUAL', para: ctx.contato, texto, comImagem: usaImagem, imagemArquivoId: usaImagem ? ctx.p.imagem_arquivo_id : null, clienteId });
-      } catch { r = { ok: false }; }
+      } catch { r = { ok: false }; } finally { emVoo.delete(chave); }
       if (r?.ok !== true) {
         anotar('FALHOU', 'PROVEDOR', { comImagem: usaImagem });
         return falha(502, 'O provedor de WhatsApp não conseguiu enviar. Tente de novo em instantes.', { codigo: 'FALHOU' });
