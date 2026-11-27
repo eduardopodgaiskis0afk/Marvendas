@@ -50,6 +50,7 @@ const { app } = criarAppAdm({
   trustProxy: process.env.TRUST_PROXY === undefined ? undefined : Number(process.env.TRUST_PROXY),
 });
 
-const servidor = app.listen(portaDe(process.env.ADM_PORT, 3002), () => {
+// HOST (opcional): endereço em que escuta (`npm run iniciar` usa 127.0.0.1). Sem HOST: o padrão do Node.
+const servidor = app.listen(portaDe(process.env.ADM_PORT, 3002), ...(process.env.HOST ? [process.env.HOST] : []), () => {
   console.log(`API ADM rodando em http://localhost:${servidor.address().port}`);
 });

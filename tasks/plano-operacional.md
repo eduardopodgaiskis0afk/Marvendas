@@ -77,7 +77,12 @@ Sem uma das duas, o QR real não pode ser gerado. Nenhum download é feito sem s
   acesso a conteúdo); novo `public/aviso-whatsapp.html` (métodos, dados que passam, quem vê o quê, riscos, desconexão e emergência),
   ligado nos Termos e no aviso de risco do QR Code. `docs/legal/lacunas-lgpd.md`: dados institucionais faltando, decisões jurídicas e 15
   lacunas técnicas/operacionais. Nenhum dado institucional inventado (tudo marcado [ENTRE COLCHETES]); não afirma conformidade com a LGPD.
-- **O9 · Um comando para iniciar.** `npm run iniciar` (site + api + adm + worker) e, com Docker, a Evolution; guia de início/parada.
+- [x] **O9 · Um comando para iniciar — FEITA (Evolution no Docker ainda não testada: Docker não instalado aqui).** `npm run iniciar` sobe site,
+  api, área restrita e worker, tudo só em 127.0.0.1 (testado: responde no 127.0.0.1, recusa pelo IP da rede; Ctrl+C/parar libera as portas).
+  `npm run evolution:preparar|subir|parar|estado|logs`: compose em `docker/evolution/` baseado no oficial, API só em 127.0.0.1:8080, Postgres e
+  Redis sem porta publicada, sem o painel manager, sem reinício automático; `.env` gerado com API Key e senha aleatórias (fora do git) e a
+  Evolution guardando só a instância (sem mensagens, contatos, conversas nem histórico; telemetria desligada; log só erro/aviso) — fecha a
+  lacuna 3.5 da O8. Guia em `docs/INICIAR.md`. Pendente de teste real: os eventos do Docker chegarem à api via `host.docker.internal`.
 - **Checkpoint final:** suíte completa, varredura de bugs nas telas, sondagem de segurança, relatório (sistema, WhatsApp, cobranças,
   bugs, segurança, documentos, arquivos) com o que foi verificado de verdade e o que depende de você.
 

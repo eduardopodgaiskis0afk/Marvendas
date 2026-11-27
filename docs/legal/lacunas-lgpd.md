@@ -43,7 +43,7 @@ Documentos relacionados (todos rascunhos):
 | 2 | Opt-out manual | O admin não tem campo para marcar "não quer mensagens" (só "notificações não" e o "PARAR" pelo WhatsApp) | Campo de opt-out no cadastro, auditado |
 | 3 | Exclusão da conta da empresa | Não há rota para a empresa excluir a própria conta e os dados | Fluxo de encerramento com exportação, prazo e anonimização |
 | 4 | Descarte de cobranças antigas | Não há descarte automático | Rotina após o prazo definido no item 2.5 |
-| 5 | Dados guardados pela Evolution | Depende da configuração do servidor Evolution: por padrão o software pode guardar mensagens, contatos e conversas | Na O9 (Docker), configurar a Evolution para **não** guardar mensagens/contatos/conversas além do necessário à sessão, e documentar |
+| 5 | Dados guardados pela Evolution | **Resolvido no ambiente local (O9):** `docker/evolution/.env.example` grava só a instância; mensagens, contatos, conversas e histórico não são gravados; telemetria desligada | Em produção, repetir essa configuração e informar no aviso do WhatsApp |
 | 6 | Opt-out de cliente anonimizado | Ao anonimizar, perde-se o registro de "PARAR"; o mesmo número recadastrado poderia voltar a receber | Guardar só o hash do número em lista de supressão |
 | 7 | Retenção de logs | O sistema não grava arquivo de log; o prazo depende da hospedagem | Definir e configurar na hospedagem |
 | 8 | Backup cifrado | Fora do código | Habilitar cifragem de disco e de backup; guardar as chaves separadas do backup |

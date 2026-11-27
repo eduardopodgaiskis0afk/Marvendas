@@ -119,4 +119,6 @@ const { app } = criarApp({
   trustProxy: process.env.TRUST_PROXY === undefined ? undefined : Number(process.env.TRUST_PROXY),
 });
 
-app.listen(PORTA, () => console.log(`API rodando em http://localhost:${PORTA}`));
+// HOST (opcional): endereço em que escuta. `npm run iniciar` usa 127.0.0.1 (só esta máquina). Sem HOST: o padrão do Node.
+const aoSubir = () => console.log(`API rodando em http://localhost:${PORTA}${process.env.HOST ? ` (escutando em ${process.env.HOST})` : ""}`);
+if (process.env.HOST) app.listen(PORTA, process.env.HOST, aoSubir); else app.listen(PORTA, aoSubir);

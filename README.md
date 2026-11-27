@@ -1,3 +1,12 @@
+# Gestor (Recarga)
+
+Sistema de gestão de mensalidades com cobrança por WhatsApp. Roda localmente.
+
+- **Iniciar e parar:** `npm run iniciar` — guia completo em [docs/INICIAR.md](docs/INICIAR.md) (inclui a Evolution no Docker).
+- **Privacidade e documentos legais (rascunhos):** [docs/privacidade.md](docs/privacidade.md) e [docs/legal/lacunas-lgpd.md](docs/legal/lacunas-lgpd.md).
+
+---
+
 # React + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

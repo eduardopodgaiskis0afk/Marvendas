@@ -8,7 +8,13 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test src/"
+    "test": "node --test src/",
+    "iniciar": "node scripts/iniciar.mjs",
+    "evolution:preparar": "node scripts/evolution.mjs preparar",
+    "evolution:subir": "node scripts/evolution.mjs subir",
+    "evolution:parar": "node scripts/evolution.mjs parar",
+    "evolution:estado": "node scripts/evolution.mjs estado",
+    "evolution:logs": "node scripts/evolution.mjs logs"
   },
   "dependencies": {
     "lucide-react": "^1.44.0",
