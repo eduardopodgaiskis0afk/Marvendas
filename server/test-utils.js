@@ -22,7 +22,7 @@ export async function subir(relogio, opcoes = {}) {
   const plataforma = opcoes.plataforma ?? abrirBancoDe(':memory:', MIGRACOES.plataforma); // plataforma.db
   const ponte = opcoes.ponte ?? criarPonte({ chave: CHAVE_PONTE_TESTE, relogio: relogio ?? (() => new Date()) });
   const cofre = opcoes.cofre ?? criarCofre({ db, cripto: criarCripto({ chave: CHAVE_COFRE_TESTE }), relogio: relogio ?? (() => new Date()) });
-  const { app } = criarApp({ db, plataforma, origens: [ORIGEM], ...(relogio && { relogio }), ponte, cofre, ...opcoes });
+  const { app } = criarApp({ db, plataforma, origens: [ORIGEM], ...(relogio && { relogio }), ponte, cofre, simulacaoWhatsapp: true, ...opcoes });
   const servidor = await new Promise((ok) => { const s = app.listen(0, () => ok(s)); });
   const base = `http://127.0.0.1:${servidor.address().port}`;
 

@@ -1,0 +1,59 @@
+# Plano — Base operacional real (sem simulações no produto)
+
+Pedido: sistema funcionando de verdade no localhost, Super Admin configurando a Evolution API, WhatsApp real por QR, envios e
+automações reais, cobranças com link real, segurança/LGPD e documentos legais preliminares. Sem reconstruir nem redesenhar.
+
+## Diagnóstico (verificado no código)
+- **WhatsApp**: o padrão de toda conta é o provedor de SIMULAÇÃO (MOCK), com QR inventado, "simular leitura" e caixa de simulação.
+  O Evolution real existe, mas cada empresa precisa informar o PRÓPRIO servidor e chave; não há configuração global.
+- **Pagamento**: o único "banco" é o simulado (Pix `FAKE-PIX`), com botões "simular pagamento" em dev. Não há página de cobrança
+  para os clientes finais (`/p/:token` não existe); `{link_pagamento}` vira "Chave Pix: ...".
+- **Placeholders**: número `+5500000000000` ao conectar na simulação; `webhookUrl` em Configurações aponta para rota inexistente.
+- **Super ADM**: processo separado (porta 3002, adm.db + plataforma.db); não existe configuração global de integrações.
+- **Evolution real**: não está instalada nesta máquina. Exige Node 20+ e PostgreSQL ou MySQL (Redis recomendado). Sem Docker aqui
+  e sem PostgreSQL funcionando (tentativa anterior, T41). Fonte: README/.env/compose do repositório oficial `evolution-foundation/evolution-api`.
+
+## Bloqueio externo (depende de você)
+**Instalar a Evolution API real.** Opções:
+1. **Docker Desktop** (recomendado): eu preparo o `docker-compose` (Evolution + PostgreSQL + Redis, só em 127.0.0.1) e o script; você instala o Docker Desktop.
+2. **Sem Docker**: PostgreSQL instalado no Windows + Evolution rodando com Node 20/22 (a máquina tem Node 26; pode precisar de outra versão).
+Sem uma das duas, o QR real não pode ser gerado. Nenhum download é feito sem sua autorização.
+
+## Tarefas (cada uma: testes, lint, build, navegador, commit)
+- **O1 · Configuração GLOBAL da Evolution pelo Super Admin.** Endereço + API Key global gravados pelo Super ADM em `plataforma.db`,
+  cifrados com chave pública (o api-adm só cifra; só o api-app/worker decifram). Tela no painel do Super ADM: salvar, verificar o
+  serviço (chamada real), estado. A chave nunca volta para nenhuma tela. Auditoria.
+- **O2 · Instância por empresa, criada pelo sistema.** Ao conectar, o backend cria/identifica a instância da empresa
+  (`POST /instance/create`, nome derivado da conta, token próprio guardado no cofre da empresa), pede o QR real, configura o webhook
+  com segredo em cabeçalho e eventos mínimos. Estados reais: Não configurado, Serviço indisponível, Instância criada, Aguardando
+  leitura, Conectando, Conectado (com número vindo da Evolution), Desconectado, Reconectando, Bloqueado, Erro. Logout, encerrar sessão.
+  O modo "Evolution próprio da empresa" (atual) continua disponível como opção avançada.
+- **O3 · Bloqueio emergencial.** Empresa: botão que desliga e desconecta na hora. Super ADM: bloquear o WhatsApp de uma conta
+  (sem ver conteúdo) e chave global de pausa. Tudo auditado.
+- [x] **O4 · Fim das simulações no produto — FEITA.** Simulação de WhatsApp e banco simulado deixam de existir na interface e no padrão
+  (continuam só nos testes automatizados). Sem número inventado. Corrigir `webhookUrl` inexistente. Conta nova começa
+  "WhatsApp não configurado", não "simulação".
+- **O5 · Pix em dois modos (decisão sua).**
+  - **Manual:** a mensagem leva a chave Pix da empresa (celular, e-mail, CPF/CNPJ) para o cliente copiar e pagar; o admin marca a
+    cobrança como paga. Sem configuração de banco.
+  - **Automático (com a API do seu banco):** a mensagem leva um **link** `/p/:token`, não um QR pronto (o QR expira em ~10 min).
+    Na página, o cliente clica em "Gerar Pix" e o sistema cria o pagamento NA HORA, no banco, com o valor exato da cobrança; mostra
+    QR e copia e cola com a validade; reaproveita o Pix ainda válido (sem duplicar); o webhook assinado do banco confirma e a cobrança
+    é baixada uma única vez. Antes da documentação do banco: página, rotas, idempotência, estados e interface do adaptador prontos;
+    a página diz com clareza que o pagamento automático ainda não está configurado (nada simulado). O adaptador do banco é escrito
+    quando você mandar a documentação.
+- **O6 · Envios e histórico.** Histórico por mensagem separando: solicitada, aceita pelo provedor, entregue, lida, falhou (com motivo).
+  Reprocessar falha, cancelar pendente, agendar envio manual para data/hora (fila + worker, respeitando janela e bloqueios).
+- **O7 · Estado do sistema.** Painel com o estado real: banco, WhatsApp, automação (último batimento), pendências de configuração,
+  mensagens pendentes/falhas. Super ADM vê só metadados por conta.
+- **O8 · Documentos legais preliminares.** Termos de Uso, Política de Privacidade, aviso de integração WhatsApp (tratamento de dados,
+  papel da Evolution, riscos, desconexão), lacunas de LGPD. Marcados "para revisão jurídica"; sem dados institucionais inventados.
+- **O9 · Um comando para iniciar.** `npm run iniciar` (site + api + adm + worker) e, com Docker, a Evolution; guia de início/parada.
+- **Checkpoint final:** suíte completa, varredura de bugs nas telas, sondagem de segurança, relatório (sistema, WhatsApp, cobranças,
+  bugs, segurança, documentos, arquivos) com o que foi verificado de verdade e o que depende de você.
+
+## Ordem
+O4 → O1 → O2 → O3 → O5 → O6 → O7 → O8 → O9 → checkpoint. O2 só termina de verdade (QR lido no celular) com a Evolution instalada.
+
+## O que já fica fora (precisa de você)
+API do banco (confirmação automática de pagamento), conta Meta (API oficial), domínio/hospedagem, revisão jurídica.

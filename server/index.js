@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrirBancos, adotarBancoLegado } from './bancos.js';
-import { caminhoLegado, diretorioDeDados, evolutionLocalPermitido, portaDe, verificarAmbiente } from './config-processo.js';
+import { bancoFalsoPermitido, caminhoLegado, diretorioDeDados, evolutionLocalPermitido, portaDe, simulacaoPagamentoPermitida, verificarAmbiente } from './config-processo.js';
 import { criarApp } from './app.js';
 import { carregarChavePonte, criarPonte } from './lib/ponte.js';
 import { criarCripto } from './lib/cripto.js';
@@ -80,15 +80,15 @@ if (PRODUCAO && process.env.TRUST_PROXY === undefined) {
 const cofre = criarCofre({ db, cripto: criarCripto(carregarChaveCofre({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-cofre-dev'), logger })) });
 const ponte = criarPonte({ chave: carregarChavePonte({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-ponte-dev'), logger }) });
 
-// Banco de pagamento: até a Fase 5 só existe o de TESTE (sem dinheiro). Em produção a venda online fica desligada (503)
-// a menos que BANCO_FAKE=true; o segredo do webhook vem de WEBHOOK_SEGREDO (em dev, um aleatório por execução).
-const banco = !PRODUCAO || process.env.BANCO_FAKE === 'true'
+// Banco de pagamento: até a integração com a API do banco existir, não há banco real. O banco FALSO (sem dinheiro) só sobe se for
+// pedido explicitamente (BANCO_FAKE=true) e nunca em produção; sem ele a venda/renovação responde 503 (pagamento não configurado).
+const banco = bancoFalsoPermitido()
   ? criarBancoFake({ segredo: process.env.WEBHOOK_SEGREDO || crypto.randomBytes(24).toString('hex') })
   : null;
 
 const { app } = criarApp({
   banco,
-  bancoSimulado: !PRODUCAO && process.env.BANCO_SIMULADO !== 'false',
+  bancoSimulado: simulacaoPagamentoPermitida(),
   db,
   plataforma,
   origens: ORIGENS,

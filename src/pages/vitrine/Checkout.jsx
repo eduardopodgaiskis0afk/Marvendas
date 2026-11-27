@@ -44,7 +44,6 @@ export default function Checkout() {
   const copiar = async () => {
     try { await navigator.clipboard.writeText(pedido.pix.copiaECola); setCopiado(true); setTimeout(() => setCopiado(false), 2000); } catch { /* o texto continua visível para copiar à mão */ }
   };
-  const simular = async () => { await chamarApi(`/api/checkout/pedido/${pedido.pedido}/simular-pagamento`, { metodo: 'POST', corpo: {} }); };
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-bg">
@@ -93,7 +92,6 @@ export default function Checkout() {
                 <Copy className="h-4 w-4" aria-hidden="true" />{copiado ? 'Copiado!' : 'Copiar código Pix'}
               </button>
               <p className="flex items-center gap-2 text-sm text-fg-muted" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Aguardando o pagamento…</p>
-              {import.meta.env.DEV && <button type="button" onClick={simular} className="w-full rounded-lg border border-dashed border-warn py-2 text-xs text-warn">Teste: simular pagamento</button>}
             </div>
           )}
         </div>

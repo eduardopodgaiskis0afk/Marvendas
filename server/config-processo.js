@@ -43,3 +43,8 @@ export const portaDe = (valor, padrao) => (valor === undefined || valor === '' ?
 // Libera o Evolution em http://localhost (anti-SSRF desligado para o endereço do Evolution). SÓ para desenvolvimento: com NODE_ENV=production
 // a variável é ignorada. Use junto com `npm run evolution:teste`.
 export const evolutionLocalPermitido = (env = process.env) => env.NODE_ENV !== 'production' && env.EVOLUTION_PERMITIR_LOCAL === '1';
+
+// Banco de pagamento FALSO (sem dinheiro) e rota "simular pagamento": existem só para testes automatizados. Precisam ser pedidos
+// EXPLICITAMENTE e nunca valem em produção. Sem eles, a venda/renovação responde que o pagamento não está configurado.
+export const bancoFalsoPermitido = (env = process.env) => env.NODE_ENV !== 'production' && env.BANCO_FAKE === 'true';
+export const simulacaoPagamentoPermitida = (env = process.env) => env.NODE_ENV !== 'production' && env.BANCO_SIMULADO === 'true';

@@ -17,7 +17,7 @@ const MOTIVOS = {
   DESLIGADO: 'O envio está desligado. Ligue o interruptor para enviar.',
   DESCONECTADO: 'O WhatsApp não está conectado. Conecte o número primeiro.',
   SEM_CIENCIA: 'Registre a ciência do aviso de risco antes de ligar o envio.',
-  PROVEDOR_INDISPONIVEL: 'O provedor de WhatsApp desta conta não está disponível.',
+  PROVEDOR_INDISPONIVEL: 'O WhatsApp desta empresa não está configurado. Escolha e configure um método na aba WhatsApp.',
 };
 const LISTA_MAX = 100;
 
@@ -39,11 +39,12 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     const p = provedorDe(c);
     const risco = p?.riscoBanimento === true;
     return {
-      provedor: p ? { id: p.id, rotulo: p.rotulo, riscoBanimento: risco, simulavel: p.simulavel === true } : { id: c.provedor, rotulo: c.provedor, riscoBanimento: false, simulavel: false, indisponivel: true },
-      estado: c.estado,
-      numero: c.numero,
+      provedor: p ? { id: p.id, rotulo: p.rotulo, riscoBanimento: risco, simulavel: p.simulavel === true, naoConfigurado: false } : { id: 'NENHUM', rotulo: 'WhatsApp não configurado', riscoBanimento: false, simulavel: false, naoConfigurado: true },
+      // sem provedor real disponível nunca aparece conectado/ligado (ex.: conta que estava na antiga simulação)
+      estado: p ? c.estado : 'DESCONECTADO',
+      numero: p ? c.numero : null,
       quedaEm: c.queda_em,
-      ligado: c.ligado === 1,
+      ligado: p ? c.ligado === 1 : false,
       risco: risco ? { versao: RISCO_VERSAO, texto: RISCO_TEXTO, hash: RISCO_HASH, cienciaVigente: cienciaVigente(c), cienciaEm: c.ciencia_em } : null,
       credencialEvolution: cofre ? cofre.status(dono).find((x) => x.tipo === 'evolution_chave')?.configurado === true : false,
       evolution: { url: c.evolution_url, instancia: c.evolution_instancia, webhookConfigurado: c.webhook_hash !== null, disponivel: Boolean(provedores.EVOLUTION) },
@@ -271,14 +272,15 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     return res.json(paraApi(dono));
   });
 
-  router.get('/simulacao', (req, res) => {
+  const exigeSimulacao = (req, res, next) => (provedorDe(lerConexao(db, req.usuario.contaId))?.simulavel === true ? next() : res.status(404).json({ erro: 'Não disponível.' }));
+  router.get('/simulacao', exigeSimulacao, (req, res) => {
     const q = req.query.limite;
     if (q !== undefined && !(typeof q === 'string' && /^\d{1,3}$/.test(q) && Number(q) >= 1 && Number(q) <= LISTA_MAX)) return res.status(400).json({ erro: `O limite deve ser de 1 a ${LISTA_MAX}.` });
     const linhas = simulacao.all(req.usuario.contaId, q === undefined ? 50 : Number(q));
     return res.json({ itens: linhas.map((l) => ({ id: l.id, tipo: l.tipo, para: l.para, texto: l.texto, comImagem: l.com_imagem === 1, criadaEm: l.criada_em })) });
   });
 
-  router.delete('/simulacao', ...limite, (req, res) => res.json({ removidas: Number(limparSimulacao.run(req.usuario.contaId).changes) }));
+  router.delete('/simulacao', exigeSimulacao, ...limite, (req, res) => res.json({ removidas: Number(limparSimulacao.run(req.usuario.contaId).changes) }));
 
   return router;
 }

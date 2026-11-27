@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { diferencaDias, hoje } from '../lib/datas.js';
 import { lerConfig } from '../lib/config-conta.js';
 import { lerContato } from '../lib/protecao-dados.js';
-import { DADOS_FICTICIOS, LIMITE_COM_IMAGEM, LIMITE_SEM_IMAGEM, finalidadeValida, renderizar, resolverTemplate, rotuloFinalidade } from '../lib/templates.js';
+import { LIMITE_COM_IMAGEM, LIMITE_SEM_IMAGEM, finalidadeValida, renderizar, resolverTemplate, rotuloFinalidade } from '../lib/templates.js';
 import { avaliarEnvio } from '../lib/whatsapp/conexao.js';
 
 // Envio MANUAL de mensagem a um cliente (T35a). O destino vem SEMPRE do cadastro (nunca de um número da requisição).
@@ -38,7 +38,7 @@ export function finalidadeSugerida(dias) {
 
 // Dados que preenchem as variáveis do modelo. Sem página de pagamento ainda: com chave Pix, o "link" é a chave da empresa.
 export const dadosDaMensagem = (ctx) => ({
-  nome: ctx.c.nome, servico: ctx.servico ?? DADOS_FICTICIOS.servico, plano: ctx.p?.nome ?? ctx.servico, data: ctx.vencimento ?? undefined,
+  nome: ctx.c.nome, servico: ctx.servico ?? '', plano: ctx.p?.nome ?? ctx.servico ?? '', data: ctx.vencimento ?? undefined,
   valorCentavos: ctx.valorCentavos ?? undefined, diasRestantes: ctx.dias ?? undefined,
   link: ctx.cfg.chave_pix ? `Chave Pix: ${ctx.cfg.chave_pix}` : '', empresa: ctx.cfg.nome_empresa ?? '',
 });

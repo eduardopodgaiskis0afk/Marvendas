@@ -38,13 +38,15 @@ export default function MetodosWhatsapp({ e, aoMudar, aoConectarQr }) {
 
   const situacoes = Object.fromEntries(ordemDosMetodos().map((id) => [id, situacaoDoMetodo(e, id)]));
   const simulacao = e.provedor.id === 'MOCK';
+  const temSimulacao = e.provedoresDisponiveis?.includes('MOCK') === true;
   const travado = e.estado === 'CONECTADO' || e.ligado;
 
   return (
     <>
       <Cartao titulo="Como conectar o WhatsApp" descricao="Escolha o método. Leia as diferenças, os custos e os riscos de cada um antes de decidir.">
         <div className="space-y-5">
-          {simulacao && <Aviso tom="alerta">Você está no <strong>modo de simulação</strong>: nenhuma mensagem real é enviada. Escolha um dos métodos abaixo para enviar de verdade.</Aviso>}
+          {e.provedor.naoConfigurado && <Aviso tom="alerta"><strong>WhatsApp não configurado.</strong> Nenhuma mensagem é enviada até você escolher e configurar um dos métodos abaixo.</Aviso>}
+          {simulacao && <Aviso tom="alerta">Ambiente de testes: <strong>simulação</strong> (nenhuma mensagem real é enviada).</Aviso>}
           {erro && <Aviso tom="erro">{erro}</Aviso>}
 
           <div className="grid gap-4 lg:grid-cols-2">
@@ -110,7 +112,7 @@ export default function MetodosWhatsapp({ e, aoMudar, aoConectarQr }) {
             })}
           </div>
 
-          {!simulacao && (
+          {temSimulacao && !simulacao && (
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <Botao variante="neutro" disabled={travado || ocupado} onClick={voltarParaSimulacao}>Voltar para a simulação</Botao>
               {travado && <span className="text-xs text-fg-muted">Desconecte e desligue os envios para trocar.</span>}

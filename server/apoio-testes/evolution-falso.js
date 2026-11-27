@@ -1,10 +1,8 @@
 import http from 'node:http';
 
-// EVOLUTION DE TESTE — SÓ PARA DESENVOLVIMENTO. Não é o Evolution real e não conecta a nenhum WhatsApp: serve para você ver, no seu
-// computador, o fluxo completo do sistema (QR, conexão, queda, envio) sem precisar instalar o Evolution. Fala o mesmo protocolo das
-// rotas que o sistema usa (Evolution API v2). O "QR" é uma imagem que diz TESTE e NÃO é escaneável; a "leitura" é simulada por um
-// temporizador (ou pelo endereço /_teste/conectar). As mensagens "enviadas" só aparecem no console deste processo: nada sai para ninguém.
-// Escuta somente em 127.0.0.1. O CLI (scripts/evolution-teste.js) recusa rodar em produção.
+// EVOLUTION FALSO — SÓ PARA OS TESTES AUTOMATIZADOS (nunca faz parte do produto nem tem atalho para rodar). Não é o Evolution real.
+// Serve para os testes exercitarem o provedor real contra o mesmo protocolo das rotas que o sistema usa (Evolution API v2). O "QR" é
+// uma imagem que diz TESTE e NÃO é escaneável; a "leitura" é feita pelo próprio teste. Escuta só em loopback.
 const IMAGEM_QR = (() => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" fill="#fff"/>'
     + '<rect x="16" y="16" width="64" height="64" fill="none" stroke="#000" stroke-width="10"/><rect x="176" y="16" width="64" height="64" fill="none" stroke="#000" stroke-width="10"/>'

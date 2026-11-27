@@ -61,11 +61,11 @@ test('guarda de envio: desligado, desconectado e sem ciência = zero envios; só
 });
 
 // ---------- rotas ----------
-test('estado inicial: provedor de simulação, desconectado e desligado, sem aviso de risco', async () => {
+test('estado inicial (ambiente de TESTES): provedor de simulação, desconectado e desligado, sem aviso de risco', async () => {
   const { s, admin } = await cenario();
   try {
     const e = await estado(admin);
-    assert.deepEqual(e.provedor, { id: 'MOCK', rotulo: 'Simulação (nenhuma mensagem real é enviada)', riscoBanimento: false, simulavel: true });
+    assert.deepEqual(e.provedor, { id: 'MOCK', rotulo: 'Simulação (nenhuma mensagem real é enviada)', riscoBanimento: false, simulavel: true, naoConfigurado: false });
     assert.deepEqual([e.estado, e.numero, e.ligado, e.risco, e.credencialEvolution], ['DESCONECTADO', null, false, null, false]);
   } finally { s.fechar(); }
 });

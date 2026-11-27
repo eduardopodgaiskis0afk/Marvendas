@@ -6,7 +6,7 @@ import { criarCripto } from './lib/cripto.js';
 import { criarCofre } from './lib/cofre.js';
 import { criarEvolutionProvider } from './lib/whatsapp/evolution.js';
 import { evolutionLocalPermitido } from './config-processo.js';
-import { criarEvolutionTeste } from './dev/evolution-teste.js';
+import { criarEvolutionTeste } from './apoio-testes/evolution-falso.js';
 
 // Ferramenta de desenvolvimento: Evolution DE TESTE para rodar o fluxo do QR no computador. A liberação de endereço local só vale fora de produção.
 test('liberar Evolution em localhost: só com EVOLUTION_PERMITIR_LOCAL=1 e NUNCA em produção', () => {

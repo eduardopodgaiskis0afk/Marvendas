@@ -39,7 +39,6 @@ export function Renovacao({ planos, aoRenovar, planoAtual = null }) {
   }, [pedido, estado, aoRenovar]);
 
   const copiar = async () => { try { await navigator.clipboard.writeText(pedido.pix.copiaECola); setCopiado(true); setTimeout(() => setCopiado(false), 2000); } catch { /* o código segue visível */ } };
-  const simular = async () => { await chamarApi(`/api/assinatura/pedidos/${pedido.pedido.id}/simular-pagamento`, { metodo: 'POST', corpo: {} }); };
 
   if (planos.length === 0) return <Aviso tom="info">Nenhum plano está disponível para renovação online no momento. Fale com o suporte.</Aviso>;
   if (estado === 'PAGO') {
@@ -59,7 +58,6 @@ export function Renovacao({ planos, aoRenovar, planoAtual = null }) {
         <textarea readOnly aria-label="Pix copia e cola" rows={4} value={pedido.pix.copiaECola} className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs text-fg" />
         <Botao variante="neutro" onClick={copiar}><Copy className="h-4 w-4" aria-hidden="true" />{copiado ? 'Copiado!' : 'Copiar código Pix'}</Botao>
         <p className="flex items-center gap-2 text-sm text-fg-muted" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Aguardando o pagamento…</p>
-        {import.meta.env.DEV && <button type="button" onClick={simular} className="rounded-lg border border-dashed border-warn px-3 py-1.5 text-xs text-warn">Teste: simular pagamento</button>}
       </div>
     );
   }

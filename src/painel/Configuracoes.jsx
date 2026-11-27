@@ -205,7 +205,7 @@ export default function Configuracoes() {
         </div>
       </Cartao>
 
-      <Cartao titulo="Webhook de pagamento" descricao="Cadastre esta URL no seu banco para ele avisar quando um Pix for pago (ativa junto com o pagamento automático).">
+      <Cartao titulo="Webhook de pagamento" descricao="Endereço que o seu banco vai chamar quando um Pix for pago. Ainda NÃO recebe avisos: passa a funcionar quando a integração com a API do seu banco for configurada.">
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <input readOnly aria-label="URL do webhook" value={cfg.pagamento.webhookUrl} onFocus={(e) => e.target.select()} className={`${CLASSE} flex-1 font-mono text-xs`} />

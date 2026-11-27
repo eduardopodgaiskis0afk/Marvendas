@@ -270,7 +270,7 @@ function bancoAntigo() {
 
 test('migração: cada cliente com plano vira 1 contratação sem mudar nenhum vencimento; cobranças ganham vínculo; nada vira de outra empresa', () => {
   const db = bancoAntigo();
-  assert.deepEqual(migrar(db), ['014_contratacoes.sql', '015_contratacao_ajustes.sql', '016_templates.sql', '017_config_conta.sql', '018_notificacoes.sql', '019_whatsapp.sql', '020_outbox.sql', '021_regua.sql', '022_assinatura.sql', '023_formatos_data.sql', '024_saude_whatsapp.sql', '025_evolution.sql', '026_limite_telas.sql', '027_custos_plano.sql', '028_despesas_vinculo.sql', '029_whatsapp_metodos.sql', '030_meta_webhook_evento.sql', '031_whatsapp_queda.sql']);
+  assert.deepEqual(migrar(db), ['014_contratacoes.sql', '015_contratacao_ajustes.sql', '016_templates.sql', '017_config_conta.sql', '018_notificacoes.sql', '019_whatsapp.sql', '020_outbox.sql', '021_regua.sql', '022_assinatura.sql', '023_formatos_data.sql', '024_saude_whatsapp.sql', '025_evolution.sql', '026_limite_telas.sql', '027_custos_plano.sql', '028_despesas_vinculo.sql', '029_whatsapp_metodos.sql', '030_meta_webhook_evento.sql', '031_whatsapp_queda.sql', '032_fim_simulacao.sql']);
   const k = (id) => db.prepare('SELECT * FROM contratacoes WHERE cliente_id = ?').get(id);
   const a = k(1);
   assert.deepEqual([a.owner_id, a.nome_servico, a.valor_centavos, a.modalidade, a.intervalo, a.validade_dias, a.proximo_vencimento, a.status, a.origem, a.politica_atraso, a.produto_id],

@@ -36,9 +36,10 @@ export default function Whatsapp() {
   const [conexaoQr, setConexaoQr] = useState(null); // { inicio } quando a janela do QR Code está aberta
 
   const carregar = useCallback(async () => {
-    const [a, b] = await Promise.all([chamarApi('/api/whatsapp'), chamarApi('/api/whatsapp/simulacao')]);
+    const a = await chamarApi('/api/whatsapp');
     if (a.ok) { setE(a.dados); setErroCarga(''); } else setErroCarga(a.dados?.erro || 'Não foi possível carregar o WhatsApp.');
-    if (b.ok) setCaixa(b.dados.itens);
+    // a caixa de simulação só existe no ambiente de testes (provedor simulável); no produto nada é simulado
+    if (a.ok && a.dados.provedor.simulavel) { const b = await chamarApi('/api/whatsapp/simulacao'); if (b.ok) setCaixa(b.dados.itens); } else setCaixa([]);
   }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial dos dados da tela
   useEffect(() => { carregar(); }, [carregar]);
@@ -74,7 +75,7 @@ export default function Whatsapp() {
   const limpar = () => chamar('/api/whatsapp/simulacao', { metodo: 'DELETE' }, 'Caixa de simulação limpa.');
 
   return (
-    <Pagina titulo="WhatsApp" descricao="Conexão do número da empresa, interruptor de envios e caixa de simulação.">
+    <Pagina titulo="WhatsApp" descricao="Conexão do número da empresa, método de integração e interruptor de envios.">
       {e.provedor.simulavel && <Aviso tom="alerta">Modo de <strong>simulação</strong>: nenhuma mensagem real é enviada. Tudo o que o sistema enviaria aparece na caixa de simulação abaixo.</Aviso>}
 
       {e.provedor.id !== 'MOCK' && !conectado && e.quedaEm && (
@@ -109,7 +110,11 @@ export default function Whatsapp() {
 
       <Automacao aoExecutar={carregar} />
 
-      {e.provedor.id === 'EVOLUTION' ? (
+      {e.provedor.naoConfigurado ? (
+        <Cartao titulo="Conexão" descricao="O WhatsApp desta empresa ainda não está configurado.">
+          <p className="text-sm text-fg-muted">Escolha um método em <strong>Como conectar o WhatsApp</strong>, acima, e siga o passo a passo. Até lá, nenhuma mensagem é enviada.</p>
+        </Cartao>
+      ) : e.provedor.id === 'EVOLUTION' ? (
         <Cartao titulo="Conexão" descricao={conectado ? 'O número está pareado por QR Code.' : 'Conecte o número da empresa lendo um QR Code, com o passo a passo e o aviso de risco.'}>
           {conectado ? (
             <div className="flex flex-wrap items-center gap-3">
@@ -177,6 +182,7 @@ export default function Whatsapp() {
         </Cartao>
       )}
 
+      {e.provedor.simulavel && (
       <Cartao
         titulo="Caixa de simulação" descricao="Mensagens que o sistema enviaria."
         acoes={<div className="flex gap-2"><Botao variante="neutro" onClick={carregar}>Atualizar</Botao><Botao variante="neutro" disabled={caixa.length === 0 || ocupado} onClick={limpar}><Trash2 className="h-4 w-4" aria-hidden="true" />Limpar</Botao></div>}
@@ -193,6 +199,7 @@ export default function Whatsapp() {
           </ul>
         )}
       </Cartao>
+      )}
       {conexaoQr && <ConexaoQr e={e} aoMudar={carregar} inicio={conexaoQr.inicio} aoFechar={() => setConexaoQr(null)} />}
     </Pagina>
   );
