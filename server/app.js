@@ -27,6 +27,7 @@ import { rotasTrocaEmail } from './routes/troca-email.js';
 import { criarEvolutionProvider } from './lib/whatsapp/evolution.js';
 import { criarMetaProvider } from './lib/whatsapp/meta.js';
 import { rotasWhatsappWebhook } from './routes/whatsapp-webhook.js';
+import { rotasMetaWebhook } from './routes/meta-webhook.js';
 import { rotasVitrine } from './routes/vitrine.js';
 import { assinaturaAtiva, clientesEmUso, lerAssinatura, sincronizarAssinatura, statusEfetivo } from './lib/assinatura.js';
 import { criarMockProvider } from './lib/whatsapp/mock.js';
@@ -114,8 +115,9 @@ export function criarApp({
   // Só a importação de CSV (até 500 linhas) aceita corpo maior; o resto da API fica em 10 KB
   const jsonWebhook = express.json({ limit: '64kb' }); // eventos do Evolution (mensagens recebidas) são maiores que o resto da API
   const jsonPadrao = express.json({ limit: '10kb', verify: (req, _res, buf) => { if (req.path === '/api/checkout/webhook') req.rawBody = buf; } }); // o webhook assinado precisa do corpo BRUTO
+  const jsonMeta = express.json({ limit: '256kb', verify: (req, _res, buf) => { req.rawBody = buf; } }); // eventos da Meta: a assinatura é sobre o corpo BRUTO
   const jsonImportacao = express.json({ limit: '400kb' });
-  app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/clientes/importar' ? jsonImportacao : req.method === 'POST' && req.path.startsWith('/api/webhook/whatsapp/') ? jsonWebhook : jsonPadrao)(req, res, next));
+  app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/clientes/importar' ? jsonImportacao : req.method === 'POST' && req.path.startsWith('/api/webhook/whatsapp/') ? jsonWebhook : req.method === 'POST' && req.path.startsWith('/api/webhook/meta/') ? jsonMeta : jsonPadrao)(req, res, next));
   app.use(sessoes.verificarOrigem);
   app.use(sessoes.carregarSessao);
 
@@ -260,6 +262,7 @@ export function criarApp({
   app.use('/api/assinatura', rotasAssinatura(plataforma, sessoes, { banco, limitadores, relogio, simulacao: bancoSimulado && !producao }));
   app.use('/api/checkout', rotasCheckout(db, plataforma, { banco, limitadores, email, appUrl, relogio, logger, agendar, simulacao: bancoSimulado && !producao }));
   app.use('/api/webhook/whatsapp', rotasWhatsappWebhook(db, cripto, { limitadores, relogio, logger }));
+  app.use('/api/webhook/meta', rotasMetaWebhook(db, cripto, { cofre, limitadores, relogio, logger }));
   app.use('/api/troca-email', rotasTrocaEmail(plataforma, { limitadores, relogio }));
   app.use('/api/convite', rotasConvite(db, plataforma, { limitadores, hashSenha, relogio, logger }));
   app.use('/api/senha', rotasSenha(db, sessoes, { limitadores, bloqueio, hashSenha, email, appUrl, relogio, logger, agendar }));

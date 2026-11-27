@@ -44,6 +44,13 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
       risco: risco ? { versao: RISCO_VERSAO, texto: RISCO_TEXTO, hash: RISCO_HASH, cienciaVigente: cienciaVigente(c), cienciaEm: c.ciencia_em } : null,
       credencialEvolution: cofre ? cofre.status(dono).find((x) => x.tipo === 'evolution_chave')?.configurado === true : false,
       evolution: { url: c.evolution_url, instancia: c.evolution_instancia, webhookConfigurado: c.webhook_hash !== null, disponivel: Boolean(provedores.EVOLUTION) },
+      meta: {
+        phoneNumberId: c.meta_phone_number_id, wabaId: c.meta_waba_id, validadaEm: c.meta_validada_em,
+        webhookConfigurado: c.meta_webhook_hash !== null, ultimoEventoEm: c.meta_ultimo_evento_em,
+        credencialToken: cofre ? cofre.status(dono).find((x) => x.tipo === 'meta_token')?.configurado === true : false,
+        credencialSegredoApp: cofre ? cofre.status(dono).find((x) => x.tipo === 'meta_segredo_app')?.configurado === true : false,
+        disponivel: Boolean(provedores.META_CLOUD),
+      },
       provedoresDisponiveis: Object.keys(provedores),
     };
   };
@@ -174,6 +181,17 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     try { avisado = await p.configurarWebhook(dono, url); } catch { avisado = false; }
     res.set('Cache-Control', 'no-store');
     return res.json({ url, avisado });
+  });
+
+  // API oficial da Meta: gera (ou troca) o token do webhook. A URL e o token de verificação só aparecem AGORA (depois só o hash existe);
+  // quem cadastra a URL na Meta usa a URL como "Callback URL" e o token como "Verify token".
+  router.post('/meta/webhook', ...limite, (req, res) => {
+    const dono = req.usuario.contaId;
+    lerConexao(db, dono);
+    const token = novoTokenWebhook();
+    db.prepare('UPDATE whatsapp_conexoes SET meta_webhook_hash = ?, meta_ultimo_evento_em = NULL, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?').run(hashDoWebhook(token), dono);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ url: `${appUrl.replace(/\/+$/, '')}/api/webhook/meta/${token}`, tokenVerificacao: token });
   });
 
   // Troca de provedor (Simulação ↔ Evolution): só desconectado e desligado; a ciência de risco vale por provedor.
