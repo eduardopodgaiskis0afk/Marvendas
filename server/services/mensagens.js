@@ -14,6 +14,8 @@ export const LIMITE_MANUAL_POR_MINUTO = 10;
 export const JANELA_DUPLICIDADE_MS = 30_000;
 const FUTURAS = [1, 2, 3, 5, 7];
 const MENSAGENS = {
+  BLOQUEADO_PLATAFORMA: 'O WhatsApp desta conta foi bloqueado pela plataforma: nenhum envio é feito.',
+  PAUSA_GLOBAL: 'Os envios de WhatsApp estão pausados pela plataforma no momento.',
   ASSINATURA_INATIVA: 'A assinatura desta conta não está ativa: nenhum envio é feito.',
   PAUSADO: 'O envio foi pausado automaticamente por muitas falhas. Veja a saúde do WhatsApp e retome quando resolver.',
   DESLIGADO: 'O envio de WhatsApp está desligado. Ligue em WhatsApp.',

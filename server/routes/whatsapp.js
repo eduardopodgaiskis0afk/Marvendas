@@ -1,6 +1,6 @@
 import express from 'express';
 import { exigirPermissao } from '../permissoes.js';
-import { avaliarEnvio, cancelarFilaPendente, lerConexao } from '../lib/whatsapp/conexao.js';
+import { avaliarEnvio, cancelarFilaPendente, desligarWhatsapp, lerConexao } from '../lib/whatsapp/conexao.js';
 import { RISCO_HASH, RISCO_TEXTO, RISCO_VERSAO, cienciaVigente } from '../lib/whatsapp/risco.js';
 import { lerConfig } from '../lib/config-conta.js';
 import { reiniciarRampa, retomar, saudeDaEmpresa } from '../lib/whatsapp/saude.js';
@@ -13,6 +13,8 @@ import { ESTADOS_SISTEMA } from '../lib/whatsapp/evolution-sistema.js';
 // Conexão de WhatsApp da empresa (só o admin). Tudo da empresa da sessão: o QR é gerado e conferido só para ela, nunca gravado.
 // Interruptor: desligado ou desconectado = zero envios. Provedor com risco de banimento exige ciência registrada (versão + hash).
 const MOTIVOS = {
+  BLOQUEADO_PLATAFORMA: 'O WhatsApp desta conta foi bloqueado pela plataforma. Fale com o suporte.',
+  PAUSA_GLOBAL: 'Os envios de WhatsApp estão pausados pela plataforma no momento. Tente mais tarde.',
   ASSINATURA_INATIVA: 'A assinatura desta conta não está ativa: nenhum envio é feito.',
   PAUSADO: 'O envio foi pausado automaticamente por muitas falhas. Veja a saúde e retome quando resolver.',
   DESLIGADO: 'O envio está desligado. Ligue o interruptor para enviar.',
@@ -22,7 +24,7 @@ const MOTIVOS = {
 };
 const LISTA_MAX = 100;
 
-export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio = () => new Date(), appUrl = 'http://localhost:5173', destino = {}, servicoSistema = () => null }) {
+export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio = () => new Date(), appUrl = 'http://localhost:5173', destino = {}, servicoSistema = () => null, bloqueioPlataforma = () => ({ contaBloqueada: null, pausaGlobal: null }), auditarEmergencia = () => {} }) {
   const router = express.Router();
   router.use(sessoes.exigirLogin, exigirPermissao('whatsapp:gerenciar'));
   const limite = limitadores?.alterar ? [limitadores.alterar] : [];
@@ -71,6 +73,8 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
           estadoEm: c.sistema_estado_em,
         };
       })(),
+      // O3: bloqueio pela plataforma (Super ADM). A empresa vê que está bloqueada e o motivo informado.
+      bloqueio: bloqueioPlataforma(dono),
       provedoresDisponiveis: Object.keys(provedores),
     };
   };
@@ -83,6 +87,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     const c = lerConexao(db, dono);
     const p = provedorDe(c);
     if (!p) return res.status(409).json({ erro: MOTIVOS.PROVEDOR_INDISPONIVEL });
+    if (bloqueioPlataforma(dono).contaBloqueada) return res.status(409).json({ erro: MOTIVOS.BLOQUEADO_PLATAFORMA, codigo: 'BLOQUEADO_PLATAFORMA' });
     if (c.estado === 'CONECTADO') return res.status(409).json({ erro: 'O WhatsApp já está conectado. Desconecte para parear de novo.' });
     res.set('Cache-Control', 'no-store');
     try { return res.json(await p.iniciarPareamento(dono)); } catch (e) { return res.status(e instanceof ErroDestino ? 409 : 502).json({ erro: e instanceof ErroDestino ? e.message : 'O provedor de WhatsApp não respondeu. Tente de novo em instantes.', codigo: e?.codigo }); }
@@ -113,12 +118,23 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     return res.json(paraApi(dono));
   });
 
+  // O3: botão de EMERGÊNCIA da empresa — desliga os envios, cancela a fila e desconecta o número na hora. Sempre permitido.
+  router.post('/emergencia', ...limite, async (req, res) => {
+    const dono = req.usuario.contaId;
+    const r = await desligarWhatsapp(db, provedores, dono);
+    try { auditarEmergencia(dono); } catch { /* a auditoria não pode impedir o desligamento */ }
+    return res.json({ ...paraApi(dono), emergencia: { canceladas: r.canceladas, logoutNoProvedor: r.logout } });
+  });
+
   router.put('/interruptor', ...limite, (req, res) => {
     const dono = req.usuario.contaId;
     const alvo = req.body?.ligado;
     if (typeof alvo !== 'boolean') return res.status(400).json({ erro: 'Informe se o envio fica ligado (sim ou não).' });
     const c = lerConexao(db, dono);
     if (alvo) {
+      const b = bloqueioPlataforma(dono);
+      if (b.contaBloqueada) return res.status(409).json({ erro: MOTIVOS.BLOQUEADO_PLATAFORMA, codigo: 'BLOQUEADO_PLATAFORMA' });
+      if (b.pausaGlobal) return res.status(409).json({ erro: MOTIVOS.PAUSA_GLOBAL, codigo: 'PAUSA_GLOBAL' });
       const p = provedorDe(c);
       if (!p) return res.status(409).json({ erro: MOTIVOS.PROVEDOR_INDISPONIVEL });
       if (c.estado !== 'CONECTADO') return res.status(409).json({ erro: MOTIVOS.DESCONECTADO });

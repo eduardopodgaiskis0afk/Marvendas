@@ -37,8 +37,12 @@ Sem uma das duas, o QR real não pode ser gerado. Nenhum download é feito sem s
   "Recriar conexão"). Chave global recusada ao criar → a empresa vê o motivo e o Super ADM vê "Chave recusada". Tudo conferido no código
   oficial (instance.controller.ts, auth.guard.ts, webhook.controller.ts, instance.dto.ts). `WHATSAPP_WEBHOOK_BASE` define o endereço
   que a Evolution usa para chamar a api (Docker: `http://host.docker.internal:3001`, na O9). O QR lido no celular depende da Evolution instalada.
-- **O3 · Bloqueio emergencial.** Empresa: botão que desliga e desconecta na hora. Super ADM: bloquear o WhatsApp de uma conta
-  (sem ver conteúdo) e chave global de pausa. Tudo auditado.
+- [x] **O3 · Bloqueio emergencial — FEITA.** Empresa: botão "Desligar e desconectar agora" (desliga envios, cancela a fila, logout no
+  provedor; sempre permitido; registrado na auditoria da plataforma como metadado). Super ADM (Plataforma › Integrações › Controle de
+  emergência): bloquear o WhatsApp de uma conta (zero envios, não conecta nem liga; o worker desconecta o número em segundos e marca
+  "aplicado") e PAUSA GERAL (nenhuma conta envia, ninguém é desconectado). Motivo + senha + código em toda ação; audit_log + eventos do
+  Super ADM; só metadados (conta, motivo, datas). Tabelas no plataforma.db; a guarda fica colada aos provedores (api-app e worker), conferida
+  em avaliarEnvio e de novo em cada envio. A empresa vê o motivo do bloqueio ou da pausa.
 - [x] **O4 · Fim das simulações no produto — FEITA.** Simulação de WhatsApp e banco simulado deixam de existir na interface e no padrão
   (continuam só nos testes automatizados). Sem número inventado. Corrigir `webhookUrl` inexistente. Conta nova começa
   "WhatsApp não configurado", não "simulação".

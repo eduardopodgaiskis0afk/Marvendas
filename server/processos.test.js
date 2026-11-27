@@ -86,7 +86,7 @@ test('api-adm sobe só com a chave dele; responde /saude e NÃO tem rota de comp
 
     const saude = await fetch(`${base}/api/adm/saude`);
     assert.equal(saude.status, 200);
-    assert.deepEqual(await saude.json(), { ok: true, migracoes: { adm: 4, plataforma: 10 } });
+    assert.deepEqual(await saude.json(), { ok: true, migracoes: { adm: 4, plataforma: 11 } });
 
     const rotasDeComprador = [
       ['GET', '/api/clientes'], ['POST', '/api/clientes'], ['GET', '/api/clientes/1'], ['DELETE', '/api/clientes/1'],

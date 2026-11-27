@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MessageSquare, QrCode, ShieldAlert, Trash2 } from 'lucide-react';
+import { MessageSquare, OctagonX, QrCode, ShieldAlert, Trash2 } from 'lucide-react';
 import { chamarApi } from '../api.js';
 import { Aviso, Botao, Cartao, Pagina, Selo, Vazio } from '../ui/blocos.jsx';
 import { useToast } from '../ui/toast.js';
@@ -9,6 +9,7 @@ import ProvedorWhatsapp from './ProvedorWhatsapp.jsx';
 import MetodosWhatsapp from './MetodosWhatsapp.jsx';
 import { ehQr } from './whatsapp-metodos.js';
 import ConexaoQr from './ConexaoQr.jsx';
+import Confirmar from '../ui/Confirmar.jsx';
 import { MENSAGEM_QUEDA } from './tutorial-qr.js';
 
 const quando = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
@@ -34,6 +35,7 @@ export default function Whatsapp() {
   const [li, setLi] = useState(false);
   const [caixa, setCaixa] = useState([]);
   const [ocupado, setOcupado] = useState(false);
+  const [pedirEmergencia, setPedirEmergencia] = useState(false);
   const [conexaoQr, setConexaoQr] = useState(null); // { inicio } quando a janela do QR Code está aberta
 
   const carregar = useCallback(async () => {
@@ -73,11 +75,15 @@ export default function Whatsapp() {
   const gerarQr = async () => { const r = await chamar('/api/whatsapp/parear', { metodo: 'POST', corpo: {} }); if (r.ok) setQr(r.dados); };
   const lerQr = async () => { const r = await chamar('/api/whatsapp/parear/simular-leitura', { metodo: 'POST', corpo: { qr: qr.qr } }, 'WhatsApp conectado (simulação).'); if (r.ok) setQr(null); };
   const registrarCiencia = async () => { const r = await chamar('/api/whatsapp/ciencia', { metodo: 'POST', corpo: { versao: e.risco.versao, hash: e.risco.hash } }, 'Ciência registrada.'); if (r.ok) setLi(false); };
+  const emergencia = async () => { const r = await chamar('/api/whatsapp/emergencia', { metodo: 'POST', corpo: {} }, 'WhatsApp desligado e desconectado.'); setPedirEmergencia(false); return r; };
   const limpar = () => chamar('/api/whatsapp/simulacao', { metodo: 'DELETE' }, 'Caixa de simulação limpa.');
 
   return (
     <Pagina titulo="WhatsApp" descricao="Conexão do número da empresa, método de integração e interruptor de envios.">
       {e.provedor.simulavel && <Aviso tom="alerta">Modo de <strong>simulação</strong>: nenhuma mensagem real é enviada. Tudo o que o sistema enviaria aparece na caixa de simulação abaixo.</Aviso>}
+
+      {e.bloqueio?.contaBloqueada && <Aviso tom="erro"><strong>O WhatsApp desta conta foi bloqueado pela plataforma.</strong> Nenhuma mensagem é enviada e não é possível conectar até a liberação. Motivo informado: {e.bloqueio.contaBloqueada.motivo}</Aviso>}
+      {!e.bloqueio?.contaBloqueada && e.bloqueio?.pausaGlobal && <Aviso tom="alerta"><strong>Os envios estão pausados pela plataforma.</strong> Seu número continua conectado; as mensagens voltam a sair quando a pausa terminar. Motivo: {e.bloqueio.pausaGlobal.motivo}</Aviso>}
 
       {e.provedor.id !== 'MOCK' && !conectado && e.quedaEm && (
         <Aviso tom="alerta">
@@ -98,10 +104,24 @@ export default function Whatsapp() {
           </div>
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium text-fg">{e.ligado ? 'Ligado' : 'Desligado'}</span>
-            <Interruptor ligado={e.ligado} desabilitado={ocupado || (!e.ligado && (!conectado || Boolean(precisaCiencia)))} aoMudar={(v) => chamar('/api/whatsapp/interruptor', { metodo: 'PUT', corpo: { ligado: v } }, v ? 'Envios ligados.' : 'Envios desligados.')} />
+            <Interruptor ligado={e.ligado} desabilitado={ocupado || (!e.ligado && (!conectado || Boolean(precisaCiencia) || Boolean(e.bloqueio?.contaBloqueada) || Boolean(e.bloqueio?.pausaGlobal)))} aoMudar={(v) => chamar('/api/whatsapp/interruptor', { metodo: 'PUT', corpo: { ligado: v } }, v ? 'Envios ligados.' : 'Envios desligados.')} />
           </div>
         </div>
+        {(conectado || e.ligado) && (
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+            <Botao variante="perigo" disabled={ocupado} onClick={() => setPedirEmergencia(true)}><OctagonX className="h-4 w-4" aria-hidden="true" />Desligar e desconectar agora</Botao>
+            <span className="text-xs text-fg-muted">Emergência: para todos os envios, cancela a fila e desconecta o número na hora.</span>
+          </div>
+        )}
       </Cartao>
+
+      {pedirEmergencia && (
+        <Confirmar
+          titulo="Desligar e desconectar o WhatsApp agora?" rotuloConfirmar="Desligar e desconectar" perigo carregando={ocupado}
+          texto="Nenhuma mensagem sai a partir de agora, as que estavam na fila são canceladas e o número é desconectado. Para voltar, conecte de novo (lendo o QR Code) e ligue os envios."
+          aoConfirmar={emergencia} aoCancelar={() => setPedirEmergencia(false)}
+        />
+      )}
 
       <MetodosWhatsapp e={e} aoMudar={carregar} aoConectarQr={() => setConexaoQr({ inicio: 0 })} />
 

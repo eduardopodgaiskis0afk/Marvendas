@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { protegerProvedores } from './lib/whatsapp-bloqueio.js';
 import { fileURLToPath } from 'node:url';
 import { abrirBancos } from './bancos.js';
 import { diretorioDeDados, evolutionLocalPermitido, verificarAmbiente } from './config-processo.js';
@@ -36,8 +37,10 @@ const cofre = criarCofre({ db: privado, cripto: criarCripto(chaveCofre) });
 const selo = chavesDoSelo(chaveCofre.chave);
 publicarChavePublica(plataforma, selo);
 const evolutionGlobal = criarEvolutionGlobal({ plataforma, selo, permitirLocal: evolutionLocalPermitido() });
-const regua = criarRegua(privado, { provedores: { EVOLUTION: criarEvolutionProvider({ db: privado, cofre, permitirLocal: evolutionLocalPermitido() }), META_CLOUD: criarMetaProvider({ db: privado, cofre }), EVOLUTION_SISTEMA: criarEvolutionSistemaProvider({ db: privado, cofre, evolutionGlobal }) }, cripto });
-const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua, evolutionGlobal, email, appUrl: process.env.APP_URL || 'http://localhost:5173' });
+// O3: a guarda da plataforma (bloqueio de conta / pausa geral) fica colada aos provedores do worker também.
+const provedoresWhatsapp = protegerProvedores({ EVOLUTION: criarEvolutionProvider({ db: privado, cofre, permitirLocal: evolutionLocalPermitido() }), META_CLOUD: criarMetaProvider({ db: privado, cofre }), EVOLUTION_SISTEMA: criarEvolutionSistemaProvider({ db: privado, cofre, evolutionGlobal }) }, plataforma);
+const regua = criarRegua(privado, { provedores: provedoresWhatsapp, cripto });
+const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua, evolutionGlobal, provedoresWhatsapp, email, appUrl: process.env.APP_URL || 'http://localhost:5173' });
 
 jobs.iniciar({ manterVivo: true });
 console.log('Worker rodando');

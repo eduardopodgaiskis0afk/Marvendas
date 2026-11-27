@@ -1,4 +1,6 @@
 import { limparPedidos } from '../lib/checkout.js';
+import { aplicarBloqueiosPendentes } from '../lib/whatsapp-bloqueio.js';
+import { desligarWhatsapp } from '../lib/whatsapp/conexao.js';
 import { limparRenovacoes } from '../lib/renovacao.js';
 import { anonimizarExcluidosAntigos } from '../lib/protecao-dados.js';
 import { reconciliar } from '../lib/plataforma.js';
@@ -10,7 +12,7 @@ import { enviarConvitesPendentes } from '../lib/ativacao.js';
 
 // Tarefas periódicas do worker. Cada uma só registra NÚMEROS no log (nunca dado de comprador).
 // `regua` (opcional): { executar() } da régua de cobrança; roda a cada minuto e deixa um batimento para a tela mostrar "automação ativa".
-export function criarJobs({ privado, plataforma, logger, relogio = () => new Date(), retencaoDias = 30, regua = null, evolutionGlobal = null, email = null, appUrl = 'http://localhost:5173' }) {
+export function criarJobs({ privado, plataforma, logger, relogio = () => new Date(), retencaoDias = 30, regua = null, evolutionGlobal = null, provedoresWhatsapp = null, email = null, appUrl = 'http://localhost:5173' }) {
   const reconciliarAgora = () => {
     const r = reconciliar(plataforma, privado, relogio());
     if (r.contasCriadas || r.usosCorrigidos) logger.info('reconciliacao', { contasCriadas: r.contasCriadas, usosCorrigidos: r.usosCorrigidos });
@@ -80,6 +82,18 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
     return relatorio;
   };
 
+  // O3: conta bloqueada pelo Super ADM → desliga envios, cancela a fila e desconecta o número (uma vez por bloqueio).
+  let aplicando = false;
+  const bloqueiosAgora = async () => {
+    if (!provedoresWhatsapp || aplicando) return 0;
+    aplicando = true;
+    try {
+      const n = await aplicarBloqueiosPendentes(plataforma, (dono) => desligarWhatsapp(privado, provedoresWhatsapp, dono), relogio());
+      if (n) logger.info('whatsapp_bloqueios_aplicados', { contas: n });
+      return n;
+    } finally { aplicando = false; }
+  };
+
   let timers = [];
   // Verificação REAL da Evolution global, só quando o Super ADM pediu. Loga só o estado resultante (nunca endereço nem chave).
   const evolutionGlobalAgora = async () => {
@@ -98,6 +112,7 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
     convitesAgora,
     reguaAgora,
     evolutionGlobalAgora,
+    bloqueiosAgora,
     // `manterVivo`: o worker precisa continuar rodando; em testes os timers não seguram o processo.
     iniciar({ reconciliacaoMs = 10 * 60 * 1000, retencaoMs = 24 * 60 * 60 * 1000, reguaMs = 60 * 1000, integracoesMs = 3000, manterVivo = false } = {}) {
       reconciliarAgora();
@@ -109,6 +124,7 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
       if (email) { trocasEmailAgora().catch((e) => logger.erro('trocas_email_falhou', { erro: e })); timers.push(setInterval(() => trocasEmailAgora().catch((e) => logger.erro('trocas_email_falhou', { erro: e })), reguaMs)); }
       if (regua) { reguaAgora(); timers.push(setInterval(reguaAgora, reguaMs)); }
       if (evolutionGlobal) timers.push(setInterval(() => evolutionGlobalAgora().catch((e) => logger.erro('evolution_global_falhou', { erro: e })), integracoesMs));
+      if (provedoresWhatsapp) timers.push(setInterval(() => bloqueiosAgora().catch((e) => logger.erro('whatsapp_bloqueios_falhou', { erro: e })), integracoesMs));
       if (!manterVivo) timers.forEach((t) => t.unref());
     },
     parar() { timers.forEach(clearInterval); timers = []; },

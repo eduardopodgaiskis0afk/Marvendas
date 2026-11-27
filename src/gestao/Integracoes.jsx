@@ -4,6 +4,7 @@ import { Aviso, Botao, Campo, Cartao, Pagina, Selo } from '../ui/blocos.jsx';
 import Modal from '../ui/Modal.jsx';
 import { useToast } from '../ui/toast.js';
 import { chamar } from './api.js';
+import ControleWhatsapp from './ControleWhatsapp.jsx';
 
 // Integrações GLOBAIS (O1): a Evolution API que o sistema usa para criar o WhatsApp por QR Code de cada empresa. A API Key é selada no
 // servidor: esta tela nunca a recebe de volta (nem pedaço dela) e as empresas nunca a veem. O estado vem de uma verificação REAL feita
@@ -132,6 +133,8 @@ export default function Integracoes({ usuario }) {
           <Botao type="submit"><Server className="h-4 w-4" aria-hidden="true" />Salvar e verificar</Botao>
         </form>
       </Cartao>
+
+      <ControleWhatsapp doisFatores={doisFatores} />
 
       {confirmar === 'salvar' && <Confirmar titulo="Confirmar configuração" descricao="Confirme que é você para guardar a configuração global da Evolution." doisFatores={doisFatores} rotulo="Salvar" aoFechar={() => setConfirmar(null)} aoConfirmar={salvar} />}
       {confirmar === 'remover' && <Confirmar titulo="Remover configuração" descricao="As empresas deixam de poder criar conexões por QR Code pela Evolution global até você configurar de novo." doisFatores={doisFatores} perigo rotulo="Remover" aoFechar={() => setConfirmar(null)} aoConfirmar={remover} />}
