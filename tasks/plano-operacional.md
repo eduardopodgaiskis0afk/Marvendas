@@ -65,8 +65,13 @@ Sem uma das duas, o QR real não pode ser gerado. Nenhum download é feito sem s
   CIFRADO até sair; o worker envia pelo mesmo serviço do envio manual (todas as guardas na hora), reserva antes de enviar, fora da janela
   espera, bloqueio vira "Não enviada" com motivo e pode "Tentar de novo"; resultado incerto não é reenviado. **Cancelar** agendado
   apaga o texto. Cliente anonimizado: agendados cancelados. Falha/bloqueio guardam o texto por 7 dias.
-- **O7 · Estado do sistema.** Painel com o estado real: banco, WhatsApp, automação (último batimento), pendências de configuração,
-  mensagens pendentes/falhas. Super ADM vê só metadados por conta.
+- [x] **O7 · Estado do sistema — FEITA.** Empresa: tela **Estado do sistema** (só admin; atualiza a cada 30 s) com banco, automação (último
+  sinal), WhatsApp (método, conexão, envios, bloqueio/pausa da plataforma, fila pausada), pagamento (modo e se está pronto), contadores de
+  24 h (enviadas, falhas, bloqueadas, agendadas) e **pendências** com o botão "Resolver" que leva à tela certa. Super ADM: tela **Estado da
+  plataforma** com worker ativo/parado, Evolution global, pausa geral e, por conta, só metadados e números (situação, WhatsApp conectado,
+  pagamento configurado, bloqueio, enviadas/falhas 24 h). O worker publica isso a cada minuto (plataforma.db). Corrigido: o "WhatsApp
+  conectado" das contas nunca era publicado (aparecia sempre "não" para o Super ADM); "pagamento configurado" agora vale para o modo manual
+  (chave Pix) também.
 - **O8 · Documentos legais preliminares.** Termos de Uso, Política de Privacidade, aviso de integração WhatsApp (tratamento de dados,
   papel da Evolution, riscos, desconexão), lacunas de LGPD. Marcados "para revisão jurídica"; sem dados institucionais inventados.
 - **O9 · Um comando para iniciar.** `npm run iniciar` (site + api + adm + worker) e, com Docker, a Evolution; guia de início/parada.

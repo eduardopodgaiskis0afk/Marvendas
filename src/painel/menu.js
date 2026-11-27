@@ -20,6 +20,7 @@ export const MENU = [
       { id: 'notificacoes', rotulo: 'Notificações', caminho: '/notificacoes', icone: 'notificacoes', papeis: AMBOS },
       { id: 'planos', rotulo: 'Planos', caminho: '/planos', icone: 'planos', papeis: AMBOS },
       { id: 'templates', rotulo: 'Templates', caminho: '/templates', icone: 'templates', papeis: SO_ADMIN },
+      { id: 'estado', rotulo: 'Estado do sistema', caminho: '/estado', icone: 'estado', papeis: SO_ADMIN },
       { id: 'configuracoes', rotulo: 'Configurações', caminho: '/configuracoes', icone: 'configuracoes', papeis: SO_ADMIN },
       { id: 'assinatura', rotulo: 'Assinatura', caminho: '/assinatura', icone: 'assinatura', papeis: SO_ADMIN },
     ],

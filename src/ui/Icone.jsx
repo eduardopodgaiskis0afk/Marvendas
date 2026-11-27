@@ -1,11 +1,11 @@
 import {
-  LayoutDashboard, Users, Receipt, Wallet, MessageCircle, Bell, Package, LayoutTemplate, Settings, ShieldCheck, Circle, CreditCard, Send,
+  LayoutDashboard, Users, Receipt, Wallet, MessageCircle, Bell, Package, LayoutTemplate, Settings, ShieldCheck, Circle, CreditCard, Send, Activity,
 } from 'lucide-react';
 
 // Nome → ícone (o menu guarda só o nome, para o arquivo do menu ficar sem dependência de interface).
 const ICONES = {
   dashboard: LayoutDashboard, clientes: Users, cobrancas: Receipt, despesas: Wallet, whatsapp: MessageCircle,
-  notificacoes: Bell, planos: Package, templates: LayoutTemplate, configuracoes: Settings, seguranca: ShieldCheck, assinatura: CreditCard, mensagens: Send,
+  notificacoes: Bell, planos: Package, templates: LayoutTemplate, configuracoes: Settings, seguranca: ShieldCheck, assinatura: CreditCard, mensagens: Send, estado: Activity,
 };
 
 // `Personalizado`: componente de ícone vindo de quem monta o menu (módulos carregados à parte), sem entrar no mapa acima.

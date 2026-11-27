@@ -93,6 +93,7 @@ const POLITICA = {
   'POST /api/cobrancas/:id/pagar': 'clientes:renovar',
   'POST /api/clientes/:id/mensagens/agendar': 'mensagens:enviar',
   'GET /api/mensagens': 'mensagens:enviar',
+  'GET /api/estado': 'config:gerenciar',
   'POST /api/mensagens/:id/reprocessar': 'mensagens:enviar',
   'GET /api/mensagens/agendadas': 'mensagens:enviar',
   'POST /api/mensagens/agendadas/:id/cancelar': 'mensagens:enviar',

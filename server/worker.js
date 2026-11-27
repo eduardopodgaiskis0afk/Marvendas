@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { publicarEstadoDasContas } from './lib/estado-sistema.js';
 import { criarServicoMensagens } from './services/mensagens.js';
 import { protegerProvedores } from './lib/whatsapp-bloqueio.js';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +44,8 @@ const provedoresWhatsapp = protegerProvedores({ EVOLUTION: criarEvolutionProvide
 // O6: envios manuais AGENDADOS saem pelo mesmo serviço do envio manual (mesmas guardas)
 const mensagensAgendadas = criarServicoMensagens(privado, { provedores: provedoresWhatsapp, cripto, appUrl: process.env.APP_URL || 'http://localhost:5173' });
 const regua = criarRegua(privado, { provedores: provedoresWhatsapp, cripto, appUrl: process.env.APP_URL || 'http://localhost:5173' });
-const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua, evolutionGlobal, provedoresWhatsapp, mensagensAgendadas, email, appUrl: process.env.APP_URL || 'http://localhost:5173' });
+const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua, evolutionGlobal, provedoresWhatsapp, mensagensAgendadas, email,
+  publicarEstado: (agora) => publicarEstadoDasContas(privado, plataforma, { agora, provedores: provedoresWhatsapp, cofre }), appUrl: process.env.APP_URL || 'http://localhost:5173' });
 
 jobs.iniciar({ manterVivo: true });
 console.log('Worker rodando');

@@ -12,7 +12,7 @@ import { enviarConvitesPendentes } from '../lib/ativacao.js';
 
 // Tarefas periódicas do worker. Cada uma só registra NÚMEROS no log (nunca dado de comprador).
 // `regua` (opcional): { executar() } da régua de cobrança; roda a cada minuto e deixa um batimento para a tela mostrar "automação ativa".
-export function criarJobs({ privado, plataforma, logger, relogio = () => new Date(), retencaoDias = 30, regua = null, evolutionGlobal = null, provedoresWhatsapp = null, mensagensAgendadas = null, email = null, appUrl = 'http://localhost:5173' }) {
+export function criarJobs({ privado, plataforma, logger, relogio = () => new Date(), retencaoDias = 30, regua = null, evolutionGlobal = null, provedoresWhatsapp = null, mensagensAgendadas = null, publicarEstado = null, email = null, appUrl = 'http://localhost:5173' }) {
   const reconciliarAgora = () => {
     const r = reconciliar(plataforma, privado, relogio());
     if (r.contasCriadas || r.usosCorrigidos) logger.info('reconciliacao', { contasCriadas: r.contasCriadas, usosCorrigidos: r.usosCorrigidos });
@@ -102,6 +102,9 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
     return r;
   };
 
+  // O7: batimento do worker + metadados por conta para o Super ADM (sim/não e números)
+  const estadoAgora = () => (publicarEstado ? publicarEstado(relogio()) : null);
+
   let timers = [];
   // Verificação REAL da Evolution global, só quando o Super ADM pediu. Loga só o estado resultante (nunca endereço nem chave).
   const evolutionGlobalAgora = async () => {
@@ -122,6 +125,7 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
     evolutionGlobalAgora,
     bloqueiosAgora,
     agendadasAgora,
+    estadoAgora,
     // `manterVivo`: o worker precisa continuar rodando; em testes os timers não seguram o processo.
     iniciar({ reconciliacaoMs = 10 * 60 * 1000, retencaoMs = 24 * 60 * 60 * 1000, reguaMs = 60 * 1000, integracoesMs = 3000, manterVivo = false } = {}) {
       reconciliarAgora();
@@ -134,6 +138,7 @@ export function criarJobs({ privado, plataforma, logger, relogio = () => new Dat
       if (regua) { reguaAgora(); timers.push(setInterval(reguaAgora, reguaMs)); }
       if (evolutionGlobal) timers.push(setInterval(() => evolutionGlobalAgora().catch((e) => logger.erro('evolution_global_falhou', { erro: e })), integracoesMs));
       if (provedoresWhatsapp) timers.push(setInterval(() => bloqueiosAgora().catch((e) => logger.erro('whatsapp_bloqueios_falhou', { erro: e })), integracoesMs));
+      if (publicarEstado) { try { estadoAgora(); } catch (e) { logger.erro('estado_falhou', { erro: e }); } timers.push(setInterval(() => { try { estadoAgora(); } catch (e) { logger.erro('estado_falhou', { erro: e }); } }, reguaMs)); }
       if (mensagensAgendadas) timers.push(setInterval(() => agendadasAgora().catch((e) => logger.erro('mensagens_agendadas_falhou', { erro: e })), reguaMs));
       if (!manterVivo) timers.forEach((t) => t.unref());
     },

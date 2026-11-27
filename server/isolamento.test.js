@@ -68,7 +68,7 @@ test('TABELAS: nenhuma tabela do banco privado existe na conexão do Super ADM (
     // e o inverso: o app dos compradores não tem as tabelas de segurança do Super ADM
     for (const t of tabelasDe(adm.adm).filter((n) => n.startsWith('adm_'))) assert.throws(() => app.db.prepare(`SELECT * FROM "${t}"`).all(), /no such table/, t);
     // a plataforma só tem tabelas conhecidas de metadados/métricas/auditoria
-    for (const t of tabelasDe(app.plataforma)) assert.ok(['contas', 'uso_conta', 'status_servicos', 'audit_log', 'convites_ativacao', 'pagamentos_manuais', 'trocas_email', 'planos_sistema', 'pedidos_checkout', 'eventos_pagamento', 'templates_sistema', 'pedidos_renovacao', 'chave_integracoes', 'evolution_global', 'whatsapp_bloqueios', 'whatsapp_pausa_global', 'schema_migrations'].includes(t), `tabela inesperada na plataforma: ${t}`);
+    for (const t of tabelasDe(app.plataforma)) assert.ok(['contas', 'uso_conta', 'status_servicos', 'audit_log', 'convites_ativacao', 'pagamentos_manuais', 'trocas_email', 'planos_sistema', 'pedidos_checkout', 'eventos_pagamento', 'templates_sistema', 'pedidos_renovacao', 'chave_integracoes', 'evolution_global', 'whatsapp_bloqueios', 'whatsapp_pausa_global', 'sistema_batimento', 'envios_conta', 'schema_migrations'].includes(t), `tabela inesperada na plataforma: ${t}`);
   } finally { app.fechar(); adm.fechar(); }
 });
 
@@ -112,6 +112,7 @@ test('ROTAS: o Super ADM tem lista FECHADA; nenhuma rota dele existe no app dos 
       'GET /api/adm/contas/:id/pagamentos': 'sessao', 'POST /api/adm/contas/:id/pagamentos': 'sessao', 'GET /api/adm/contas/:id/trocas-email': 'sessao', 'POST /api/adm/contas/:id/trocar-email': 'sessao', 'POST /api/adm/meu-ambiente': 'sessao',
       'GET /api/adm/integracoes/evolution': 'sessao', 'PUT /api/adm/integracoes/evolution': 'sessao', 'POST /api/adm/integracoes/evolution/verificar': 'sessao', 'DELETE /api/adm/integracoes/evolution': 'sessao',
       'GET /api/adm/whatsapp-controle': 'sessao', 'POST /api/adm/whatsapp-controle/contas/:id/bloquear': 'sessao', 'POST /api/adm/whatsapp-controle/contas/:id/desbloquear': 'sessao', 'POST /api/adm/whatsapp-controle/pausa-global': 'sessao',
+      'GET /api/adm/estado': 'sessao',
     };
     assert.deepEqual([...rotas].sort(), Object.keys(POLITICA_ADM).sort(), 'rota do Super ADM sem política declarada (ou política de rota inexistente)');
     // NENHUMA rota do Super ADM trata de comprador, cliente, produto, WhatsApp, credencial ou template
