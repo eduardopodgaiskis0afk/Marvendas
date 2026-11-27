@@ -42,6 +42,6 @@ Comparando o início da atualização (aae721d) com o estado atual, **nenhuma al
 
 ## 6. Pendências que dependem de você
 - Documentação da API do banco (pagamento real/Pix), teste real da instância Evolution, marca/logo/planos e preços, domínio e hospedagem, confirmação de licenciamento dos serviços, documentação FPanel/Qpanel.
-- Confirmar no seu celular e computador que o cadastro de clientes recebe a digitação corretamente (item 2).
+- ~~Confirmar no celular e computador que o cadastro recebe a digitação (item 2)~~ — CONFIRMADO pelo usuário no celular; computador conferido na sessão.
 - Decisão de design a validar: com filtro de plano ou cliente no relatório, as despesas gerais ficam de fora (a tela avisa).
 - Custos de plano não são aplicados retroativamente a cobranças já pagas (decisão anterior).
