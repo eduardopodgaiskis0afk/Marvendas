@@ -31,5 +31,11 @@ export function rotasMensagens(db, sessoes, { provedores, cripto, limitadores, r
     return responder(res, await servico.enviar(req.usuario.contaId, req.usuario.id, Number(req.params.id), req.body));
   });
 
+  // O6: agendar o envio manual para data e hora (sai pelo worker, com todas as guardas na hora do envio)
+  router.post('/clientes/:id/mensagens/agendar', logado, exigirPermissao('mensagens:enviar'), ...limite, (req, res) => {
+    if (!idCliente(req, res)) return undefined;
+    return responder(res, servico.agendar(req.usuario.contaId, req.usuario.id, Number(req.params.id), req.body));
+  });
+
   return router;
 }

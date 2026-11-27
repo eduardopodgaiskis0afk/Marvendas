@@ -9,6 +9,7 @@ import { clienteDaApi, produtoDaApi } from './adaptadores.js';
 import AlterarSenha from './AlterarSenha.jsx';
 import Clientes from './Clientes.jsx';
 import Cobrancas from './Cobrancas.jsx';
+import Mensagens from './Mensagens.jsx';
 import Configuracoes from './Configuracoes.jsx';
 import Dashboard from './Dashboard.jsx';
 import Despesas from './Despesas.jsx';
@@ -99,6 +100,7 @@ export default function Painel({ usuario, aoSair, menuExtra = [], telasExtra = {
   else if (item.id === 'despesas') tela = <Despesas />;
   else if (item.id === 'whatsapp') tela = <Whatsapp />;
   else if (item.id === 'cobrancas') tela = <Cobrancas />;
+  else if (item.id === 'mensagens') tela = <Mensagens />;
   else if (item.id === 'notificacoes') tela = <Notificacoes />;
   else if (item.id === 'configuracoes') tela = <Configuracoes />;
   else if (item.id === 'assinatura') tela = <Assinatura />;

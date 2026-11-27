@@ -37,7 +37,7 @@ async function cenario({ modo = 'AUTOMATICO', banco = null } = {}) {
   const dono = s.db.prepare("SELECT id FROM usuarios WHERE email = 'ana@b.com'").get().id;
   await admin('PUT', '/api/config', { nomeEmpresa: 'Academia Alfa', whatsapp: '(11) 98888-7777', chavePix: 'alfa@pix.com', metodoPagamento: modo });
   const yoga = await novoProduto(admin, { nome: 'Yoga', valorCentavos: 10000, diasValidade: 30 });
-  const cli = await criarCliente(admin, yoga, { nome: 'Cláudia Ramos Souza', whatsapp: '(11) 97777-6666' });
+  const cli = await criarCliente(admin, yoga, { nome: 'Cláudia Ramos Souza', contato: '(11) 97777-6666' });
   const k = (await admin('POST', `/api/clientes/${cli.id}/contratacoes`, { nomeServico: 'Musculação', valorCentavos: 12000, inicio: '2026-12-01', primeiroVencimento: '2026-12-07', modalidade: 'DATA_FIXA_MENSAL', validadeDias: 30 })).corpo;
   gerarCobrancasDevidas(s.db, clock.agora, dono);
   const cob = s.db.prepare("SELECT * FROM cobrancas WHERE contratacao_id = ? AND estado = 'PENDENTE'").get(k.id);

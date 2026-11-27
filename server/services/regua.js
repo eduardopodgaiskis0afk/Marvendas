@@ -78,7 +78,7 @@ export function criarRegua(db, { provedores, cripto, relogio = () => new Date(),
   const cliente = db.prepare('SELECT * FROM clientes WHERE id = ? AND owner_id = ?');
   const plano = db.prepare('SELECT id, nome, imagem_arquivo_id FROM produtos WHERE id = ? AND owner_id = ?');
   const jaSaiu = db.prepare("SELECT 1 FROM mensagens_outbox WHERE cobranca_id = ? AND tipo = ? AND finalidade = ? AND vencimento_ref = ? AND estado IN ('PENDENTE', 'ENVIADA')");
-  const falhas = db.prepare("SELECT COUNT(*) AS n, MAX(criada_em) AS ultima FROM mensagens_outbox WHERE cobranca_id = ? AND tipo = ? AND finalidade = ? AND vencimento_ref = ? AND estado = 'FALHOU'");
+  const falhas = db.prepare("SELECT COUNT(*) AS n, MAX(criada_em) AS ultima FROM mensagens_outbox WHERE cobranca_id = ? AND tipo = ? AND finalidade = ? AND vencimento_ref = ? AND estado = 'FALHOU' AND reprocessada_em IS NULL"); // O6: falha reprocessada pelo admin não conta
   const inserir = db.prepare(
     `INSERT INTO mensagens_outbox (owner_id, cliente_id, contratacao_id, cobranca_id, tipo, finalidade, template_id, template_versao, hash_texto, com_imagem, estado, criada_em, vencimento_ref)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?, ?)`

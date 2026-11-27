@@ -30,6 +30,7 @@ import { estadoEvolutionGlobal } from './lib/evolution-global.js';
 import { rotasWhatsappSistemaWebhook } from './routes/whatsapp-sistema-webhook.js';
 import { criarPagamentoEmpresa } from './lib/pagamento-empresa.js';
 import { rotasPaginaPagamento, rotasWebhookPagamento } from './routes/pagina-pagamento.js';
+import { rotasHistoricoMensagens } from './routes/historico-mensagens.js';
 import { auditarEmergenciaDaEmpresa, bloqueioDaConta, protegerProvedores } from './lib/whatsapp-bloqueio.js';
 import { criarMetaProvider } from './lib/whatsapp/meta.js';
 import { rotasWhatsappWebhook } from './routes/whatsapp-webhook.js';
@@ -259,6 +260,7 @@ export function criarApp({
   }, plataforma);
   app.use('/api/whatsapp', rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio, appUrl, destino: { permitirLocal: permitirEvolutionLocal }, servicoSistema: () => estadoEvolutionGlobal(plataforma), bloqueioPlataforma: (dono) => bloqueioDaConta(plataforma, dono), auditarEmergencia: (dono) => auditarEmergenciaDaEmpresa(plataforma, dono, relogio()) }));
   app.use('/api/automacao', rotasAutomacao(db, sessoes, { provedores, cripto, limitadores, relogio, appUrl }));
+  app.use('/api/mensagens', rotasHistoricoMensagens(db, sessoes, { limitadores, relogio }));
   app.use('/api', rotasMensagens(db, sessoes, { provedores, cripto, limitadores, relogio, appUrl }));
   app.use('/api/cobrancas', rotasCobrancas(db, sessoes, { cripto, appUrl, relogio }));
   app.use('/api/notificacoes', rotasNotificacoes(db, sessoes, { relogio }));

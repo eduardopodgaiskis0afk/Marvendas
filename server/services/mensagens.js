@@ -13,6 +13,13 @@ export const LIMITE_MANUAL_POR_MINUTO = 10;
 // Anti-duplicidade (clique duplo, reenvio do mesmo pedido): a MESMA mensagem ao MESMO cliente não sai de novo dentro desta janela.
 // Só envios que de fato saíram contam; falha ou bloqueio não impedem tentar outra vez.
 export const JANELA_DUPLICIDADE_MS = 30_000;
+// O6: agendamento de envio manual
+export const JANELA_ENVIO = Object.freeze({ inicio: 8, fim: 20 }); // a MESMA janela da régua (services/regua.js)
+export const MAX_AGENDADAS = 200;
+const AGENDAR_MIN_MS = 5 * 60_000;
+const AGENDAR_MAX_MS = 60 * 24 * 3600_000;
+const aadAgendada = (dono, clienteId) => `agendada:${dono}:${clienteId}`;
+const horaLocal = (instante, fuso) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: fuso, hour: '2-digit', hourCycle: 'h23' }).format(instante));
 const FUTURAS = [1, 2, 3, 5, 7];
 const MENSAGENS = {
   BLOQUEADO_PLATAFORMA: 'O WhatsApp desta conta foi bloqueado pela plataforma: nenhum envio é feito.',
@@ -47,6 +54,30 @@ export const dadosDaMensagem = (ctx) => ({
   link: ctx.link ?? (ctx.cfg.chave_pix ? `Chave Pix: ${ctx.cfg.chave_pix}` : ''), empresa: ctx.cfg.nome_empresa ?? '',
 });
 
+// Corpo de um envio (agora ou agendado): só o formato. Devolve os campos ou uma falha 400.
+function lerCorpo(corpo) {
+  const c0 = corpo !== null && typeof corpo === 'object' && !Array.isArray(corpo) ? corpo : null;
+  if (!c0) return falha(400, 'Envie os dados da mensagem.');
+  const { finalidade, contratacaoId, texto, comImagem = false, confirmarSemNotificacao = false, templateId = null } = c0;
+  if (!finalidadeValida(finalidade)) return falha(400, 'Finalidade inválida.');
+  if (typeof texto !== 'string' || texto.trim().length === 0) return falha(400, 'Escreva a mensagem.');
+  if (typeof comImagem !== 'boolean' || typeof confirmarSemNotificacao !== 'boolean') return falha(400, 'Com imagem e confirmação devem ser sim ou não.');
+  if (contratacaoId !== undefined && contratacaoId !== null && !Number.isSafeInteger(contratacaoId)) return falha(400, 'Serviço inválido.');
+  return { finalidade, contratacaoId, texto, comImagem, confirmarSemNotificacao, templateId };
+}
+
+// Conteúdo final: o que o usuário editou é o que sai. Tem que citar a empresa e não ter variável sobrando.
+function checarConteudo(ctx, texto, comImagem) {
+  const usaImagem = comImagem && ctx.p?.imagem_arquivo_id != null;
+  const limite = usaImagem ? LIMITE_COM_IMAGEM : LIMITE_SEM_IMAGEM;
+  if ([...texto].some(controle)) return falha(400, 'A mensagem tem algum caractere de controle inválido.');
+  if (texto.length > limite) return falha(400, `A mensagem passa de ${limite} caracteres${usaImagem ? ' (limite da legenda com imagem)' : ''}.`);
+  if (/{[a-z_]+}/.test(texto)) return falha(400, 'Há uma variável não preenchida na mensagem (como {nome}). Apague ou corrija.');
+  if (!ctx.cfg.nome_empresa) return falha(409, MENSAGENS.SEM_EMPRESA, { codigo: 'SEM_EMPRESA' });
+  if (!texto.includes(ctx.cfg.nome_empresa)) return falha(400, `A mensagem precisa citar o nome da empresa (${ctx.cfg.nome_empresa}).`);
+  return { usaImagem };
+}
+
 export function criarServicoMensagens(db, { provedores, cripto, relogio = () => new Date(), appUrl = 'http://localhost:5173' }) {
   const cliente = db.prepare('SELECT * FROM clientes WHERE id = ? AND owner_id = ? AND excluido_em IS NULL AND anonimizado_em IS NULL');
   const contratacaoDe = db.prepare('SELECT * FROM contratacoes WHERE id = ? AND owner_id = ? AND cliente_id = ?');
@@ -55,6 +86,10 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
   const pendente = db.prepare("SELECT id, valor_centavos FROM cobrancas WHERE contratacao_id = ? AND vencimento_ref = ? AND estado = 'PENDENTE'");
   const ajuste = db.prepare('SELECT valor_centavos FROM contratacao_ajustes WHERE contratacao_id = ? AND aplicado_em IS NULL AND descartado_em IS NULL');
   const jaSaiu = db.prepare("SELECT 1 FROM mensagens_outbox WHERE owner_id = ? AND cliente_id = ? AND tipo = 'MANUAL' AND estado = 'ENVIADA' AND hash_texto = ? AND enviada_em >= ? LIMIT 1");
+  const contarAgendadas = db.prepare("SELECT COUNT(*) AS n FROM mensagens_agendadas WHERE owner_id = ? AND estado = 'AGENDADA'");
+  const inserirAgendada = db.prepare(`INSERT INTO mensagens_agendadas (owner_id, cliente_id, contratacao_id, finalidade, template_id, com_imagem, confirmar_sem_notificacao, texto_cifrado, agendada_para, estado, usuario_id, criada_em)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'AGENDADA', ?, ?)`);
+  const ultimaOutbox = db.prepare("SELECT id FROM mensagens_outbox WHERE owner_id = ? AND cliente_id = ? AND tipo = 'MANUAL' ORDER BY id DESC LIMIT 1");
   const emVoo = new Set(); // pedidos iguais ainda em andamento neste processo (o clique duplo chega antes de o primeiro terminar)
   const recentes = db.prepare("SELECT COUNT(*) AS n FROM mensagens_outbox WHERE owner_id = ? AND tipo = 'MANUAL' AND estado = 'ENVIADA' AND enviada_em >= ?");
   const registrar = db.prepare(
@@ -122,13 +157,9 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
     async enviar(dono, usuarioId, clienteId, corpo) {
       // dono do cliente ANTES de olhar o corpo: cliente alheio é sempre 404, nunca um 400 que revele que ele existe
       if (!cliente.get(clienteId, dono)) return falha(404, 'Cliente não encontrado.');
-      const c0 = corpo !== null && typeof corpo === 'object' && !Array.isArray(corpo) ? corpo : null;
-      if (!c0) return falha(400, 'Envie os dados da mensagem.');
-      const { finalidade, contratacaoId, texto, comImagem = false, confirmarSemNotificacao = false, templateId = null } = c0;
-      if (!finalidadeValida(finalidade)) return falha(400, 'Finalidade inválida.');
-      if (typeof texto !== 'string' || texto.trim().length === 0) return falha(400, 'Escreva a mensagem.');
-      if (typeof comImagem !== 'boolean' || typeof confirmarSemNotificacao !== 'boolean') return falha(400, 'Com imagem e confirmação devem ser sim ou não.');
-      if (contratacaoId !== undefined && contratacaoId !== null && !Number.isSafeInteger(contratacaoId)) return falha(400, 'Serviço inválido.');
+      const lido = lerCorpo(corpo);
+      if (lido.erro) return lido;
+      const { finalidade, contratacaoId, texto, comImagem, confirmarSemNotificacao, templateId } = lido;
       const ctx = contexto(dono, clienteId, contratacaoId);
       if (ctx.erro) return ctx;
 
@@ -143,13 +174,9 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
       }
       if (ctx.c.notificacoes === 0 && !confirmarSemNotificacao) return falha(409, 'Este cliente está com notificações desligadas. Confirme para enviar mesmo assim.', { codigo: 'CONFIRMAR_SEM_NOTIFICACAO' });
 
-      // Conteúdo final: o que o usuário editou é o que sai. Tem que citar a empresa e não ter variável sobrando.
-      const usaImagem = comImagem && ctx.p?.imagem_arquivo_id != null;
-      const limite = usaImagem ? LIMITE_COM_IMAGEM : LIMITE_SEM_IMAGEM;
-      if ([...texto].some(controle)) return falha(400, 'A mensagem tem algum caractere de controle inválido.');
-      if (texto.length > limite) return falha(400, `A mensagem passa de ${limite} caracteres${usaImagem ? ' (limite da legenda com imagem)' : ''}.`);
-      if (/\{[a-z_]+\}/.test(texto)) return falha(400, 'Há uma variável não preenchida na mensagem (como {nome}). Apague ou corrija.');
-      if (!texto.includes(ctx.cfg.nome_empresa)) return falha(400, `A mensagem precisa citar o nome da empresa (${ctx.cfg.nome_empresa}).`);
+      const conteudo = checarConteudo(ctx, texto, comImagem);
+      if (conteudo.erro) return conteudo;
+      const { usaImagem } = conteudo;
 
       const chave = `${dono}:${clienteId}:${hash}`;
       if (emVoo.has(chave) || jaSaiu.get(dono, clienteId, hash, new Date(ctx.agora.getTime() - JANELA_DUPLICIDADE_MS).toISOString())) return falha(409, MENSAGENS.DUPLICADA, { codigo: 'DUPLICADA' });
@@ -169,6 +196,63 @@ export function criarServicoMensagens(db, { provedores, cripto, relogio = () => 
       const imagemSaiu = usaImagem && r.imagemEnviada !== false;
       const id = Number(anotar('ENVIADA', null, { comImagem: usaImagem, imagemEnviada: imagemSaiu, provedorId: r.id === undefined || r.id === null ? null : String(r.id).slice(0, 100) }).lastInsertRowid);
       return { ok: true, id, estado: 'ENVIADA', imagemEnviada: imagemSaiu, imagemIndisponivel: comImagem && !usaImagem };
+    },
+
+    // O6: agenda um envio manual para data e hora. Confere AGORA o que é do conteúdo (mesmas regras do envio); as guardas do WhatsApp
+    // (ligado, conectado, bloqueios, opt-out) são conferidas na hora do envio, pelo próprio enviar(). O texto fica CIFRADO até sair.
+    agendar(dono, usuarioId, clienteId, corpo) {
+      if (!cliente.get(clienteId, dono)) return falha(404, 'Cliente não encontrado.');
+      const lido = lerCorpo(corpo);
+      if (lido.erro) return lido;
+      const ctx = contexto(dono, clienteId, lido.contratacaoId);
+      if (ctx.erro) return ctx;
+      const conteudo = checarConteudo(ctx, lido.texto, lido.comImagem);
+      if (conteudo.erro) return conteudo;
+      if (ctx.c.notificacoes === 0 && !lido.confirmarSemNotificacao) return falha(409, 'Este cliente está com notificações desligadas. Confirme para agendar mesmo assim.', { codigo: 'CONFIRMAR_SEM_NOTIFICACAO' });
+      const quando = typeof corpo.agendarPara === 'string' ? new Date(corpo.agendarPara) : null;
+      if (!quando || Number.isNaN(quando.getTime())) return falha(400, 'Informe a data e a hora do envio.');
+      const agora = ctx.agora.getTime();
+      if (quando.getTime() < agora + AGENDAR_MIN_MS) return falha(400, 'Agende para pelo menos 5 minutos a partir de agora.');
+      if (quando.getTime() > agora + AGENDAR_MAX_MS) return falha(400, 'Agende para no máximo 60 dias à frente.');
+      const hora = horaLocal(quando, ctx.cfg.fuso);
+      if (hora < JANELA_ENVIO.inicio || hora >= JANELA_ENVIO.fim) return falha(400, `Escolha um horário entre ${JANELA_ENVIO.inicio}h e ${JANELA_ENVIO.fim}h (janela de envio).`);
+      if (contarAgendadas.get(dono).n >= MAX_AGENDADAS) return falha(409, `Há ${MAX_AGENDADAS} envios agendados. Cancele algum ou espere sair.`);
+      const id = Number(inserirAgendada.run(dono, clienteId, ctx.k?.id ?? null, lido.finalidade, Number.isSafeInteger(lido.templateId) ? lido.templateId : null, conteudo.usaImagem ? 1 : 0, lido.confirmarSemNotificacao ? 1 : 0,
+        cripto.cifrar(lido.texto, aadAgendada(dono, clienteId)), quando.toISOString(), usuarioId, ctx.agora.toISOString()).lastInsertRowid);
+      return { ok: true, id, agendadaPara: quando.toISOString() };
+    },
+
+    // Worker: envia os agendados que chegaram na hora. Fora da janela espera a próxima; limite por minuto espera o próximo ciclo.
+    // Cada um é reservado (PROCESSANDO) antes de sair: duas passadas nunca mandam o mesmo. Resultado incerto (processo caiu no meio)
+    // NÃO é reenviado: vira FALHOU/INCERTO e o admin decide.
+    async processarAgendadas({ limite = 20 } = {}) {
+      const agoraD = relogio();
+      const agoraIso = agoraD.toISOString();
+      db.prepare("UPDATE mensagens_agendadas SET estado = 'FALHOU', motivo = 'INCERTO', processada_em = ? WHERE estado = 'PROCESSANDO' AND processada_em < ?")
+        .run(agoraIso, new Date(agoraD.getTime() - 10 * 60_000).toISOString());
+      db.prepare("UPDATE mensagens_agendadas SET texto_cifrado = NULL WHERE estado IN ('FALHOU', 'BLOQUEADA') AND texto_cifrado IS NOT NULL AND processada_em < ?")
+        .run(new Date(agoraD.getTime() - 7 * 24 * 3600_000).toISOString());
+      const r = { enviadas: 0, bloqueadas: 0, falhas: 0, adiadas: 0, canceladas: 0 };
+      for (const a of db.prepare("SELECT * FROM mensagens_agendadas WHERE estado = 'AGENDADA' AND agendada_para <= ? ORDER BY agendada_para, id LIMIT ?").all(agoraIso, limite)) {
+        const cfg = lerConfig(db, a.owner_id);
+        const hora = horaLocal(agoraD, cfg.fuso);
+        if (hora < JANELA_ENVIO.inicio || hora >= JANELA_ENVIO.fim) { r.adiadas += 1; continue; }
+        if (db.prepare("UPDATE mensagens_agendadas SET estado = 'PROCESSANDO', processada_em = ? WHERE id = ? AND estado = 'AGENDADA'").run(agoraIso, a.id).changes === 0) continue;
+        const fechar = (estado, motivo, outboxId = null) => db.prepare(`UPDATE mensagens_agendadas SET estado = ?, motivo = ?, outbox_id = ?, processada_em = ?${estado === 'ENVIADA' || estado === 'CANCELADA' ? ', texto_cifrado = NULL' : ''} WHERE id = ?`).run(estado, motivo, outboxId, agoraIso, a.id);
+        let texto;
+        try { texto = cripto.decifrar(a.texto_cifrado, aadAgendada(a.owner_id, a.cliente_id)); } catch { fechar('FALHOU', 'TEXTO_ILEGIVEL'); r.falhas += 1; continue; }
+        const antes = ultimaOutbox.get(a.owner_id, a.cliente_id)?.id ?? 0;
+        const registroNovo = () => { const u = ultimaOutbox.get(a.owner_id, a.cliente_id)?.id ?? 0; return u > antes ? u : null; };
+        const e = await this.enviar(a.owner_id, a.usuario_id, a.cliente_id, {
+          finalidade: a.finalidade, contratacaoId: a.contratacao_id ?? undefined, texto, comImagem: a.com_imagem === 1, confirmarSemNotificacao: a.confirmar_sem_notificacao === 1, templateId: a.template_id,
+        });
+        if (e.ok) { fechar('ENVIADA', null, e.id); r.enviadas += 1; continue; }
+        if (e.status === 404) { fechar('CANCELADA', 'CLIENTE_REMOVIDO'); r.canceladas += 1; continue; }
+        if (e.status === 429) { db.prepare("UPDATE mensagens_agendadas SET estado = 'AGENDADA', processada_em = NULL WHERE id = ?").run(a.id); r.adiadas += 1; continue; }
+        if (e.status === 502) { fechar('FALHOU', 'PROVEDOR', registroNovo()); r.falhas += 1; continue; }
+        fechar('BLOQUEADA', String(e.codigo ?? 'BLOQUEADA').slice(0, 60), registroNovo()); r.bloqueadas += 1;
+      }
+      return r;
     },
   };
 }

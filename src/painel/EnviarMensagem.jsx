@@ -20,6 +20,8 @@ export default function EnviarMensagem({ cliente, contratacaoId = null, aoFechar
   const [confirmo, setConfirmo] = useState(false);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [modo, setModo] = useState('agora'); // O6: 'agora' | 'agendar'
+  const [quandoLocal, setQuandoLocal] = useState(''); // valor do campo data e hora (horário deste aparelho)
   const fechar = useCallback(() => aoFechar(), [aoFechar]);
   const sequencia = useRef(0);
 
@@ -40,10 +42,17 @@ export default function EnviarMensagem({ cliente, contratacaoId = null, aoFechar
     if (enviando || !p) return;
     setEnviando(true);
     setErro('');
-    const { ok, dados } = await chamarApi(`/api/clientes/${cliente.id}/mensagens`, {
-      metodo: 'POST',
-      corpo: { finalidade, texto, comImagem: comImagem && p.imagemDisponivel, ...(p.contratacaoId !== null && { contratacaoId: p.contratacaoId }), ...(confirmo && { confirmarSemNotificacao: true }) },
-    });
+    const corpo = { finalidade, texto, comImagem: comImagem && p.imagemDisponivel, ...(p.contratacaoId !== null && { contratacaoId: p.contratacaoId }), ...(confirmo && { confirmarSemNotificacao: true }) };
+    if (modo === 'agendar') {
+      const instante = new Date(quandoLocal);
+      if (Number.isNaN(instante.getTime())) { setEnviando(false); return setErro('Escolha a data e a hora do envio.'); }
+      const r = await chamarApi(`/api/clientes/${cliente.id}/mensagens/agendar`, { metodo: 'POST', corpo: { ...corpo, agendarPara: instante.toISOString() } });
+      setEnviando(false);
+      if (!r.ok) return setErro(r.dados?.erro || 'Não foi possível agendar.');
+      avisar(`Envio agendado para ${new Date(r.dados.agendadaPara).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}. Acompanhe em Mensagens.`, 'sucesso');
+      return aoEnviado?.(r.dados);
+    }
+    const { ok, dados } = await chamarApi(`/api/clientes/${cliente.id}/mensagens`, { metodo: 'POST', corpo });
     setEnviando(false);
     if (!ok) return setErro(dados?.erro || 'Não foi possível enviar.');
     avisar(dados.imagemIndisponivel ? 'Mensagem enviada só com texto (o plano não tem imagem).' : 'Mensagem enviada.', 'sucesso');
@@ -53,12 +62,13 @@ export default function EnviarMensagem({ cliente, contratacaoId = null, aoFechar
 
   const limite = comImagem && p?.imagemDisponivel ? 1024 : 4096;
   const precisaConfirmar = p && !p.notificacoes;
-  const bloqueado = !p || p.bloqueios.length > 0 || (precisaConfirmar && !confirmo);
+  // agendado: o que depende do WhatsApp (ligado, conectado...) é conferido na hora do envio; aqui só o que é do conteúdo
+  const bloqueado = !p || (modo === 'agora' && p.bloqueios.length > 0) || (modo === 'agendar' && !quandoLocal) || (precisaConfirmar && !confirmo);
 
   return (
     <Modal
       titulo={`Enviar mensagem para ${cliente.nome}`} descricao="Confira o texto antes de enviar. Ele sai para o WhatsApp do cadastro do cliente." aoFechar={fechar} largura="max-w-2xl"
-      rodape={<><Botao variante="neutro" onClick={fechar}>Cancelar</Botao><Botao type="submit" form="form-mensagem" carregando={enviando} disabled={bloqueado}>Enviar mensagem</Botao></>}
+      rodape={<><Botao variante="neutro" onClick={fechar}>Cancelar</Botao><Botao type="submit" form="form-mensagem" carregando={enviando} disabled={bloqueado}>{modo === 'agendar' ? 'Agendar envio' : 'Enviar mensagem'}</Botao></>}
     >
       {erroCarga ? <Aviso tom="erro">{erroCarga}</Aviso> : !p ? <p className="text-sm text-fg-muted" role="status">Preparando a mensagem…</p> : (
         <form id="form-mensagem" onSubmit={enviar} className="space-y-4">
@@ -91,7 +101,22 @@ export default function EnviarMensagem({ cliente, contratacaoId = null, aoFechar
             </label>
           )}
 
-          {p.bloqueios.map((b) => <Aviso key={b.codigo} tom="erro">{b.erro}</Aviso>)}
+          <fieldset className="space-y-2">
+            <legend className="mb-1.5 text-sm font-medium text-fg">Quando</legend>
+            <div className="flex flex-wrap gap-4 text-sm text-fg">
+              <label className="flex items-center gap-2"><input type="radio" name="msg-modo" checked={modo === 'agora'} onChange={() => setModo('agora')} className="h-4 w-4 accent-[rgb(var(--primary))]" />Enviar agora</label>
+              <label className="flex items-center gap-2"><input type="radio" name="msg-modo" checked={modo === 'agendar'} onChange={() => setModo('agendar')} className="h-4 w-4 accent-[rgb(var(--primary))]" />Agendar</label>
+            </div>
+            {modo === 'agendar' && (
+              <div>
+                <label htmlFor="msg-quando" className="sr-only">Data e hora do envio</label>
+                <input id="msg-quando" type="datetime-local" value={quandoLocal} onChange={(ev) => setQuandoLocal(ev.target.value)} className={`${CLASSE} max-w-xs`} />
+                <p className="mt-1 text-xs text-fg-subtle">Entre 8h e 20h (horário da empresa), de 5 minutos a 60 dias à frente. Na hora, o sistema confere de novo se o WhatsApp está ligado e conectado.</p>
+              </div>
+            )}
+          </fieldset>
+
+          {p.bloqueios.map((b) => <Aviso key={b.codigo} tom={modo === 'agendar' ? 'alerta' : 'erro'}>{b.erro}{modo === 'agendar' ? ' (se continuar assim na hora marcada, o envio não sai)' : ''}</Aviso>)}
           {p.avisos.map((a) => <Aviso key={a.codigo} tom="alerta">{a.erro}</Aviso>)}
           {precisaConfirmar && p.bloqueios.length === 0 && (
             <label className="flex items-start gap-2 text-sm text-fg"><input type="checkbox" checked={confirmo} onChange={(ev) => setConfirmo(ev.target.checked)} className="mt-0.5 h-4 w-4 accent-[rgb(var(--primary))]" />Confirmo que quero enviar mesmo com as notificações deste cliente desligadas.</label>

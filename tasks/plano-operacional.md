@@ -57,8 +57,14 @@ Sem uma das duas, o QR real não pode ser gerado. Nenhum download é feito sem s
     + aviso no painel. "Copiar link" em Cobranças.
   - **Sem adaptador (hoje):** a página diz "pagamento automático ainda não configurado", o webhook responde 503, Configurações avisa e sugere
     o modo Manual. O contrato do adaptador está em `server/lib/pagamento-empresa.js`; falta escrevê-lo com a documentação do banco.
-- **O6 · Envios e histórico.** Histórico por mensagem separando: solicitada, aceita pelo provedor, entregue, lida, falhou (com motivo).
-  Reprocessar falha, cancelar pendente, agendar envio manual para data/hora (fila + worker, respeitando janela e bloqueios).
+- [x] **O6 · Envios e histórico — FEITA.** Tela **Mensagens** (só admin): histórico por mensagem com as etapas reais — pedida, aceita
+  pelo WhatsApp, entregue, lida (essas duas só quando o provedor informa) — ou falhou/não enviada com o motivo em português; filtro por
+  situação; o texto nunca aparece. **Reprocessar** aviso automático que esgotou as tentativas (as falhas deixam de contar; a régua tenta de
+  novo na próxima passada, com todas as guardas, se o aviso ainda for o do dia). Mensagem manual não guarda texto: reenviar pela ficha.
+  **Agendar** envio manual (modal "Enviar mensagem" › Agendar): 8h–20h no fuso da empresa, de 5 min a 60 dias, até 200 por conta; texto
+  CIFRADO até sair; o worker envia pelo mesmo serviço do envio manual (todas as guardas na hora), reserva antes de enviar, fora da janela
+  espera, bloqueio vira "Não enviada" com motivo e pode "Tentar de novo"; resultado incerto não é reenviado. **Cancelar** agendado
+  apaga o texto. Cliente anonimizado: agendados cancelados. Falha/bloqueio guardam o texto por 7 dias.
 - **O7 · Estado do sistema.** Painel com o estado real: banco, WhatsApp, automação (último batimento), pendências de configuração,
   mensagens pendentes/falhas. Super ADM vê só metadados por conta.
 - **O8 · Documentos legais preliminares.** Termos de Uso, Política de Privacidade, aviso de integração WhatsApp (tratamento de dados,
