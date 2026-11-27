@@ -8,6 +8,7 @@ import Confirmar from '../ui/Confirmar.jsx';
 import DataTable from '../ui/DataTable.jsx';
 import Modal from '../ui/Modal.jsx';
 import { useToast } from '../ui/toast.js';
+import RelatorioFinanceiro from './RelatorioFinanceiro.jsx';
 
 // Despesas lançadas à mão (nome, categoria, valor, data, descrição opcional, vínculo opcional). Alimentam o Lucro real do Dashboard.
 // Sem vínculo = despesa geral da empresa; com cliente/serviço = custo associado. Custos do plano NÃO são lançados aqui (já são contados sozinhos).
@@ -17,6 +18,7 @@ const CLASSE_SELECT = 'w-full rounded-lg border border-line-strong bg-surface px
 
 export default function Despesas() {
   const avisar = useToast();
+  const [aba, setAba] = useState('lancamentos');
   const [lista, setLista] = useState(null);
   const [erro, setErro] = useState('');
   const [aberto, setAberto] = useState(false);
@@ -99,8 +101,27 @@ export default function Despesas() {
     { id: 'valor', rotulo: 'Valor', valor: (d) => d.valorCentavos, render: (d) => formatarReais(d.valorCentavos), alinhar: 'right' },
   ];
 
+  const abas = (
+    <div role="tablist" aria-label="Seções de despesas" className="flex gap-1 border-b border-line">
+      {[['lancamentos', 'Lançamentos'], ['relatorio', 'Relatório']].map(([id, rotulo]) => (
+        <button key={id} type="button" role="tab" id={`aba-desp-${id}`} aria-selected={aba === id} aria-controls={id === 'relatorio' ? 'painel-desp-relatorio' : undefined} onClick={() => setAba(id)}
+          className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${aba === id ? 'border-primary text-primary-text' : 'border-transparent text-fg-muted hover:text-fg'}`}>{rotulo}</button>
+      ))}
+    </div>
+  );
+
+  if (aba === 'relatorio') {
+    return (
+      <Pagina titulo="Despesas" descricao="Relatório de receita, custos e lucro." >
+        {abas}
+        <div role="tabpanel" id="painel-desp-relatorio" aria-labelledby="aba-desp-relatorio"><RelatorioFinanceiro /></div>
+      </Pagina>
+    );
+  }
+
   return (
     <Pagina titulo="Despesas" descricao="O que você gasta para manter o negócio. Entra no lucro real do Dashboard." acoes={botao}>
+      {abas}
       <Aviso tom="info">Os custos configurados nos planos já são contados sozinhos no lucro (no momento do pagamento). Não os lance aqui de novo: use esta tela para despesas gerais e para custos extras ligados a um cliente ou serviço.</Aviso>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <CartaoNumero rotulo="Total do mês atual" valor={formatarReais(totalMes)} Icone={Wallet} tom="perigo" />

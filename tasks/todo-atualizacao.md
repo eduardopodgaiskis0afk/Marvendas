@@ -75,7 +75,7 @@ Plano e decisões em `tasks/plan-atualizacao.md`. Cada tarefa termina com: teste
   - *Arquivos:* `server/services/financeiro.js` (novo), `server/routes/financeiro.js` (novo), política de rotas.
   - *Dependências:* U7, U8.
 
-- [ ] **U9b · Relatório financeiro (tela)** (M)
+- [x] **U9b · Relatório financeiro (tela)** (M) — FEITO: aba Relatório em Despesas (`RelatorioFinanceiro.jsx` + helpers testados em `relatorio.js`, 7 testes); regra explicada na tela; ocultar valores (mesma preferência do dashboard); aviso quando filtro tira despesas gerais; gráfico só com ≤14 pontos (senão só tabela); conferido no navegador (números = API, celular, escuro, sem NaN).
   - *Aceite:* aba **Relatório** na página Despesas (sem novo item de menu), filtros de período/plano/cliente, cartões (recebido, pendente, despesas gerais, custos de serviço, lucro estimado), tabela por serviço e por período; explica a regra ("faturamento é o recebido; lucro = faturamento − despesas − custos"); valores ocultáveis como no dashboard; visual igual ao existente.
   - *Verificação:* navegador com dados reais da demonstração, celular, números idênticos aos da API.
   - *Dependências:* U9.
