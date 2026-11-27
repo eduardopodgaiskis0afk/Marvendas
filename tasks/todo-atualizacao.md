@@ -81,10 +81,10 @@ Plano e decisões em `tasks/plan-atualizacao.md`. Cada tarefa termina com: teste
   - *Dependências:* U9.
 
 ### ★ Checkpoint C
-- [ ] Testes, lint, build, `npm audit` verdes; sondagem de vazamento de custo/lucro (operador, rotas públicas, mensagens); revisão dos números com você.
+- [x] Testes, lint, build, `npm audit` verdes; sondagem de vazamento de custo/lucro (operador, rotas públicas, mensagens); revisão dos números com você.
 
 ## Fase D — Fecho
 
-- [ ] **U10 · Revisão final e relatório** (S)
+- [x] **U10 · Revisão final e relatório** (S) — FEITO: `tasks/relatorio-atualizacao.md`
   - *Aceite:* lista das alterações feitas, bugs corrigidos e testes executados; explicação da seção Assinaturas (já em `plan-atualizacao.md`); confirmação de que WhatsApp, Configurações, pagamentos e Assinatura **não** foram alterados (diff dos arquivos proibidos vazio); pendências que exigem integração/credenciais, se houver.
   - *Verificação:* `git diff` limitado aos arquivos permitidos; suíte completa.
