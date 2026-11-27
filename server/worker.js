@@ -7,6 +7,7 @@ import { criarLogger } from './lib/logger.js';
 import { criarCripto } from './lib/cripto.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarEvolutionProvider } from './lib/whatsapp/evolution.js';
+import { criarEvolutionSistemaProvider } from './lib/whatsapp/evolution-sistema.js';
 import { criarMetaProvider } from './lib/whatsapp/meta.js';
 import { criarCofre, carregarChaveCofre } from './lib/cofre.js';
 import { chavesDoSelo } from './lib/selo.js';
@@ -35,7 +36,7 @@ const cofre = criarCofre({ db: privado, cripto: criarCripto(chaveCofre) });
 const selo = chavesDoSelo(chaveCofre.chave);
 publicarChavePublica(plataforma, selo);
 const evolutionGlobal = criarEvolutionGlobal({ plataforma, selo, permitirLocal: evolutionLocalPermitido() });
-const regua = criarRegua(privado, { provedores: { EVOLUTION: criarEvolutionProvider({ db: privado, cofre, permitirLocal: evolutionLocalPermitido() }), META_CLOUD: criarMetaProvider({ db: privado, cofre }) }, cripto });
+const regua = criarRegua(privado, { provedores: { EVOLUTION: criarEvolutionProvider({ db: privado, cofre, permitirLocal: evolutionLocalPermitido() }), META_CLOUD: criarMetaProvider({ db: privado, cofre }), EVOLUTION_SISTEMA: criarEvolutionSistemaProvider({ db: privado, cofre, evolutionGlobal }) }, cripto });
 const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua, evolutionGlobal, email, appUrl: process.env.APP_URL || 'http://localhost:5173' });
 
 jobs.iniciar({ manterVivo: true });

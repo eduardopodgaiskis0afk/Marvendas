@@ -4,6 +4,9 @@ import fs from 'node:fs';
 // Cofre de credenciais WRITE-ONLY. A API pública NÃO tem "ler": o segredo só chega a quem precisa dele (o
 // provedor de pagamento, o cliente do WhatsApp) dentro de um callback de `usar`, no servidor.
 export const TIPOS = Object.freeze(['pagamento_token', 'pagamento_segredo_webhook', 'evolution_chave', 'meta_token', 'meta_segredo_app']);
+// Tipos do SISTEMA (O2): gravados só pelo servidor (ex.: token da instância que o sistema criou na Evolution). Não aparecem em status()
+// e as rotas do cofre da empresa (que usam TIPOS) não os aceitam: a empresa não lê, não troca e não apaga.
+export const TIPOS_SISTEMA = Object.freeze(['evolution_sistema_token']);
 const ERRO = 'Credencial inválida: use de 8 a 2000 caracteres, sem espaços nem quebras de linha.';
 
 export function criarCofre({ db, cripto, relogio = () => new Date() }) {
@@ -15,7 +18,7 @@ export function criarCofre({ db, cripto, relogio = () => new Date() }) {
   const lista = db.prepare('SELECT tipo, configurado_em AS configuradoEm, testado_em AS testadoEm, teste_ok AS testeOk FROM cofre_credenciais WHERE owner_id = ? AND revogado_em IS NULL');
   const marcarTeste = db.prepare('UPDATE cofre_credenciais SET testado_em = ?, teste_ok = ? WHERE id = ?');
 
-  const tipoValido = (tipo) => { if (!TIPOS.includes(tipo)) throw new Error('Tipo de credencial inválido.'); };
+  const tipoValido = (tipo) => { if (!TIPOS.includes(tipo) && !TIPOS_SISTEMA.includes(tipo)) throw new Error('Tipo de credencial inválido.'); };
   const transacao = (fn) => {
     db.exec('BEGIN IMMEDIATE');
     try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }

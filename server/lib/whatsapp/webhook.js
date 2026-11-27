@@ -17,7 +17,7 @@ export function donoDoWebhook(db, token) {
 
 const evento = (e) => (typeof e === 'string' ? e.toLowerCase().replace(/_/g, '.') : '');
 const lista = (d) => (Array.isArray(d) ? d.slice(0, 20) : d && typeof d === 'object' ? [d] : []);
-const numeroDoJid = (jid) => (typeof jid === 'string' && /^\d{10,15}@s\.whatsapp\.net$/.test(jid) ? `+${jid.split('@')[0]}` : null);
+export const numeroDoJid = (jid) => (typeof jid === 'string' && /^\d{10,15}@s\.whatsapp\.net$/.test(jid) ? `+${jid.split('@')[0]}` : null);
 const textoDe = (m) => (typeof m?.conversation === 'string' ? m.conversation : typeof m?.extendedTextMessage?.text === 'string' ? m.extendedTextMessage.text : '');
 
 export function processarEventoEvolution(db, cripto, { dono, instancia }, corpo, agora = new Date()) {
@@ -69,4 +69,47 @@ export function processarEventoEvolution(db, cripto, { dono, instancia }, corpo,
     return { tratado: 'CONEXAO_OUTRO_ESTADO' };
   }
   return { tratado: 'IGNORADO' };
+}
+
+// ── O2: webhook da instância criada PELO SISTEMA ───────────────────────────────────────────────────────────────────────────
+// A URL leva só o NOME da instância (não é segredo); a prova é o SEGREDO no cabeçalho x-gestor-webhook (256 bits, só o hash no banco),
+// comparado em tempo constante. Qualquer falha = 404 neutro (não revela se a instância existe).
+export function donoDoWebhookSistema(db, instancia, segredo) {
+  if (typeof instancia !== 'string' || !/^g\d{1,12}-[a-f0-9]{10}$/.test(instancia)) return null;
+  if (typeof segredo !== 'string' || !FORMATO_TOKEN_WEBHOOK.test(segredo)) return null;
+  const l = db.prepare('SELECT owner_id, provedor, sistema_webhook_hash AS hash FROM whatsapp_conexoes WHERE sistema_instancia = ?').get(instancia);
+  if (!l?.hash) return null;
+  const a = Buffer.from(hashDoWebhook(segredo), 'hex');
+  const b = Buffer.from(l.hash, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return { owner_id: l.owner_id, ativo: l.provedor === 'EVOLUTION_SISTEMA' };
+}
+
+// O estado da instância do sistema é sempre atualizado; o resto (conexão da empresa, opt-out, entregue/lida) só vale quando este é o
+// método ATIVO da empresa (se ela usa outro método, os eventos desta instância não mexem em nada além do próprio estado).
+export function processarEventoSistema(db, cripto, { dono, instancia, ativo }, corpo, agora = new Date()) {
+  if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) return { tratado: 'IGNORADO' };
+  if (typeof corpo.instance === 'string' && corpo.instance !== instancia) return { tratado: 'INSTANCIA_DIFERENTE' };
+  const em = agora.toISOString();
+  if (evento(corpo.event) === 'connection.update') {
+    const estado = corpo.data?.state;
+    const marcar = (e) => db.prepare('UPDATE whatsapp_conexoes SET sistema_estado = ?, sistema_detalhe = NULL, sistema_estado_em = ? WHERE owner_id = ? AND sistema_instancia = ?').run(e, em, dono, instancia);
+    if (estado === 'open') marcar('CONECTADO');
+    else if (estado === 'connecting') db.prepare("UPDATE whatsapp_conexoes SET sistema_estado = 'CONECTANDO', sistema_estado_em = ? WHERE owner_id = ? AND sistema_instancia = ? AND sistema_estado NOT IN ('AGUARDANDO_LEITURA', 'CONECTANDO')").run(em, dono, instancia);
+    else if (estado === 'close') marcar('DESCONECTADO');
+    else if (estado === 'refused') marcar('RECUSADO');
+    if (!ativo) return { tratado: 'SO_ESTADO' };
+    const r = processarEventoEvolution(db, cripto, { dono, instancia }, corpo, agora);
+    if (estado === 'open') {
+      const numero = numeroDoJid(corpo.data?.wuid);
+      if (numero) db.prepare("UPDATE whatsapp_conexoes SET numero = ? WHERE owner_id = ? AND estado = 'CONECTADO'").run(numero, dono);
+    }
+    if (estado === 'refused') {
+      db.prepare("UPDATE whatsapp_conexoes SET estado = 'DESCONECTADO', ligado = 0, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?").run(dono);
+      cancelarFilaPendente(db, dono);
+    }
+    return r;
+  }
+  if (!ativo) return { tratado: 'IGNORADO' };
+  return processarEventoEvolution(db, cripto, { dono, instancia }, corpo, agora);
 }

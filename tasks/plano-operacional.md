@@ -27,11 +27,16 @@ Sem uma das duas, o QR real não pode ser gerado. Nenhum download é feito sem s
   no código oficial); só o código HTTP é usado. Estados: Não configurado, Verificando, OK, Chave recusada, Indisponível, Endereço recusado,
   Chave do sistema mudou, Resposta inesperada. Auditoria em `audit_log` e nos eventos do Super ADM. Limite conhecido: a Evolution também aceita
   em `fetchInstances` um token de INSTÂNCIA (quando guarda instâncias no banco); a prova de que é a chave GLOBAL vem na O2, ao criar instância.
-- **O2 · Instância por empresa, criada pelo sistema.** Ao conectar, o backend cria/identifica a instância da empresa
-  (`POST /instance/create`, nome derivado da conta, token próprio guardado no cofre da empresa), pede o QR real, configura o webhook
-  com segredo em cabeçalho e eventos mínimos. Estados reais: Não configurado, Serviço indisponível, Instância criada, Aguardando
-  leitura, Conectando, Conectado (com número vindo da Evolution), Desconectado, Reconectando, Bloqueado, Erro. Logout, encerrar sessão.
-  O modo "Evolution próprio da empresa" (atual) continua disponível como opção avançada.
+- [x] **O2 · Instância por empresa, criada pelo sistema — FEITA (falta só o teste com a Evolution real instalada).** Novo método `EVOLUTION_SISTEMA` no cartão de QR Code (padrão quando a plataforma configurou a Evolution global; o Evolution próprio vira
+  "Avançado"). Ao conectar, o backend reserva um nome `g<conta>-<aleatório>` (sem o nome da empresa), grava o TOKEN da instância no cofre
+  da empresa (tipo do sistema, fora das rotas do cofre) ANTES de chamar `POST /instance/create` com a chave GLOBAL (única chamada que a usa),
+  já com o webhook (URL com o nome da instância + segredo no cabeçalho `x-gestor-webhook`, só o hash no banco). QR, estado, número
+  (`ownerJid` de `fetchInstances`), envio, sair e apagar usam o token da INSTÂNCIA. Idempotente: resposta perdida → o próximo clique
+  reconhece a instância pelo nosso token e regrava o webhook; nome de outra instância nunca é adotado. Estados reais: Criando, Criada,
+  Aguardando leitura, Conectando, Conectado (número da Evolution), Desconectado, QR recusado (limite), Erro (instância apagada por fora →
+  "Recriar conexão"). Chave global recusada ao criar → a empresa vê o motivo e o Super ADM vê "Chave recusada". Tudo conferido no código
+  oficial (instance.controller.ts, auth.guard.ts, webhook.controller.ts, instance.dto.ts). `WHATSAPP_WEBHOOK_BASE` define o endereço
+  que a Evolution usa para chamar a api (Docker: `http://host.docker.internal:3001`, na O9). O QR lido no celular depende da Evolution instalada.
 - **O3 · Bloqueio emergencial.** Empresa: botão que desliga e desconecta na hora. Super ADM: bloquear o WhatsApp de uma conta
   (sem ver conteúdo) e chave global de pausa. Tudo auditado.
 - [x] **O4 · Fim das simulações no produto — FEITA.** Simulação de WhatsApp e banco simulado deixam de existir na interface e no padrão

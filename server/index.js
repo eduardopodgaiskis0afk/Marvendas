@@ -7,7 +7,7 @@ import { carregarChavePonte, criarPonte } from './lib/ponte.js';
 import { criarCripto } from './lib/cripto.js';
 import { criarCofre, carregarChaveCofre } from './lib/cofre.js';
 import { chavesDoSelo } from './lib/selo.js';
-import { publicarChavePublica } from './lib/evolution-global.js';
+import { criarEvolutionGlobal, publicarChavePublica } from './lib/evolution-global.js';
 import { reconciliarEspelhos } from './lib/contratacoes.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarLogger } from './lib/logger.js';
@@ -82,7 +82,10 @@ if (PRODUCAO && process.env.TRUST_PROXY === undefined) {
 const chaveCofre = carregarChaveCofre({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-cofre-dev'), logger });
 const cofre = criarCofre({ db, cripto: criarCripto(chaveCofre) });
 // Chave PÚBLICA das integrações globais (O1): o Super ADM sela a API Key da Evolution com ela; só este processo e o worker abrem.
-publicarChavePublica(plataforma, chavesDoSelo(chaveCofre.chave));
+const selo = chavesDoSelo(chaveCofre.chave);
+publicarChavePublica(plataforma, selo);
+// O2: com a Evolution global configurada, as empresas conectam o WhatsApp por QR sem informar servidor nem chave.
+const evolutionGlobal = criarEvolutionGlobal({ plataforma, selo, permitirLocal: evolutionLocalPermitido() });
 const ponte = criarPonte({ chave: carregarChavePonte({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-ponte-dev'), logger }) });
 
 // Banco de pagamento: até a integração com a API do banco existir, não há banco real. O banco FALSO (sem dinheiro) só sobe se for
@@ -101,6 +104,9 @@ const { app } = criarApp({
   permitirEvolutionLocal: evolutionLocalPermitido(),
   cripto,
   cofre,
+  evolutionGlobal,
+  // endereço pelo qual a Evolution chama esta api (ex.: Evolution no Docker: http://host.docker.internal:3001). Padrão: APP_URL.
+  webhookWhatsappBase: process.env.WHATSAPP_WEBHOOK_BASE || undefined,
   logger,
   email,
   appUrl: APP_URL,

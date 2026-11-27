@@ -71,25 +71,30 @@ export function criarEvolutionProvider({ db, cofre, relogio = () => new Date(), 
     },
 
     // Envia texto (ou imagem com legenda). NUNCA lança: qualquer problema vira { ok: false, motivo } (a régua conta a falha).
-    async enviarTexto({ dono, para, texto, imagemArquivoId = null }) {
-      const numero = digitos(para);
-      if (numero.length < 10 || numero.length > 15) return { ok: false, motivo: 'NUMERO' };
-      try {
-        let r;
-        const arquivo = imagemArquivoId ? imagem.get(imagemArquivoId, dono) : null;
-        if (arquivo) {
-          r = await chamar(dono, 'POST', '/message/sendMedia/{instancia}', { number: numero, mediatype: 'image', mimetype: arquivo.mime, caption: texto, media: Buffer.from(arquivo.bytes).toString('base64'), fileName: 'imagem' });
-        } else {
-          r = await chamar(dono, 'POST', '/message/sendText/{instancia}', { number: numero, text: texto });
-        }
-        if (r.status < 200 || r.status >= 300) return { ok: false, motivo: r.status === 401 || r.status === 403 ? 'CHAVE' : r.status >= 500 ? 'EVOLUTION' : 'RECUSADO' };
-        const id = r.json?.key?.id ?? r.json?.data?.key?.id ?? null;
-        return { ok: true, id: typeof id === 'string' ? id.slice(0, 100) : null, imagemEnviada: Boolean(arquivo) };
-      } catch (e) {
-        return { ok: false, motivo: e instanceof ErroDestino ? e.codigo : 'REDE' };
-      }
-    },
+    enviarTexto: criarEnvioEvolution({ imagem, chamar }),
   });
+}
+
+// Envio pela Evolution v2 (texto ou imagem com legenda), compartilhado pelo modo próprio e pelo modo do sistema (O2).
+export function criarEnvioEvolution({ imagem, chamar }) {
+  return async function enviarTexto({ dono, para, texto, imagemArquivoId = null }) {
+    const numero = digitos(para);
+    if (numero.length < 10 || numero.length > 15) return { ok: false, motivo: 'NUMERO' };
+    try {
+      let r;
+      const arquivo = imagemArquivoId ? imagem.get(imagemArquivoId, dono) : null;
+      if (arquivo) {
+        r = await chamar(dono, 'POST', '/message/sendMedia/{instancia}', { number: numero, mediatype: 'image', mimetype: arquivo.mime, caption: texto, media: Buffer.from(arquivo.bytes).toString('base64'), fileName: 'imagem' });
+      } else {
+        r = await chamar(dono, 'POST', '/message/sendText/{instancia}', { number: numero, text: texto });
+      }
+      if (r.status < 200 || r.status >= 300) return { ok: false, motivo: r.status === 401 || r.status === 403 ? 'CHAVE' : r.status >= 500 ? 'EVOLUTION' : 'RECUSADO' };
+      const id = r.json?.key?.id ?? r.json?.data?.key?.id ?? null;
+      return { ok: true, id: typeof id === 'string' ? id.slice(0, 100) : null, imagemEnviada: Boolean(arquivo) };
+    } catch (e) {
+      return { ok: false, motivo: e instanceof ErroDestino ? e.codigo : 'REDE' };
+    }
+  };
 }
 
 export { validarUrl };

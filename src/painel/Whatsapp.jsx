@@ -7,6 +7,7 @@ import Automacao from './Automacao.jsx';
 import SaudeWhatsapp from './SaudeWhatsapp.jsx';
 import ProvedorWhatsapp from './ProvedorWhatsapp.jsx';
 import MetodosWhatsapp from './MetodosWhatsapp.jsx';
+import { ehQr } from './whatsapp-metodos.js';
 import ConexaoQr from './ConexaoQr.jsx';
 import { MENSAGEM_QUEDA } from './tutorial-qr.js';
 
@@ -82,7 +83,7 @@ export default function Whatsapp() {
         <Aviso tom="alerta">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p><strong>{MENSAGEM_QUEDA.titulo}</strong> {MENSAGEM_QUEDA.texto}</p>
-            {e.provedor.id === 'EVOLUTION' && <Botao onClick={() => setConexaoQr({ inicio: 2 })}>Reconectar WhatsApp</Botao>}
+            {ehQr(e.provedor.id) && <Botao onClick={() => setConexaoQr({ inicio: 2 })}>Reconectar WhatsApp</Botao>}
           </div>
         </Aviso>
       )}
@@ -114,7 +115,7 @@ export default function Whatsapp() {
         <Cartao titulo="Conexão" descricao="O WhatsApp desta empresa ainda não está configurado.">
           <p className="text-sm text-fg-muted">Escolha um método em <strong>Como conectar o WhatsApp</strong>, acima, e siga o passo a passo. Até lá, nenhuma mensagem é enviada.</p>
         </Cartao>
-      ) : e.provedor.id === 'EVOLUTION' ? (
+      ) : ehQr(e.provedor.id) ? (
         <Cartao titulo="Conexão" descricao={conectado ? 'O número está pareado por QR Code.' : 'Conecte o número da empresa lendo um QR Code, com o passo a passo e o aviso de risco.'}>
           {conectado ? (
             <div className="flex flex-wrap items-center gap-3">

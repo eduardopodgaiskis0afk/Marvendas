@@ -25,6 +25,9 @@ import { rotasCheckout } from './routes/checkout.js';
 import { rotasAssinatura } from './routes/assinatura.js';
 import { rotasTrocaEmail } from './routes/troca-email.js';
 import { criarEvolutionProvider } from './lib/whatsapp/evolution.js';
+import { criarEvolutionSistemaProvider } from './lib/whatsapp/evolution-sistema.js';
+import { estadoEvolutionGlobal } from './lib/evolution-global.js';
+import { rotasWhatsappSistemaWebhook } from './routes/whatsapp-sistema-webhook.js';
 import { criarMetaProvider } from './lib/whatsapp/meta.js';
 import { rotasWhatsappWebhook } from './routes/whatsapp-webhook.js';
 import { rotasMetaWebhook } from './routes/meta-webhook.js';
@@ -68,6 +71,8 @@ export function criarApp({
   bancoSimulado = false,  // só teste/desenvolvimento: libera a rota que simula o aviso de pagamento
   permitirEvolutionLocal = false, // SÓ testes: libera o Evolution em http/localhost (anti-SSRF desligado)
   provedoresWhatsapp,     // { EVOLUTION, META_CLOUD... } (lib/whatsapp); padrão: os provedores reais
+  evolutionGlobal = null, // O2: Evolution GLOBAL (lib/evolution-global.js); com ela (e o cofre) existe o QR Code pelo servidor do sistema
+  webhookWhatsappBase,    // O2: endereço que a Evolution usa para chamar ESTA api (padrão: appUrl)
   simulacaoWhatsapp = false, // SÓ testes automatizados: inclui o provedor de simulação (MOCK). O produto nunca o oferece.
   // Trabalho que não pode atrasar a resposta (envio de e-mail): roda depois de responder. Injetável nos testes.
   agendar = (tarefa) => { setImmediate(() => { Promise.resolve().then(tarefa).catch((e) => registrarErro(e)); }); },
@@ -242,8 +247,12 @@ export function criarApp({
   app.use('/api/clientes', rotasClientes(db, sessoes, { relogio, cripto, logger, aoMudarClientes }));
   app.use('/api', rotasContratacoes(db, sessoes, { relogio }));
   app.use('/api/templates', rotasTemplates(db, sessoes));
-  const provedores = provedoresWhatsapp ?? { ...(simulacaoWhatsapp ? { MOCK: criarMockProvider({ db, relogio }) } : {}), ...(cofre ? { EVOLUTION: criarEvolutionProvider({ db, cofre, relogio, permitirLocal: permitirEvolutionLocal }), META_CLOUD: criarMetaProvider({ db, cofre }) } : {}) };
-  app.use('/api/whatsapp', rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio, appUrl, destino: { permitirLocal: permitirEvolutionLocal } }));
+  const provedores = provedoresWhatsapp ?? {
+    ...(simulacaoWhatsapp ? { MOCK: criarMockProvider({ db, relogio }) } : {}),
+    ...(cofre ? { EVOLUTION: criarEvolutionProvider({ db, cofre, relogio, permitirLocal: permitirEvolutionLocal }), META_CLOUD: criarMetaProvider({ db, cofre }) } : {}),
+    ...(cofre && evolutionGlobal ? { EVOLUTION_SISTEMA: criarEvolutionSistemaProvider({ db, cofre, evolutionGlobal, relogio, webhookBase: webhookWhatsappBase ?? appUrl }) } : {}),
+  };
+  app.use('/api/whatsapp', rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio, appUrl, destino: { permitirLocal: permitirEvolutionLocal }, servicoSistema: () => estadoEvolutionGlobal(plataforma) }));
   app.use('/api/automacao', rotasAutomacao(db, sessoes, { provedores, cripto, limitadores, relogio }));
   app.use('/api', rotasMensagens(db, sessoes, { provedores, cripto, limitadores, relogio }));
   app.use('/api/cobrancas', rotasCobrancas(db, sessoes));
@@ -264,6 +273,7 @@ export function criarApp({
   app.use('/api/assinatura', rotasAssinatura(plataforma, sessoes, { banco, limitadores, relogio, simulacao: bancoSimulado && !producao }));
   app.use('/api/checkout', rotasCheckout(db, plataforma, { banco, limitadores, email, appUrl, relogio, logger, agendar, simulacao: bancoSimulado && !producao }));
   app.use('/api/webhook/whatsapp', rotasWhatsappWebhook(db, cripto, { limitadores, relogio, logger }));
+  app.use('/api/webhook/whatsapp-sistema', rotasWhatsappSistemaWebhook(db, cripto, { limitadores, relogio, logger }));
   app.use('/api/webhook/meta', rotasMetaWebhook(db, cripto, { cofre, limitadores, relogio, logger }));
   app.use('/api/troca-email', rotasTrocaEmail(plataforma, { limitadores, relogio }));
   app.use('/api/convite', rotasConvite(db, plataforma, { limitadores, hashSenha, relogio, logger }));

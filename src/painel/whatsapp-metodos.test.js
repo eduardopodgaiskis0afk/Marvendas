@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { METODOS, COMPARACAO, AVISO_COMPARACAO, situacaoDoMetodo, textoDaTroca, ordemDosMetodos } from './whatsapp-metodos.js';
+import { METODOS, COMPARACAO, AVISO_COMPARACAO, situacaoDoMetodo, textoDaTroca, ordemDosMetodos, qrPadrao, ehQr } from './whatsapp-metodos.js';
 
 const base = (extra = {}) => ({
   provedor: { id: 'MOCK' }, estado: 'DESCONECTADO', ligado: false, credencialEvolution: false,
@@ -66,4 +66,17 @@ test('texto da confirmação: diz o que muda, que a configuração anterior é m
   assert.match(t, /validar|configurar/i);
   assert.match(t, /s[óo] um m[ée]todo/i);
   assert.match(textoDaTroca('META_CLOUD'), /API oficial/);
+});
+
+test('O2: QR Code pelo servidor do sistema é o padrão quando a plataforma liberou; o Evolution próprio fica como opção avançada', () => {
+  const sem = base();
+  assert.equal(qrPadrao(sem), 'EVOLUTION', 'sem servidor do sistema: o QR é o Evolution próprio');
+  assert.match(situacaoDoMetodo(sem, 'EVOLUTION_SISTEMA').motivo, /plataforma/);
+  const com = base({ sistema: { disponivel: true } });
+  assert.equal(qrPadrao(com), 'EVOLUTION_SISTEMA');
+  assert.deepEqual(situacaoDoMetodo(com, 'EVOLUTION_SISTEMA'), { ativo: false, podeUsar: true, motivo: null }, 'não exige configurar nada');
+  assert.equal(situacaoDoMetodo({ ...com, estado: 'CONECTADO' }, 'EVOLUTION_SISTEMA').podeUsar, false, 'trocar exige desconectar');
+  assert.equal(qrPadrao(base({ sistema: { disponivel: true }, provedor: { id: 'EVOLUTION' } })), 'EVOLUTION', 'o que está em uso continua');
+  assert.ok(ehQr('EVOLUTION') && ehQr('EVOLUTION_SISTEMA') && !ehQr('META_CLOUD'));
+  assert.match(textoDaTroca('EVOLUTION_SISTEMA'), /servidor do sistema/);
 });

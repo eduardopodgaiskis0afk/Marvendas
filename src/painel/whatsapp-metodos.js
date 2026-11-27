@@ -75,8 +75,19 @@ export const AVISO_COMPARACAO = 'Esta tabela não é garantia de estabilidade, s
 
 // { ativo, podeUsar, motivo } de um método, a partir do estado devolvido por GET /api/whatsapp.
 // Só um método envia por vez: trocar exige o WhatsApp desconectado e os envios desligados (o servidor também confere).
+// O2: o QR Code tem dois jeitos: pelo SERVIDOR DO SISTEMA (EVOLUTION_SISTEMA, padrão quando a plataforma configurou) ou pelo servidor
+// Evolution PRÓPRIO da empresa (EVOLUTION, opção avançada). Os dois ficam no mesmo cartão (o de QR Code).
+export const ehQr = (id) => id === 'EVOLUTION' || id === 'EVOLUTION_SISTEMA';
+// Qual dos dois o cartão de QR Code oferece: o que está em uso; senão o do sistema, se disponível; senão o próprio.
+export const qrPadrao = (e) => (ehQr(e.provedor?.id) ? e.provedor.id : e.sistema?.disponivel === true ? 'EVOLUTION_SISTEMA' : 'EVOLUTION');
+
 export function situacaoDoMetodo(e, id) {
   if (e.provedor?.id === id) return { ativo: true, podeUsar: false, motivo: null };
+  if (id === 'EVOLUTION_SISTEMA') {
+    if (e.sistema?.disponivel !== true) return { ativo: false, podeUsar: false, motivo: 'O QR Code pelo servidor do sistema ainda não foi liberado pela plataforma.' };
+    if (e.estado === 'CONECTADO' || e.ligado === true) return { ativo: false, podeUsar: false, motivo: 'Desconecte o WhatsApp e desligue os envios antes de trocar de método.' };
+    return { ativo: false, podeUsar: true, motivo: null };
+  }
   const disponivel = id === 'META_CLOUD' ? e.meta?.disponivel === true : e.evolution?.disponivel === true;
   if (!disponivel) return { ativo: false, podeUsar: false, motivo: 'Este método não está disponível neste servidor.' };
   if (e.estado === 'CONECTADO' || e.ligado === true) return { ativo: false, podeUsar: false, motivo: 'Desconecte o WhatsApp e desligue os envios antes de trocar de método.' };
@@ -90,6 +101,6 @@ export function situacaoDoMetodo(e, id) {
 }
 
 export function textoDaTroca(id) {
-  const nome = id === 'META_CLOUD' ? 'a API oficial da Meta' : 'a conexão por QR Code';
+  const nome = id === 'META_CLOUD' ? 'a API oficial da Meta' : id === 'EVOLUTION_SISTEMA' ? 'a conexão por QR Code (servidor do sistema)' : id === 'EVOLUTION' ? 'a conexão por QR Code (seu próprio servidor Evolution)' : 'a conexão por QR Code';
   return `Você vai passar a enviar pelo método: ${nome}. Só um método envia por vez, então os envios deste método ficam desligados até você conectar e ligar. A configuração do método atual não é apagada: ela fica mantida e você pode voltar a ela depois. Pode ser necessário configurar ou validar novamente a conexão do novo método antes de ligar os envios.`;
 }

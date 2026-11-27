@@ -5,7 +5,7 @@ import Confirmar from '../ui/Confirmar.jsx';
 import { Aviso, Botao, Cartao, Selo } from '../ui/blocos.jsx';
 import { useToast } from '../ui/toast.js';
 import TutorialMeta from './TutorialMeta.jsx';
-import { AVISO_COMPARACAO, COMPARACAO, METODOS, ordemDosMetodos, situacaoDoMetodo, textoDaTroca } from './whatsapp-metodos.js';
+import { AVISO_COMPARACAO, COMPARACAO, METODOS, ehQr, ordemDosMetodos, qrPadrao, situacaoDoMetodo, textoDaTroca } from './whatsapp-metodos.js';
 
 const PASSO = (ok) => (ok ? 'text-success' : 'text-fg-subtle');
 
@@ -17,6 +17,7 @@ export default function MetodosWhatsapp({ e, aoMudar, aoConectarQr }) {
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const [tutorial, setTutorial] = useState(false);
+  const [recriar, setRecriar] = useState(false);
 
   const trocar = async () => {
     setOcupado(true); setErro('');
@@ -36,10 +37,24 @@ export default function MetodosWhatsapp({ e, aoMudar, aoConectarQr }) {
     await aoMudar();
   };
 
-  const situacoes = Object.fromEntries(ordemDosMetodos().map((id) => [id, situacaoDoMetodo(e, id)]));
+  // O cartão de QR Code oferece o servidor do sistema (padrão) ou o servidor Evolution próprio (avançado): os dois são QR Code.
+  const travado = e.estado === 'CONECTADO' || e.ligado;
+  const qrId = qrPadrao(e);
+  const qrAlternativo = e.sistema?.disponivel === true ? (qrId === 'EVOLUTION_SISTEMA' ? 'EVOLUTION' : 'EVOLUTION_SISTEMA') : null;
+  const situacaoAlternativa = qrAlternativo ? situacaoDoMetodo(e, qrAlternativo) : null;
+  const situacoes = Object.fromEntries(ordemDosMetodos().map((id) => [id, id === 'EVOLUTION' ? (ehQr(e.provedor.id) ? { ativo: true, podeUsar: false, motivo: null } : situacaoDoMetodo(e, qrId)) : situacaoDoMetodo(e, id)]));
+  const doSistema = e.provedor.id === 'EVOLUTION_SISTEMA';
+  const podeRecriar = doSistema && e.sistema?.instanciaCriada === true && !travado && ['ERRO', 'RECUSADO', 'DESCONECTADO', 'CRIADA', 'AGUARDANDO_LEITURA', 'CONECTANDO'].includes(e.sistema?.estado);
+  const recriarConexao = async () => {
+    setOcupado(true); setErro('');
+    const r = await chamarApi('/api/whatsapp/sistema/recriar', { metodo: 'POST', corpo: {} });
+    setOcupado(false); setRecriar(false);
+    if (!r.ok) { setErro(r.dados?.erro || 'Não foi possível recriar a conexão.'); return; }
+    avisar('Conexão apagada. Clique em Conectar por QR Code para criar uma nova.', 'sucesso');
+    await aoMudar();
+  };
   const simulacao = e.provedor.id === 'MOCK';
   const temSimulacao = e.provedoresDisponiveis?.includes('MOCK') === true;
-  const travado = e.estado === 'CONECTADO' || e.ligado;
 
   return (
     <>
@@ -92,7 +107,15 @@ export default function MetodosWhatsapp({ e, aoMudar, aoConectarQr }) {
                         <li className={PASSO(e.meta?.webhookConfigurado)}>{e.meta?.webhookConfigurado ? '✓' : '○'} Endereço de eventos (webhook){e.meta?.ultimoEventoEm ? ' — recebendo eventos' : ''}</li>
                       </ul>
                     )}
-                    {id === 'EVOLUTION' && (
+                    {id === 'EVOLUTION' && qrId === 'EVOLUTION_SISTEMA' && (
+                      <ul className="space-y-1 text-xs" aria-label="Situação da conexão por QR Code pelo servidor do sistema">
+                        <li className={e.sistema?.servicoEstado === 'INDISPONIVEL' ? 'text-warn' : PASSO(e.sistema?.servicoOk)}>{e.sistema?.servicoEstado === 'OK' ? '✓ Servidor de WhatsApp do sistema respondendo' : e.sistema?.servicoEstado === 'INDISPONIVEL' ? '! Servidor de WhatsApp do sistema fora do ar no momento' : '○ Servidor de WhatsApp do sistema: aguardando a plataforma concluir a configuração'}</li>
+                        <li className={PASSO(e.sistema?.instanciaCriada)}>{e.sistema?.instanciaCriada ? '✓' : '○'} Conexão desta empresa: {e.sistema?.rotulo ?? 'é criada quando você conectar'}</li>
+                        {e.sistema?.detalhe && <li className="text-warn">{e.sistema.detalhe}</li>}
+                        <li className="text-fg-subtle">Você não precisa informar servidor nem chave: o sistema cria e guarda tudo.</li>
+                      </ul>
+                    )}
+                    {id === 'EVOLUTION' && qrId === 'EVOLUTION' && (
                       <ul className="space-y-1 text-xs" aria-label="Situação da configuração do QR Code">
                         <li className={PASSO(Boolean(e.evolution?.url && e.evolution?.instancia))}>{e.evolution?.url && e.evolution?.instancia ? '✓' : '○'} Endereço e instância do Evolution</li>
                         <li className={PASSO(e.credencialEvolution)}>{e.credencialEvolution ? '✓' : '○'} Chave da instância (guardada no cofre)</li>
@@ -102,9 +125,18 @@ export default function MetodosWhatsapp({ e, aoMudar, aoConectarQr }) {
                     {id === 'EVOLUTION' && s.ativo && e.estado !== 'CONECTADO' && <Botao onClick={aoConectarQr}>{e.quedaEm ? 'Reconectar WhatsApp' : 'Conectar por QR Code'}</Botao>}
                     {s.ativo ? <p className="text-sm font-medium text-success">Este é o método em uso.</p> : (
                       <>
-                        <Botao variante={s.podeUsar ? 'primario' : 'neutro'} disabled={!s.podeUsar || ocupado} onClick={() => setAlvo(id)}>Usar este método</Botao>
+                        <Botao variante={s.podeUsar ? 'primario' : 'neutro'} disabled={!s.podeUsar || ocupado} onClick={() => setAlvo(id === 'EVOLUTION' ? qrId : id)}>Usar este método</Botao>
                         {s.motivo && <p className="text-xs text-fg-muted" role="note">{s.motivo}</p>}
                       </>
+                    )}
+                    {id === 'EVOLUTION' && podeRecriar && <Botao variante="neutro" disabled={ocupado} onClick={() => setRecriar(true)}>Recriar conexão</Botao>}
+                    {id === 'EVOLUTION' && qrAlternativo && (
+                      <div className="space-y-1 border-t border-line pt-3">
+                        <Botao variante="neutro" disabled={!situacaoAlternativa.podeUsar || ocupado} onClick={() => setAlvo(qrAlternativo)}>
+                          {qrAlternativo === 'EVOLUTION' ? 'Avançado: usar meu próprio servidor Evolution' : 'Usar o servidor do sistema (sem configurar nada)'}
+                        </Botao>
+                        {situacaoAlternativa.motivo && <p className="text-xs text-fg-muted" role="note">{qrAlternativo === 'EVOLUTION' ? 'Para usar o seu próprio servidor, informe o endereço e a instância abaixo e a chave em Configurações.' : situacaoAlternativa.motivo}</p>}
+                      </div>
                     )}
                   </div>
                 </section>
@@ -144,9 +176,17 @@ export default function MetodosWhatsapp({ e, aoMudar, aoConectarQr }) {
 
       {tutorial && <TutorialMeta e={e} aoMudar={aoMudar} aoFechar={() => setTutorial(false)} />}
 
+      {recriar && (
+        <Confirmar
+          titulo="Recriar a conexão por QR Code?" rotuloConfirmar="Recriar conexão" perigo
+          texto="A conexão desta empresa no servidor de WhatsApp do sistema é apagada e uma nova é criada quando você clicar em Conectar por QR Code. Será preciso ler um QR Code de novo. Suas mensagens, clientes e configurações não são apagados."
+          carregando={ocupado} aoConfirmar={recriarConexao} aoCancelar={() => setRecriar(false)}
+        />
+      )}
+
       {alvo && (
         <Confirmar
-          titulo={`Trocar para: ${METODOS[alvo].titulo}?`} texto={textoDaTroca(alvo)} rotuloConfirmar="Trocar de método"
+          titulo={`Trocar para: ${(METODOS[alvo] ?? METODOS.EVOLUTION).titulo}?`} texto={textoDaTroca(alvo)} rotuloConfirmar="Trocar de método"
           carregando={ocupado} aoConfirmar={trocar} aoCancelar={() => setAlvo(null)}
         />
       )}

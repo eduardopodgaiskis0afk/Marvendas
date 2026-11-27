@@ -8,6 +8,8 @@ import { ETAPAS_QR, MENSAGEM_QUEDA, TEXTO_CONFIRMACAO, TITULO_AVISO, estadoDaCon
 
 const quando = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
 const INTERVALO_MS = 4000;
+const TENTATIVAS_QR = 5;
+const ESPERA_QR_MS = 2000;
 
 // Conexão por QR Code (W6): 1) aviso de risco OBRIGATÓRIO (só segue com a confirmação marcada); 2) tutorial de 7 etapas.
 // O QR vem sempre do provedor de verdade e só existe na memória desta janela; o estado mostrado é o estado real.
@@ -40,11 +42,19 @@ export default function ConexaoQr({ e, aoMudar, aoFechar, inicio = 0 }) {
     setFase('tutorial');
   };
 
+  // O servidor pode responder { aguardando } (a Evolution ainda está gerando o QR): tenta de novo algumas vezes, sem inventar nada;
+  // ou { conectado } (o número já estava conectado): só confere o estado real.
   const gerarQr = async () => {
     setOcupado(true); setErro(null); setExpirou(false);
-    const r = await chamarApi('/api/whatsapp/parear', { metodo: 'POST', corpo: {} });
+    let r = await chamarApi('/api/whatsapp/parear', { metodo: 'POST', corpo: {} });
+    for (let n = 0; n < TENTATIVAS_QR && r.ok && r.dados?.aguardando; n += 1) {
+      await new Promise((ok) => { setTimeout(ok, ESPERA_QR_MS); });
+      r = await chamarApi('/api/whatsapp/parear', { metodo: 'POST', corpo: {} });
+    }
     setOcupado(false);
     if (!r.ok) { registrarErro(r); return; }
+    if (r.dados?.conectado) { await verificar(); return; }
+    if (!r.dados?.qr) { setErro({ tipo: 'provedor', mensagem: 'O servidor de WhatsApp ainda não gerou o QR Code. Tente gerar de novo em instantes.' }); return; }
     setQr(r.dados);
     setI(3);
   };

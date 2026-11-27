@@ -8,6 +8,7 @@ import { registrarRespostaRecebida } from '../lib/whatsapp/opt-out.js';
 import { ErroDestino, conferirDestino } from '../lib/whatsapp/http-seguro.js';
 import { hashDoWebhook, novoTokenWebhook } from '../lib/whatsapp/webhook.js';
 import { MENSAGENS_ENVIO } from '../lib/whatsapp/meta.js';
+import { ESTADOS_SISTEMA } from '../lib/whatsapp/evolution-sistema.js';
 
 // Conexão de WhatsApp da empresa (só o admin). Tudo da empresa da sessão: o QR é gerado e conferido só para ela, nunca gravado.
 // Interruptor: desligado ou desconectado = zero envios. Provedor com risco de banimento exige ciência registrada (versão + hash).
@@ -21,7 +22,7 @@ const MOTIVOS = {
 };
 const LISTA_MAX = 100;
 
-export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio = () => new Date(), appUrl = 'http://localhost:5173', destino = {} }) {
+export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitadores, relogio = () => new Date(), appUrl = 'http://localhost:5173', destino = {}, servicoSistema = () => null }) {
   const router = express.Router();
   router.use(sessoes.exigirLogin, exigirPermissao('whatsapp:gerenciar'));
   const limite = limitadores?.alterar ? [limitadores.alterar] : [];
@@ -55,6 +56,21 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
         credencialSegredoApp: cofre ? cofre.status(dono).find((x) => x.tipo === 'meta_segredo_app')?.configurado === true : false,
         disponivel: Boolean(provedores.META_CLOUD),
       },
+      // O2: QR Code pelo servidor do sistema. A empresa vê só se o serviço está pronto e o estado DA SUA conexão (nunca endereço, chave
+      // global nem nome da instância).
+      sistema: (() => {
+        const g = provedores.EVOLUTION_SISTEMA ? servicoSistema() : null;
+        return {
+          disponivel: Boolean(provedores.EVOLUTION_SISTEMA) && g?.configurada === true,
+          servicoOk: g?.estado === 'OK',
+          servicoEstado: g?.configurada ? (g.estado === 'OK' ? 'OK' : g.estado === 'INDISPONIVEL' ? 'INDISPONIVEL' : 'PENDENTE') : null, // só o resumo: nunca o endereço nem o detalhe técnico
+          instanciaCriada: c.sistema_instancia !== null && c.sistema_estado !== 'CRIANDO',
+          estado: c.sistema_estado,
+          rotulo: c.sistema_estado ? ESTADOS_SISTEMA[c.sistema_estado] : null,
+          detalhe: c.sistema_detalhe,
+          estadoEm: c.sistema_estado_em,
+        };
+      })(),
       provedoresDisponiveis: Object.keys(provedores),
     };
   };
@@ -248,6 +264,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
       const tem = cofre ? cofre.status(dono).find((x) => x.tipo === 'evolution_chave')?.configurado === true : false;
       if (!c.evolution_url || !c.evolution_instancia || !tem) return res.status(409).json({ erro: 'Configure o endereço, a instância e a chave do Evolution primeiro.' });
     }
+    if (alvo === 'EVOLUTION_SISTEMA' && servicoSistema()?.configurada !== true) return res.status(409).json({ erro: 'O WhatsApp por QR Code do sistema ainda não foi configurado pela plataforma.' });
     if (alvo === 'META_CLOUD') {
       const tem = cofre ? cofre.status(dono).find((x) => x.tipo === 'meta_token')?.configurado === true : false;
       if (!c.meta_phone_number_id || !tem) return res.status(409).json({ erro: 'Informe o identificador do número e o token da API oficial primeiro.' });
@@ -266,9 +283,23 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     if (typeof p?.estado !== 'function') return res.status(409).json({ erro: 'Este provedor não precisa de atualização.' });
     try {
       const e = await p.estado(dono);
-      if (e.conectado && c.estado !== 'CONECTADO') { atualizar.run('CONECTADO', e.numero ?? lerConfig(db, dono).whatsapp_empresa ?? c.numero ?? null, 0, dono); reiniciarRampa(db, dono); }
+      // modo do sistema: o número é SÓ o que a Evolution informou (nunca um número de outra fonte)
+      const numero = p.id === 'EVOLUTION_SISTEMA' ? (e.numero ?? null) : (e.numero ?? lerConfig(db, dono).whatsapp_empresa ?? c.numero ?? null);
+      if (e.conectado && c.estado !== 'CONECTADO') { atualizar.run('CONECTADO', numero, 0, dono); reiniciarRampa(db, dono); }
+      if (e.conectado && c.estado === 'CONECTADO' && e.numero && e.numero !== c.numero) db.prepare('UPDATE whatsapp_conexoes SET numero = ? WHERE owner_id = ?').run(e.numero, dono);
       if (!e.conectado && c.estado === 'CONECTADO') { atualizar.run('DESCONECTADO', null, 0, dono); registrarQueda.run(relogio().toISOString(), dono); cancelarFilaPendente(db, dono); }
     } catch (err) { return res.status(err instanceof ErroDestino ? 409 : 502).json({ erro: err instanceof ErroDestino ? err.message : 'O Evolution não respondeu. Tente de novo em instantes.', codigo: err?.codigo }); }
+    return res.json(paraApi(dono));
+  });
+
+  // O2: apaga a conexão do sistema desta empresa (na Evolution e aqui) para criar uma nova no próximo "Conectar". Só desconectado.
+  router.post('/sistema/recriar', ...limite, async (req, res) => {
+    const dono = req.usuario.contaId;
+    const c = lerConexao(db, dono);
+    const p = provedores.EVOLUTION_SISTEMA;
+    if (!p) return res.status(404).json({ erro: 'Não disponível.' });
+    if (c.provedor === 'EVOLUTION_SISTEMA' && (c.estado === 'CONECTADO' || c.ligado === 1)) return res.status(409).json({ erro: 'Desconecte o WhatsApp antes de recriar a conexão.' });
+    try { await p.excluirInstancia(dono); } catch (e) { return res.status(e instanceof ErroDestino ? 409 : 502).json({ erro: e instanceof ErroDestino ? e.message : 'O servidor de WhatsApp não respondeu. Tente de novo em instantes.', codigo: e?.codigo }); }
     return res.json(paraApi(dono));
   });
 

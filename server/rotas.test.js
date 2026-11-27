@@ -83,6 +83,8 @@ const POLITICA = {
   'PUT /api/whatsapp/provedor': 'whatsapp:gerenciar',
   'POST /api/whatsapp/atualizar': 'whatsapp:gerenciar',
   'POST /api/webhook/whatsapp/:token': 'publica',
+  'POST /api/webhook/whatsapp-sistema/:instancia': 'publica',
+  'POST /api/whatsapp/sistema/recriar': 'whatsapp:gerenciar',
   'GET /api/webhook/meta/:token': 'publica',
   'POST /api/webhook/meta/:token': 'publica',
   'POST /api/whatsapp/desconectar': 'whatsapp:gerenciar',

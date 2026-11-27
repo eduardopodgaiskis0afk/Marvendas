@@ -29,7 +29,7 @@ export default function ProvedorWhatsapp({ e, aoMudar }) {
 
   if (!e.evolution.disponivel) return null;
   return (
-    <Cartao titulo="Configuração do QR Code (Evolution)" descricao="Endereço e instância do SEU Evolution. Para usar este método, escolha-o acima.">
+    <Cartao titulo={e.sistema?.disponivel ? "Avançado: seu próprio servidor Evolution" : "Configuração do QR Code (Evolution)"} descricao={e.sistema?.disponivel ? "Só se você tem um servidor Evolution próprio. Sem ele, use o QR Code pelo servidor do sistema, acima: não precisa configurar nada." : "Endereço e instância do SEU Evolution. Para usar este método, escolha-o acima."}>
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo id="ev-url" rotulo="Endereço do Evolution" value={url} onChange={(x) => setUrl(x.target.value)} placeholder="https://evolution.suaempresa.com.br" disabled={travado} ajuda="Só https. Endereços internos são recusados." />

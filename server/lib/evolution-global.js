@@ -112,9 +112,22 @@ export function criarEvolutionGlobal({ plataforma, selo, http = requisicaoSegura
   }
 
   // A chave só existe dentro de `fn`. Usado pela O2 (criar instâncias das empresas).
+  //   chamar(...)          → com a API Key GLOBAL (só para criar instância);
+  //   comChave(token)(...) → no MESMO endereço, com o token DA INSTÂNCIA (menor privilégio: conectar, estado, enviar, sair).
   async function usar(fn) {
     const { base, chave } = abrir();
-    return fn({ base, chamar: (metodo, caminho, corpo) => http({ base, caminho, metodo, corpo, cabecalhos: { apikey: chave }, permitirLocal, ...(resolver ? { resolver } : {}) }) });
+    const com = (apikey) => (metodo, caminho, corpo) => http({ base, caminho, metodo, corpo, cabecalhos: { apikey }, permitirLocal, ...(resolver ? { resolver } : {}) });
+    return fn({ base, chamar: com(chave), comChave: com });
+  }
+
+  // A Evolution recusou a chave global numa chamada real (ex.: ao criar instância): o estado passa a CREDENCIAL_RECUSADA (o Super ADM vê).
+  function registrarRecusa() {
+    const l = ler.get();
+    if (!l) return false;
+    const agora = relogio();
+    const m = plataforma.prepare("UPDATE evolution_global SET estado = 'CREDENCIAL_RECUSADA', detalhe = 'Recusada ao criar instância', verificada_em = ?, versao_verificada = versao WHERE id = 1 AND versao = ? AND estado <> 'CREDENCIAL_RECUSADA'").run(agora.toISOString(), l.versao);
+    if (m.changes) auditar(plataforma, agora, 'sistema', 'evolution_global_verificada', `versão ${l.versao}: CREDENCIAL_RECUSADA (ao criar instância)`);
+    return m.changes > 0;
   }
 
   // Chamada REAL. Resultado: { estado, detalhe } (sem nada da resposta além do código HTTP).
@@ -156,5 +169,5 @@ export function criarEvolutionGlobal({ plataforma, selo, http = requisicaoSegura
     try { return await verificar(); } finally { emCurso = false; }
   }
 
-  return { usar, verificar, verificarPendente, configurada: () => Boolean(ler.get()) };
+  return { usar, verificar, verificarPendente, registrarRecusa, configurada: () => Boolean(ler.get()) };
 }
