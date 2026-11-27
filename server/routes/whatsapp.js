@@ -265,7 +265,7 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
     if (typeof p?.estado !== 'function') return res.status(409).json({ erro: 'Este provedor não precisa de atualização.' });
     try {
       const e = await p.estado(dono);
-      if (e.conectado && c.estado !== 'CONECTADO') { atualizar.run('CONECTADO', e.numero ?? lerConfig(db, dono).whatsapp_empresa ?? c.numero ?? '+5500000000000', 0, dono); reiniciarRampa(db, dono); }
+      if (e.conectado && c.estado !== 'CONECTADO') { atualizar.run('CONECTADO', e.numero ?? lerConfig(db, dono).whatsapp_empresa ?? c.numero ?? null, 0, dono); reiniciarRampa(db, dono); }
       if (!e.conectado && c.estado === 'CONECTADO') { atualizar.run('DESCONECTADO', null, 0, dono); registrarQueda.run(relogio().toISOString(), dono); cancelarFilaPendente(db, dono); }
     } catch (err) { return res.status(err instanceof ErroDestino ? 409 : 502).json({ erro: err instanceof ErroDestino ? err.message : 'O Evolution não respondeu. Tente de novo em instantes.', codigo: err?.codigo }); }
     return res.json(paraApi(dono));

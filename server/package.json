@@ -12,6 +12,7 @@
     "start:adm": "node --env-file-if-exists=.env.adm index-adm.js",
     "start:worker": "node --env-file-if-exists=.env worker.js",
     "dev:tudo": "node scripts/dev-tudo.js",
+    "evolution:teste": "node scripts/evolution-teste.js",
     "adm:setup": "node --env-file-if-exists=.env.adm scripts/adm-setup.js",
     "adm:resgate": "node --env-file-if-exists=.env.adm scripts/adm-resgate.js",
     "conta:uso-proprio": "node --env-file-if-exists=.env scripts/uso-proprio.js",

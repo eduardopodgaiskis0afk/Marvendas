@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrirBancos, adotarBancoLegado } from './bancos.js';
-import { caminhoLegado, diretorioDeDados, portaDe, verificarAmbiente } from './config-processo.js';
+import { caminhoLegado, diretorioDeDados, evolutionLocalPermitido, portaDe, verificarAmbiente } from './config-processo.js';
 import { criarApp } from './app.js';
 import { carregarChavePonte, criarPonte } from './lib/ponte.js';
 import { criarCripto } from './lib/cripto.js';
@@ -93,6 +93,7 @@ const { app } = criarApp({
   plataforma,
   origens: ORIGENS,
   producao: PRODUCAO,
+  permitirEvolutionLocal: evolutionLocalPermitido(),
   cripto,
   cofre,
   logger,

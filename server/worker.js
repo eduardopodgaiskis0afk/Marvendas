@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrirBancos } from './bancos.js';
-import { diretorioDeDados, verificarAmbiente } from './config-processo.js';
+import { diretorioDeDados, evolutionLocalPermitido, verificarAmbiente } from './config-processo.js';
 import { criarJobs } from './jobs/index.js';
 import { criarLogger } from './lib/logger.js';
 import { criarCripto } from './lib/cripto.js';
@@ -29,7 +29,7 @@ const email = process.env.SMTP_URL
   : (!PRODUCAO ? criarEmailArquivo({ pasta: path.join(PASTA, '.emails-dev'), producao: false }) : criarEmailNulo(logger));
 // O worker envia pelo MESMO provedor da empresa: precisa abrir o cofre (chave do Evolution) com a mesma CHAVE_COFRE do app.
 const cofre = criarCofre({ db: privado, cripto: criarCripto(carregarChaveCofre({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-cofre-dev'), logger })) });
-const regua = criarRegua(privado, { provedores: { MOCK: criarMockProvider({ db: privado }), EVOLUTION: criarEvolutionProvider({ db: privado, cofre }), META_CLOUD: criarMetaProvider({ db: privado, cofre }) }, cripto });
+const regua = criarRegua(privado, { provedores: { MOCK: criarMockProvider({ db: privado }), EVOLUTION: criarEvolutionProvider({ db: privado, cofre, permitirLocal: evolutionLocalPermitido() }), META_CLOUD: criarMetaProvider({ db: privado, cofre }) }, cripto });
 const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua, email, appUrl: process.env.APP_URL || 'http://localhost:5173' });
 
 jobs.iniciar({ manterVivo: true });

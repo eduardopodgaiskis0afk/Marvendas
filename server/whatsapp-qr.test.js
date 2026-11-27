@@ -57,6 +57,7 @@ test('queda: nunca na primeira conexão; ao cair por /atualizar fica registrada;
     c.f.estado.conectado = true;
     e = (await c.admin('POST', '/api/whatsapp/atualizar', {})).corpo;
     assert.deepEqual([e.estado, e.quedaEm], ['CONECTADO', null]);
+    assert.equal(e.numero, null, 'sem WhatsApp da empresa informado, nenhum número inventado é exibido');
     // o WhatsApp caiu
     c.f.estado.conectado = false;
     e = (await c.admin('POST', '/api/whatsapp/atualizar', {})).corpo;
