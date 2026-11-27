@@ -187,6 +187,11 @@ export function rotasWhatsapp(db, sessoes, { provedores, cofre, cripto, limitado
       const tem = cofre ? cofre.status(dono).find((x) => x.tipo === 'evolution_chave')?.configurado === true : false;
       if (!c.evolution_url || !c.evolution_instancia || !tem) return res.status(409).json({ erro: 'Configure o endereço, a instância e a chave do Evolution primeiro.' });
     }
+    if (alvo === 'META_CLOUD') {
+      const tem = cofre ? cofre.status(dono).find((x) => x.tipo === 'meta_token')?.configurado === true : false;
+      if (!c.meta_phone_number_id || !tem) return res.status(409).json({ erro: 'Informe o identificador do número e o token da API oficial primeiro.' });
+      if (!c.meta_validada_em) return res.status(409).json({ erro: 'Valide a conexão com a Meta antes de usar a API oficial.' });
+    }
     db.prepare('UPDATE whatsapp_conexoes SET provedor = ?, atualizado_em = CURRENT_TIMESTAMP WHERE owner_id = ?').run(alvo, dono);
     reiniciarRampa(db, dono);
     return res.json(paraApi(dono));

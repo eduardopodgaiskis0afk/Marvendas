@@ -8,6 +8,7 @@ import { criarCripto } from './lib/cripto.js';
 import { carregarChaves } from './lib/chaves.js';
 import { criarMockProvider } from './lib/whatsapp/mock.js';
 import { criarEvolutionProvider } from './lib/whatsapp/evolution.js';
+import { criarMetaProvider } from './lib/whatsapp/meta.js';
 import { criarCofre, carregarChaveCofre } from './lib/cofre.js';
 import { criarRegua } from './services/regua.js';
 import { criarEmailArquivo, criarEmailNulo, criarEmailSmtp } from './lib/email.js';
@@ -28,7 +29,7 @@ const email = process.env.SMTP_URL
   : (!PRODUCAO ? criarEmailArquivo({ pasta: path.join(PASTA, '.emails-dev'), producao: false }) : criarEmailNulo(logger));
 // O worker envia pelo MESMO provedor da empresa: precisa abrir o cofre (chave do Evolution) com a mesma CHAVE_COFRE do app.
 const cofre = criarCofre({ db: privado, cripto: criarCripto(carregarChaveCofre({ producao: PRODUCAO, arquivoDev: path.join(PASTA, '.chave-cofre-dev'), logger })) });
-const regua = criarRegua(privado, { provedores: { MOCK: criarMockProvider({ db: privado }), EVOLUTION: criarEvolutionProvider({ db: privado, cofre }) }, cripto });
+const regua = criarRegua(privado, { provedores: { MOCK: criarMockProvider({ db: privado }), EVOLUTION: criarEvolutionProvider({ db: privado, cofre }), META_CLOUD: criarMetaProvider({ db: privado, cofre }) }, cripto });
 const jobs = criarJobs({ privado, plataforma, logger, retencaoDias: Number(process.env.RETENCAO_EXCLUIDOS_DIAS) || 30, regua, email, appUrl: process.env.APP_URL || 'http://localhost:5173' });
 
 jobs.iniciar({ manterVivo: true });
