@@ -331,7 +331,7 @@ Contexto e decisões em `tasks/plan.md` (**plano v5, aprovado**). Fases 0–2 (T
 
 ## Fase 8 — Lançamento e auditoria final
 
-- [ ] **T41: Migração para PostgreSQL com esquemas, papéis e RLS** (L → fatiar na execução)
+- [ ] **T41 (ADIADA por decisão do usuário; sem PostgreSQL na máquina; ~549 chamadas sync em 69 arquivos, 41 migrações, 48 triggers): Migração para PostgreSQL com esquemas, papéis e RLS** (L → fatiar na execução)
   - *Aceite:* esquemas `plataforma`/`privado`; **`role_adm` sem nenhum privilégio no `privado`** (`permission denied` testado); RLS por `conta_id`; transações com `FOR UPDATE` onde houver limite/saldo; suíte verde nos dois motores até o corte. Antes de dinheiro real.
   - Dependências: Checkpoint E · Arquivos: `server/db/*`, `server/migrations/pg/*`
 
