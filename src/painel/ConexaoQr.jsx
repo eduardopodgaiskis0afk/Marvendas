@@ -116,6 +116,7 @@ export default function ConexaoQr({ e, aoMudar, aoFechar, inicio = 0 }) {
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warn" aria-hidden="true" />
             <div className="space-y-2">{e.risco.texto.split('\n\n').map((p) => <p key={p}>{p}</p>)}</div>
           </div>
+          <p className="text-xs text-fg-muted">Detalhes sobre dados, riscos e desconexão: <a href="/aviso-whatsapp.html" target="_blank" rel="noopener noreferrer" className="font-medium text-primary-text underline underline-offset-2">aviso completo sobre a integração com o WhatsApp</a>.</p>
           {vigente && <p className="text-xs text-fg-muted">Você já confirmou este aviso em {quando(e.risco.cienciaEm)}. Se quiser, marque de novo para seguir.</p>}
           <label className="flex items-start gap-2 text-sm text-fg">
             <input type="checkbox" checked={confirmado} onChange={(ev) => setConfirmado(ev.target.checked)} className="mt-0.5 h-4 w-4 accent-[rgb(var(--primary))]" />

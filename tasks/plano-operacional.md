@@ -72,8 +72,11 @@ Sem uma das duas, o QR real não pode ser gerado. Nenhum download é feito sem s
   pagamento configurado, bloqueio, enviadas/falhas 24 h). O worker publica isso a cada minuto (plataforma.db). Corrigido: o "WhatsApp
   conectado" das contas nunca era publicado (aparecia sempre "não" para o Super ADM); "pagamento configurado" agora vale para o modo manual
   (chave Pix) também.
-- **O8 · Documentos legais preliminares.** Termos de Uso, Política de Privacidade, aviso de integração WhatsApp (tratamento de dados,
-  papel da Evolution, riscos, desconexão), lacunas de LGPD. Marcados "para revisão jurídica"; sem dados institucionais inventados.
+- [x] **O8 · Documentos legais preliminares — FEITA (rascunhos para revisão jurídica).** `public/termos.html` e `public/privacidade.html`
+  reescritos para o sistema atual (WhatsApp por QR/Evolution e API oficial, Pix nos dois modos, página de pagamento, bloqueios, Super Admin sem
+  acesso a conteúdo); novo `public/aviso-whatsapp.html` (métodos, dados que passam, quem vê o quê, riscos, desconexão e emergência),
+  ligado nos Termos e no aviso de risco do QR Code. `docs/legal/lacunas-lgpd.md`: dados institucionais faltando, decisões jurídicas e 15
+  lacunas técnicas/operacionais. Nenhum dado institucional inventado (tudo marcado [ENTRE COLCHETES]); não afirma conformidade com a LGPD.
 - **O9 · Um comando para iniciar.** `npm run iniciar` (site + api + adm + worker) e, com Docker, a Evolution; guia de início/parada.
 - **Checkpoint final:** suíte completa, varredura de bugs nas telas, sondagem de segurança, relatório (sistema, WhatsApp, cobranças,
   bugs, segurança, documentos, arquivos) com o que foi verificado de verdade e o que depende de você.

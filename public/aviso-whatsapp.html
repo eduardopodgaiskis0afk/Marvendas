@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Aviso sobre o WhatsApp · Recarga</title>
+  <style>
+    :root { color-scheme: light dark; --fg: #0f1b22; --muted: #4c5b65; --bg: #f6f8f9; --card: #fff; --line: #e2e8ec; --link: #0f766e; --mark: #fef3c7; --markfg: #78350f; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #e8f0f3; --muted: #a4b5be; --bg: #0b1215; --card: #121c21; --line: #26363d; --link: #5eead4; --mark: #3b2f12; --markfg: #fde68a; } }
+    body { margin: 0; font: 16px/1.6 Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--fg); }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+    article { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
+    h1 { font-size: 1.6rem; margin: 0 0 4px; } h2 { font-size: 1.1rem; margin: 28px 0 6px; }
+    p, li { color: var(--muted); } a { color: var(--link); }
+    mark { background: var(--mark); color: var(--markfg); padding: 0 4px; border-radius: 4px; }
+    .aviso { border: 1px solid var(--line); border-left: 4px solid #b45309; border-radius: 8px; padding: 10px 14px; margin: 16px 0; color: var(--fg); font-size: .92rem; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="/">← Voltar</a></p>
+  <article>
+    <h1>Aviso sobre a integração com o WhatsApp</h1>
+    <p>Versão preliminar · <mark>[DATA DA VERSÃO]</mark> · parte dos <a href="/termos.html">Termos de uso</a></p>
+    <div class="aviso"><strong>RASCUNHO PARA REVISÃO JURÍDICA.</strong> Descreve como o sistema funciona hoje. Não substitui a análise de um advogado nem as políticas do próprio WhatsApp.</div>
+
+    <h2>1. Os métodos de conexão</h2>
+    <ul>
+      <li><strong>API oficial da Meta (WhatsApp Business Platform)</strong> — integração oficial. Exige conta e configuração no Meta Business; a Meta pode cobrar por mensagem conforme as regras dela.</li>
+      <li><strong>QR Code pelo servidor do sistema</strong> — alternativa <strong>não oficial</strong>. O número da empresa é vinculado lendo um QR Code. A conexão roda no servidor de WhatsApp da plataforma, que usa a <strong>Evolution API</strong>, um software de código aberto de terceiros. A empresa não precisa informar servidor nem chave.</li>
+      <li><strong>QR Code pelo servidor Evolution da própria empresa</strong> — mesma alternativa não oficial, em servidor que a própria empresa contrata e administra.</li>
+    </ul>
+    <p>Só um método envia por vez. A empresa escolhe e pode trocar a qualquer momento (com o WhatsApp desconectado).</p>
+
+    <h2>2. Que dados passam pela integração</h2>
+    <ul>
+      <li><strong>Saem:</strong> o número do cliente (do cadastro, nunca digitado na hora do envio) e o texto da mensagem; opcionalmente a imagem do plano.</li>
+      <li><strong>Voltam:</strong> a situação de cada mensagem (aceita, entregue, lida), o estado da conexão e as respostas recebidas.</li>
+      <li><strong>Respostas dos clientes:</strong> são usadas só para reconhecer pedidos de parar ("PARAR"); o texto não é guardado pelo sistema.</li>
+      <li><strong>O que o sistema guarda:</strong> a situação de cada envio e o motivo de falha, sem o texto (exceto mensagem agendada, cifrada até sair).</li>
+      <li><strong>No servidor Evolution:</strong> o software pode guardar dados da sessão do WhatsApp e, conforme a configuração, mensagens e contatos. <mark>[A PLATAFORMA DEVE INFORMAR AQUI COMO O SERVIDOR DO SISTEMA ESTÁ CONFIGURADO: O QUE GUARDA E POR QUANTO TEMPO]</mark></li>
+    </ul>
+
+    <h2>3. Quem pode ver o quê</h2>
+    <ul>
+      <li>A empresa vê o histórico de envios dos próprios clientes.</li>
+      <li>A equipe da plataforma (Super Admin) <strong>não lê mensagens</strong> nem vê números de clientes; vê apenas se o WhatsApp de cada conta está conectado e contadores de envio.</li>
+      <li>As credenciais de conexão (chave global do servidor e token de cada empresa) ficam cifradas e não são mostradas a ninguém.</li>
+    </ul>
+
+    <h2>4. Riscos da conexão por QR Code</h2>
+    <ul>
+      <li>Não é uma integração oficial da Meta. O WhatsApp pode desconectar a sessão, limitar ou bloquear o número, especialmente com envio em excesso, sem autorização ou com muitas denúncias.</li>
+      <li>Pode ser necessário ler o QR Code de novo depois de uma desconexão.</li>
+      <li>Mudanças técnicas do WhatsApp podem interromper o funcionamento sem aviso.</li>
+      <li>O sistema reduz o risco (limites por número novo, intervalos entre envios, janela das 8h às 20h, um aviso automático por cliente por dia, respeito a "PARAR", pausa automática quando há muitas falhas), mas <strong>não o elimina</strong>. Não há garantia de que o número permanecerá conectado ou sem restrições.</li>
+      <li>Antes de usar o QR Code, a empresa precisa registrar que leu este aviso (versão e texto ficam registrados).</li>
+    </ul>
+
+    <h2>5. Desconexão e emergência</h2>
+    <ul>
+      <li><strong>Pela empresa:</strong> o botão "Desligar e desconectar agora" para todos os envios, cancela a fila e desconecta o número na hora.</li>
+      <li><strong>Se o WhatsApp cair:</strong> o sistema detecta, para de enviar e mostra o aviso para conectar de novo. Nada que estava na fila sai depois sozinho.</li>
+      <li><strong>Pela plataforma:</strong> em caso de abuso, denúncia ou risco, a plataforma pode bloquear o WhatsApp de uma conta (zero envios e número desconectado) ou pausar os envios de todas as contas. O motivo aparece para a empresa e a ação fica registrada.</li>
+    </ul>
+
+    <h2>6. Responsabilidade da empresa</h2>
+    <p>A empresa é responsável por ter autorização para enviar mensagens aos seus clientes, pelo conteúdo enviado e por seguir as políticas do WhatsApp. <mark>[CLÁUSULAS ADICIONAIS A CRITÉRIO DO JURÍDICO]</mark></p>
+  </article>
+</main>
+</body>
+</html>

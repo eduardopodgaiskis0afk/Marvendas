@@ -4,6 +4,9 @@ Documento técnico de como o sistema trata dados pessoais. Descreve o que o **c�
 Não é parecer jurídico: bases legais, prazos e textos para o titular devem ser validados com um advogado
 antes de ir para produção.
 
+> **O8:** textos para o público (rascunhos para revisão jurídica) em `public/termos.html`, `public/privacidade.html` e
+> `public/aviso-whatsapp.html`. Lacunas e decisões pendentes em `docs/legal/lacunas-lgpd.md`.
+
 ## 1. Papéis
 
 - **Controlador:** quem usa o sistema para cobrar os próprios clientes (o "admin" da conta).
@@ -96,11 +99,13 @@ O log de acesso registra só: método, **rota genérica** (`/api/clientes/:id`),
 
 ## 8. Compartilhamento (subprocessadores)
 
-**Hoje:** o **provedor de e-mail (SMTP)** que você escolher recebe o endereço de e-mail do usuário e o texto das mensagens de recuperação de senha. Os e-mails não levam dado de cliente final.
+- **Provedor de e-mail (SMTP):** e-mail dos usuários e texto de recuperação de senha e convites. Sem dado de cliente final.
+- **WhatsApp:** telefone do cliente e texto do aviso, pela API oficial da Meta ou pela Evolution API (servidor da plataforma —
+  O1/O2 — ou servidor próprio da empresa). O servidor Evolution pode guardar dados conforme a configuração dele (veja
+  `docs/legal/lacunas-lgpd.md`, item 3.5).
+- **Banco da empresa (Pix automático, O5):** valor e identificador da cobrança. O adaptador ainda não existe.
 
-Quando as fases 3 e 4 forem concluídas, também serão enviados dados a: **banco/PSP** (valor e identificador da cobrança)
-e **Meta/WhatsApp** (telefone e texto do aviso). Listar e informar ao titular, e assinar os contratos de
-tratamento de dados com cada um.
+Listar e informar ao titular, e assinar os contratos de tratamento de dados com cada um.
 
 ## 9. Incidentes
 

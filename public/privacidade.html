@@ -6,13 +6,16 @@
   <meta name="robots" content="noindex" />
   <title>Política de privacidade · Recarga</title>
   <style>
-    :root { color-scheme: light dark; --fg: #0f1b22; --muted: #4c5b65; --bg: #f6f8f9; --card: #fff; --line: #e2e8ec; --link: #0f766e; }
-    @media (prefers-color-scheme: dark) { :root { --fg: #e8f0f3; --muted: #a4b5be; --bg: #0b1215; --card: #121c21; --line: #26363d; --link: #5eead4; } }
+    :root { color-scheme: light dark; --fg: #0f1b22; --muted: #4c5b65; --bg: #f6f8f9; --card: #fff; --line: #e2e8ec; --link: #0f766e; --mark: #fef3c7; --markfg: #78350f; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #e8f0f3; --muted: #a4b5be; --bg: #0b1215; --card: #121c21; --line: #26363d; --link: #5eead4; --mark: #3b2f12; --markfg: #fde68a; } }
     body { margin: 0; font: 16px/1.6 Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--fg); }
-    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
     article { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
     h1 { font-size: 1.6rem; margin: 0 0 4px; } h2 { font-size: 1.1rem; margin: 28px 0 6px; }
-    p, li { color: var(--muted); } a { color: var(--link); }
+    p, li, td { color: var(--muted); } a { color: var(--link); }
+    table { width: 100%; border-collapse: collapse; font-size: .92rem; } td, th { border-top: 1px solid var(--line); padding: 6px 4px; text-align: left; vertical-align: top; }
+    .tabela { overflow-x: auto; }
+    mark { background: var(--mark); color: var(--markfg); padding: 0 4px; border-radius: 4px; }
     .aviso { border: 1px solid var(--line); border-left: 4px solid #b45309; border-radius: 8px; padding: 10px 14px; margin: 16px 0; color: var(--fg); font-size: .92rem; }
   </style>
 </head>
@@ -21,35 +24,73 @@
   <p><a href="/">← Voltar</a></p>
   <article>
     <h1>Política de privacidade</h1>
-    <p>Como o Recarga trata dados pessoais.</p>
-    <div class="aviso"><strong>Rascunho técnico.</strong> Descreve o que o sistema faz hoje. As bases legais e os textos finais precisam ser revisados por um advogado antes de o serviço ser oferecido ao público.</div>
+    <p>Versão preliminar · <mark>[DATA DA VERSÃO]</mark></p>
+    <div class="aviso"><strong>RASCUNHO PARA REVISÃO JURÍDICA.</strong> Descreve o que o sistema faz hoje. Bases legais, prazos e textos finais precisam ser revisados por advogado antes da oferta ao público. Este rascunho <strong>não</strong> afirma conformidade completa com a LGPD: as lacunas conhecidas estão listadas para a revisão. Os trechos <mark>[ENTRE COLCHETES]</mark> dependem de dados reais da empresa.</div>
 
-    <h2>Quem é quem</h2>
-    <p>Quem usa o sistema para cobrar os próprios clientes é o <strong>controlador</strong> dos dados desses clientes. O Recarga atua como <strong>operador</strong>: trata os dados em nome do controlador, só para executar a cobrança.</p>
-
-    <h2>Que dados tratamos</h2>
+    <h2>1. Quem é quem</h2>
     <ul>
-      <li><strong>Da sua conta:</strong> nome, e-mail (usado como login) e senha (guardada apenas em forma irreversível).</li>
-      <li><strong>Dos seus clientes:</strong> nome, telefone ou e-mail, plano, valor e datas de vencimento. O telefone/e-mail é guardado <strong>cifrado</strong>.</li>
-      <li><strong>De segurança:</strong> registros de acesso e tentativas de login, sem senha, sem código e sem o contato completo.</li>
-    </ul>
-    <p>Não coletamos CPF, endereço nem dados de cartão. O pagamento acontece no ambiente do banco; aqui só chegam o identificador e o status.</p>
-
-    <h2>Para que usamos</h2>
-    <ul>
-      <li>Executar a cobrança contratada e avisar sobre vencimentos.</li>
-      <li>Enviar mensagens por WhatsApp apenas a quem autorizou, com possibilidade de pedir para parar a qualquer momento.</li>
-      <li>Manter a segurança do serviço.</li>
+      <li><strong>Plataforma (Recarga):</strong> <mark>[RAZÃO SOCIAL]</mark>, CNPJ <mark>[CNPJ]</mark>. Encarregado de dados (DPO): <mark>[NOME E CONTATO DO ENCARREGADO]</mark>.</li>
+      <li><strong>Empresa contratante:</strong> quem usa o sistema para cobrar os próprios clientes. É a <strong>controladora</strong> dos dados desses clientes.</li>
+      <li><strong>Plataforma como operadora:</strong> para os dados dos clientes das empresas, o Recarga trata dados apenas em nome da empresa contratante e para prestar o serviço.</li>
+      <li><strong>Plataforma como controladora:</strong> para os dados de cadastro e de uso da própria conta das empresas (nome, e-mail de login, assinatura).</li>
     </ul>
 
-    <h2>Por quanto tempo guardamos</h2>
-    <p>Cliente removido fica retido por 30 dias e depois é anonimizado. Cobranças pagas são mantidas por obrigação legal, sem dado pessoal direto.</p>
+    <h2>2. Que dados tratamos</h2>
+    <div class="tabela"><table>
+      <tr><th>De quem</th><th>Dados</th><th>Para quê</th></tr>
+      <tr><td>Usuários das empresas (administradores e operadores)</td><td>Nome, e-mail de login, senha (guardada só de forma irreversível), registros de acesso</td><td>Acesso, segurança e atribuição de ações</td></tr>
+      <tr><td>Clientes das empresas</td><td>Nome, telefone (ou e-mail), plano/serviço, valores, vencimentos, cobranças, situação das mensagens (enviada, entregue, lida, falhou), pedido de não receber mensagens</td><td>Executar a cobrança e os avisos contratados pela empresa</td></tr>
+      <tr><td>Clientes das empresas, na página de pagamento</td><td>Nada é coletado: a página mostra o primeiro nome, o serviço, o valor e o vencimento da cobrança daquele link</td><td>Permitir o pagamento</td></tr>
+      <tr><td>Empresas</td><td>Nome da empresa, WhatsApp da empresa, chave Pix, logos, configurações; credenciais de integração (guardadas cifradas e sem leitura de volta)</td><td>Prestar o serviço</td></tr>
+    </table></div>
+    <p>Não coletamos CPF, endereço, dados de cartão nem dados sensíveis dos clientes das empresas. O <strong>texto</strong> das mensagens enviadas não é guardado (só uma impressão digital para evitar envio duplicado); a exceção é a mensagem <strong>agendada</strong>, guardada cifrada até sair e apagada em seguida (ou em até 7 dias, se não sair).</p>
 
-    <h2>Seus direitos</h2>
-    <p>O titular pode pedir acesso, correção, exportação e anonimização dos seus dados. O administrador da conta atende a esses pedidos pelo painel (exportar e anonimizar cliente).</p>
+    <h2>3. Bases legais <mark>[A VALIDAR PELO JURÍDICO]</mark></h2>
+    <ul>
+      <li>Cobrança dos clientes das empresas: execução de contrato (art. 7º, V), sob responsabilidade da empresa contratante.</li>
+      <li>Avisos por WhatsApp: <mark>[CONSENTIMENTO OU LEGÍTIMO INTERESSE — DEFINIR]</mark>, com possibilidade de deixar de receber a qualquer momento.</li>
+      <li>Guarda de cobranças pagas: cumprimento de obrigação legal e exercício regular de direitos (art. 7º, II e VI).</li>
+      <li>Registros de segurança: legítimo interesse (art. 7º, IX), sem dado pessoal em claro.</li>
+    </ul>
 
-    <h2>Contato</h2>
-    <p>Dúvidas sobre privacidade: use o contato informado pelo administrador da sua conta.</p>
+    <h2>4. Com quem compartilhamos</h2>
+    <ul>
+      <li><strong>WhatsApp:</strong> o telefone do cliente e o texto da mensagem vão para o WhatsApp, pelo método escolhido pela empresa: API oficial da Meta, ou conexão por QR Code em um servidor Evolution API (software de código aberto) operado pela plataforma ou pela própria empresa. Veja o <a href="/aviso-whatsapp.html">Aviso sobre a integração com o WhatsApp</a>.</li>
+      <li><strong>Banco da empresa</strong> (modo de pagamento automático, quando disponível): valor e identificador da cobrança, para gerar o Pix.</li>
+      <li><strong>Provedor de e-mail</strong>: e-mail dos usuários das empresas, para recuperação de acesso e convites. Não leva dados de clientes finais.</li>
+      <li><strong>Hospedagem:</strong> <mark>[NOME DO PROVEDOR E PAÍS DOS SERVIDORES]</mark>.</li>
+    </ul>
+    <p>Não vendemos dados. A equipe da plataforma (Super Admin) <strong>não</strong> tem acesso aos clientes, mensagens, números ou credenciais das empresas: vê apenas metadados da assinatura e contadores (por exemplo, "WhatsApp conectado: sim", "falhas nas últimas 24 h: 2").</p>
+
+    <h2>5. Segurança</h2>
+    <ul>
+      <li>Telefone/e-mail dos clientes guardado cifrado (AES-256-GCM); busca feita por índice cego, sem guardar o contato em claro.</li>
+      <li>Credenciais de integração (WhatsApp, banco) guardadas cifradas, sem rota que as devolva.</li>
+      <li>Dados das empresas e da área administrativa da plataforma em bancos e processos separados.</li>
+      <li>Logs mascaram dados pessoais; ações sensíveis da plataforma exigem senha e código e ficam auditadas.</li>
+      <li>Links de pagamento são aleatórios e guardados apenas cifrados e em forma irreversível.</li>
+    </ul>
+
+    <h2>6. Por quanto tempo guardamos</h2>
+    <ul>
+      <li>Cliente removido pela empresa: 30 dias e depois é anonimizado automaticamente.</li>
+      <li>Cobranças e pagamentos: mantidos por obrigação legal, sem contato do cliente. Prazo: <mark>[DEFINIR COM CONTADOR/JURÍDICO]</mark>.</li>
+      <li>Mensagem agendada: o texto é apagado ao sair, ao ser cancelada ou em até 7 dias após uma falha.</li>
+      <li>Sessões de acesso: até 12 horas (ou 30 dias com "lembrar-me").</li>
+      <li>Logs da aplicação: <mark>[PRAZO NA HOSPEDAGEM]</mark>.</li>
+    </ul>
+
+    <h2>7. Seus direitos</h2>
+    <p>Cliente de uma empresa: peça diretamente à empresa (controladora). Ela pode, pelo painel, exportar, corrigir e anonimizar os seus dados, e desligar as notificações do seu cadastro (os avisos automáticos param). Responder "PARAR" no WhatsApp registra que você não quer mais receber mensagens daquela empresa e interrompe os envios. Usuário de uma empresa ou dúvidas sobre a plataforma: <mark>[E-MAIL DO ENCARREGADO]</mark>.</p>
+
+    <h2>8. Cookies</h2>
+    <p>Usamos apenas um cookie essencial de sessão (para manter você conectado) e a preferência de tema guardada no seu navegador. Não usamos cookies de publicidade nem de rastreamento.</p>
+
+    <h2>9. Incidentes</h2>
+    <p>Em caso de incidente de segurança com risco relevante, comunicaremos a ANPD e os titulares afetados conforme a regulamentação. <mark>[PROCEDIMENTO E PRAZOS A DEFINIR]</mark></p>
+
+    <h2>10. Alterações</h2>
+    <p>Esta política pode mudar; avisaremos pelo painel antes de mudanças relevantes.</p>
   </article>
 </main>
 </body>

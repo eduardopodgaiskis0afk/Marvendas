@@ -6,13 +6,14 @@
   <meta name="robots" content="noindex" />
   <title>Termos de uso · Recarga</title>
   <style>
-    :root { color-scheme: light dark; --fg: #0f1b22; --muted: #4c5b65; --bg: #f6f8f9; --card: #fff; --line: #e2e8ec; --link: #0f766e; }
-    @media (prefers-color-scheme: dark) { :root { --fg: #e8f0f3; --muted: #a4b5be; --bg: #0b1215; --card: #121c21; --line: #26363d; --link: #5eead4; } }
+    :root { color-scheme: light dark; --fg: #0f1b22; --muted: #4c5b65; --bg: #f6f8f9; --card: #fff; --line: #e2e8ec; --link: #0f766e; --mark: #fef3c7; --markfg: #78350f; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #e8f0f3; --muted: #a4b5be; --bg: #0b1215; --card: #121c21; --line: #26363d; --link: #5eead4; --mark: #3b2f12; --markfg: #fde68a; } }
     body { margin: 0; font: 16px/1.6 Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--fg); }
-    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
     article { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
     h1 { font-size: 1.6rem; margin: 0 0 4px; } h2 { font-size: 1.1rem; margin: 28px 0 6px; }
     p, li { color: var(--muted); } a { color: var(--link); }
+    mark { background: var(--mark); color: var(--markfg); padding: 0 4px; border-radius: 4px; }
     .aviso { border: 1px solid var(--line); border-left: 4px solid #b45309; border-radius: 8px; padding: 10px 14px; margin: 16px 0; color: var(--fg); font-size: .92rem; }
   </style>
 </head>
@@ -21,37 +22,63 @@
   <p><a href="/">← Voltar</a></p>
   <article>
     <h1>Termos de uso</h1>
-    <p>Regras para usar o Recarga.</p>
-    <div class="aviso"><strong>Modelo para revisão jurídica.</strong> Este texto é um ponto de partida e não substitui a análise de um advogado. Ele deve ser revisado e completado (razão social, foro, preços, prazos) antes da oferta ao público.</div>
+    <p>Versão preliminar · <mark>[DATA DA VERSÃO]</mark></p>
+    <div class="aviso"><strong>RASCUNHO PARA REVISÃO JURÍDICA.</strong> Este texto descreve o funcionamento real do sistema, mas não foi revisado por advogado e não deve ser oferecido ao público antes dessa revisão. Os trechos <mark>[ENTRE COLCHETES]</mark> precisam ser preenchidos com dados verdadeiros da empresa: nenhum dado institucional foi inventado.</div>
 
-    <h2>1. O serviço</h2>
-    <p>O Recarga é uma ferramenta para organizar clientes, planos, vencimentos e cobranças, e para enviar avisos. O contratante é o único responsável pelos serviços que vende aos seus clientes e pelo conteúdo das mensagens enviadas.</p>
+    <h2>1. Quem somos</h2>
+    <p>O Recarga é oferecido por <mark>[RAZÃO SOCIAL]</mark>, inscrita no CNPJ <mark>[CNPJ]</mark>, com sede em <mark>[ENDEREÇO]</mark> ("nós"). Contato: <mark>[E-MAIL DE CONTATO]</mark>.</p>
 
-    <h2>2. Conta e acesso</h2>
-    <p>Você é responsável por manter a senha em segredo e por quem acessa a sua conta. Avise-nos se suspeitar de uso indevido. Podemos suspender contas usadas para fraude ou para atividades ilícitas.</p>
+    <h2>2. O serviço</h2>
+    <p>O Recarga é uma ferramenta para empresas organizarem clientes, planos, serviços, vencimentos e cobranças, e enviarem avisos de cobrança por WhatsApp. Quem contrata (a "empresa contratante") usa o sistema para cobrar os próprios clientes. A empresa contratante é a única responsável pelos produtos e serviços que vende, pela relação com os seus clientes e pelo conteúdo das mensagens que envia.</p>
 
-    <h2>3. Uso aceitável</h2>
+    <h2>3. Conta, equipe e acesso</h2>
     <ul>
-      <li>Cobrar e avisar apenas pessoas que contrataram o seu serviço.</li>
-      <li>Não enviar mensagens a quem pediu para parar.</li>
-      <li>Vender somente produtos e serviços que você tem direito de comercializar (por exemplo, com licença).</li>
-      <li>Não tentar acessar dados de outras contas nem burlar limites do plano.</li>
+      <li>A empresa contratante é responsável por manter as senhas em segredo, por quem cadastra na equipe (administradores e operadores) e por tudo o que é feito com a sua conta.</li>
+      <li>Avise-nos imediatamente se suspeitar de uso indevido.</li>
+      <li>O acesso depende de assinatura ativa. Sem assinatura ativa, o acesso fica limitado à renovação e nenhuma mensagem é enviada; os dados não são apagados de imediato (veja a <a href="/privacidade.html">Política de privacidade</a>).</li>
     </ul>
 
-    <h2>4. WhatsApp</h2>
-    <p>Serviços de mensagem de terceiros podem bloquear números que enviem mensagens em excesso ou sem autorização. O envio é feito por sua conta e risco; o sistema oferece limites e avisos para reduzir esse risco, mas não pode eliminá-lo.</p>
+    <h2>4. Uso aceitável</h2>
+    <ul>
+      <li>Cobrar e avisar apenas pessoas que contrataram o seu serviço e que autorizaram receber mensagens.</li>
+      <li>Respeitar quem pede para não receber mais mensagens (o sistema reconhece pedidos como "PARAR" e deixa de enviar).</li>
+      <li>Vender somente produtos e serviços que você tem direito de comercializar (por exemplo, com as licenças exigidas).</li>
+      <li>Não enviar propaganda não solicitada, conteúdo ilícito, enganoso ou ofensivo.</li>
+      <li>Não tentar acessar dados de outras contas, burlar limites, guardas de envio ou bloqueios.</li>
+    </ul>
 
-    <h2>5. Pagamentos</h2>
-    <p>Os pagamentos dos seus clientes são processados pelo banco ou instituição de pagamento que você configurar. O Recarga não guarda dinheiro nem dados de cartão.</p>
+    <h2>5. WhatsApp</h2>
+    <p>O envio de mensagens pode usar a API oficial da Meta ou uma conexão alternativa por QR Code, que <strong>não é oficial</strong>. As diferenças, riscos e responsabilidades estão no <a href="/aviso-whatsapp.html">Aviso sobre a integração com o WhatsApp</a>, que faz parte destes termos. Em resumo:</p>
+    <ul>
+      <li>O WhatsApp pode restringir, desconectar ou bloquear números, inclusive por mau uso. Não há garantia de que a sua conta permanecerá conectada ou sem restrições.</li>
+      <li>O sistema aplica limites, intervalos entre envios, janela de horário e respeito a quem pede para sair, o que reduz o risco, mas não o elimina.</li>
+      <li>Você pode desligar e desconectar o WhatsApp a qualquer momento pelo botão de emergência.</li>
+      <li>Podemos <strong>bloquear o WhatsApp de uma conta</strong> ou <strong>pausar os envios de todas as contas</strong> em caso de abuso, denúncia, risco à plataforma ou instabilidade, com o motivo informado no painel. Essas ações ficam registradas.</li>
+    </ul>
 
-    <h2>6. Planos e cancelamento</h2>
-    <p>O acesso ao sistema depende de assinatura ativa. Ao encerrar ou vencer a assinatura, o acesso é limitado e nenhum dado é apagado de imediato; veja a <a href="/privacidade.html">Política de privacidade</a> para os prazos.</p>
+    <h2>6. Pagamentos dos seus clientes</h2>
+    <p>Os seus clientes pagam diretamente a você: pela sua chave Pix (modo manual) ou por Pix gerado na hora pelo banco que você configurar (modo automático, quando disponível). O Recarga não recebe, guarda nem repassa dinheiro, e não coleta dados de cartão. No modo manual, a confirmação do pagamento é feita por você. A página de pagamento que o seu cliente abre mostra apenas o necessário para pagar.</p>
 
-    <h2>7. Responsabilidade</h2>
-    <p>Empregamos medidas técnicas de segurança, mas nenhum sistema é totalmente livre de falhas. A responsabilidade do Recarga é limitada ao valor pago pelo serviço no período, na extensão permitida em lei.</p>
+    <h2>7. Assinatura, preços e cancelamento</h2>
+    <p>Planos, preços, forma de cobrança e reajustes: <mark>[DESCREVER PLANOS E PREÇOS DO SISTEMA]</mark>. Cancelamento e prazos: <mark>[DESCREVER REGRAS DE CANCELAMENTO, REEMBOLSO E ARREPENDIMENTO, SE APLICÁVEL]</mark>.</p>
 
-    <h2>8. Alterações</h2>
-    <p>Estes termos podem mudar; avisaremos pelo painel antes de mudanças relevantes.</p>
+    <h2>8. Dados pessoais</h2>
+    <p>Nos dados dos seus clientes, você é o <strong>controlador</strong> e nós atuamos como <strong>operador</strong>, tratando-os apenas para prestar o serviço. Detalhes na <a href="/privacidade.html">Política de privacidade</a>. Você deve ter base legal para tratar os dados dos seus clientes e atender aos pedidos deles (acesso, correção, exportação, anonimização), usando as ferramentas do painel.</p>
+
+    <h2>9. Disponibilidade e segurança</h2>
+    <p>Empregamos medidas técnicas de segurança (como cifragem do contato dos clientes, isolamento entre contas, registros de auditoria e confirmação de identidade para ações sensíveis), mas nenhum sistema é totalmente livre de falhas, interrupções ou dependências de terceiros (WhatsApp, bancos, hospedagem). Não garantimos funcionamento ininterrupto.</p>
+
+    <h2>10. Responsabilidade</h2>
+    <p><mark>[CLÁUSULA DE LIMITAÇÃO DE RESPONSABILIDADE A SER REDIGIDA PELO JURÍDICO, OBSERVADO O CÓDIGO DE DEFESA DO CONSUMIDOR QUANDO APLICÁVEL]</mark></p>
+
+    <h2>11. Suspensão e encerramento</h2>
+    <p>Podemos suspender contas usadas para fraude, atividade ilícita, envio abusivo de mensagens ou que coloquem em risco a plataforma ou terceiros. <mark>[PRAZOS E PROCEDIMENTO DE AVISO]</mark></p>
+
+    <h2>12. Alterações</h2>
+    <p>Estes termos podem mudar. Avisaremos pelo painel antes de mudanças relevantes.</p>
+
+    <h2>13. Lei e foro</h2>
+    <p>Lei brasileira. Foro: <mark>[COMARCA]</mark>, ressalvadas as regras de proteção ao consumidor quando aplicáveis.</p>
   </article>
 </main>
 </body>
