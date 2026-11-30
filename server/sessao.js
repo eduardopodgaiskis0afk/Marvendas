@@ -85,7 +85,13 @@ export function criarSessoes(db, { producao = false, origens = [], relogio = () 
   // fora da lista permitida é recusada (além do SameSite=Lax do cookie).
   function verificarOrigem(req, res, next) {
     const origem = req.headers.origin;
-    if (!METODOS_SEGUROS.has(req.method) && origem && !origens.includes(origem)) {
+    if (METODOS_SEGUROS.has(req.method)) return next();
+    if (origem && !origens.includes(origem)) {
+      return res.status(403).json({ erro: 'Origem não permitida.' });
+    }
+    // Navegadores sempre mandam Origin em requisição que muda dados. Sem Origin MAS com cookie de sessão não é um
+    // navegador legítimo do app: recusa (não depender só do SameSite). Webhooks e chamadas de servidor não têm cookie.
+    if (!origem && lerCookie(req, NOME_COOKIE)) {
       return res.status(403).json({ erro: 'Origem não permitida.' });
     }
     return next();

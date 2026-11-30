@@ -133,6 +133,18 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
 
   montarRotasLote(router, { db, cripto, relogio, validarCliente, listar, inserir, excluir, aoMudarClientes });
 
+  // Antes de cadastrar: este contato já é de um cliente desta empresa? (só pelo telefone/e-mail normalizado, nunca pelo nome). A tela
+  // pergunta se o novo serviço deve ser vinculado ao cadastro existente. O contato vai no corpo (nunca na URL) e nada é gravado.
+  const servicosVivosDe = db.prepare("SELECT COUNT(*) AS n FROM contratacoes WHERE cliente_id = ? AND status IN ('ATIVA', 'AGENDADA')");
+  router.post('/verificar-contato', exigirPermissao('clientes:escrever'), (req, res) => {
+    const c = normalizarContato(req.body?.contato);
+    if (c.erro) return res.status(400).json({ erro: c.erro });
+    if (c.valor === null) return res.json({ existentes: [] });
+    const { contatoHash } = protegerContato(cripto, c.valor, req.usuario.contaId);
+    const achados = contatoHash ? mesmoContato.all(req.usuario.contaId, contatoHash) : [];
+    return res.json({ existentes: achados.map((d) => ({ id: d.id, nome: d.nome, servicos: servicosVivosDe.get(d.id).n })) });
+  });
+
   router.post('/', exigirPermissao('clientes:escrever'), (req, res) => {
     const { dados, erro } = validarCliente(req.body);
     if (erro) return res.status(400).json({ erro });
@@ -266,6 +278,7 @@ export function rotasClientes(db, sessoes, { relogio = () => new Date(), cripto,
   router.delete('/:id', exigirPermissao('clientes:excluir'), (req, res) => {
     const info = excluir.run(req.clienteId, req.usuario.contaId);
     if (info.changes === 0) return res.status(404).json({ erro: 'Cliente não encontrado.' });
+    logger?.info('cliente_removido', { usuario: req.usuario.id, conta: req.usuario.contaId, clienteId: req.clienteId }); // só ids: sem nome nem contato
     aoMudarClientes(req.usuario.contaId);
     return res.status(204).end();
   });

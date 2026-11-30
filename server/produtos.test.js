@@ -18,7 +18,7 @@ async function subir() {
     const chamar = async (metodo, caminho, corpo) => {
       const resp = await fetch(base + caminho, {
         method: metodo,
-        headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }) },
+        headers: { 'Content-Type': 'application/json', Origin: ORIGEM, ...(cookie && { Cookie: cookie }) },
         body: corpo === undefined ? undefined : JSON.stringify(corpo),
       });
       const set = resp.headers.get('set-cookie');

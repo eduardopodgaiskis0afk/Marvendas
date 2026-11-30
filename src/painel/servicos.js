@@ -279,6 +279,7 @@ export function descreverHistorico(h) {
     return { titulo: 'Serviço criado', detalhe: partes.join(' · ') };
   }
   if (ACOES_HISTORICO[h.acao]) return { titulo: ACOES_HISTORICO[h.acao], detalhe: h.motivo ? `Motivo: ${h.motivo}` : '' };
+  if (h.acao === 'COBRANCA_GERADA' && h.campo === 'cobranca_agrupada') return { titulo: 'Cobrança agrupada', detalhe: `Incluído na cobrança agrupada nº ${h.depois}. O valor e o vencimento deste serviço continuam os dele.` };
   if (h.acao === 'COBRANCA_SUBSTITUIDA') return { titulo: 'Cobrança substituída', detalhe: `A cobrança nº ${h.antes} foi trocada pela nº ${h.depois}${fim}` };
   const cob = /^cobranca:\d+:(.+)$/.exec(h.campo ?? '');
   if (cob) {

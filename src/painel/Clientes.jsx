@@ -10,10 +10,12 @@ import Modal from '../ui/Modal.jsx';
 import { useToast } from '../ui/toast.js';
 import { clienteDaApi } from './adaptadores.js';
 import ImportarClientes from './ImportarClientes.jsx';
-import { avisarNotificacoes } from './notificacoes-evento.js';
 import EnviarMensagem from './EnviarMensagem.jsx';
 import Servicos from './Servicos.jsx';
 import FichaCliente from './FichaCliente.jsx';
+import RemoverCliente from './RemoverCliente.jsx';
+import { corpoDeVinculo, hojeLocal, rotuloQuantidade, statusGeral } from './clientes-servicos.js';
+import { rotuloStatusCliente } from './ficha.js';
 
 const validarEmail = (valor) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
 // Quantos dias antes do vencimento o cliente conta como "vencendo"
@@ -45,9 +47,9 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   const [loteExcluir, setLoteExcluir] = useState(null); // { ids, limpar }
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
-  const [renovandoId, setRenovandoId] = useState(null);
-  const renovandoRef = useRef(false); // trava síncrona: o 2º clique de um duplo clique nem é enviado
-  const [detalhe, setDetalhe] = useState(null);
+  const [vinculo, setVinculo] = useState(null); // { existentes: [{ id, nome, servicos }], escolhido } — o contato digitado já é de um cliente desta empresa
+  const [vinculando, setVinculando] = useState(false);
+  const travaSalvar = useRef(false); // trava síncrona: o 2º clique de um duplo clique nem é enviado
   const [excluir, setExcluir] = useState(null);
   const [excluindo, setExcluindo] = useState(false);
   const [mensagemPara, setMensagemPara] = useState(null); // cliente que vai receber uma mensagem manual
@@ -58,7 +60,6 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
 
   useEffect(() => { chamarApi('/api/conta').then(({ ok, dados }) => { if (ok) setUso(dados.uso); }); }, [clientes.length]);
 
-  const planoDe = (c) => produtos.find((p) => p.id === c.produtoId);
   const vencendo = (c) => c.diasEfetivos !== null && c.diasEfetivos <= DIAS_ALERTA;
   const totalVencendo = clientes.filter(vencendo).length;
   const totalRenovados = clientes.filter((c) => c.renovadoEm).length;
@@ -72,9 +73,9 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   const planoEscolhido = produtos.find((p) => p.id === produtoId);
   const limiteDoPlano = planoEscolhido?.limiteTelas ?? null;
 
-  const salvar = async (evento) => {
-    evento.preventDefault();
-    if (salvando) return;
+  const salvar = async (evento, { jaConfirmouContato = false } = {}) => {
+    evento?.preventDefault?.();
+    if (salvando || travaSalvar.current) return;
     if (!nome.trim()) return setErro('Informe o nome do cliente.');
     if (contato.trim().includes('@') && !validarEmail(contato.trim())) return setErro('Informe um e-mail válido ou um número de telefone.');
     if (!produtoId) return setErro('Selecione um plano.');
@@ -82,8 +83,18 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
     if (nTelas !== null && (!Number.isInteger(nTelas) || nTelas < 1 || nTelas > 99)) return setErro('O número de telas deve ficar entre 1 e 99.');
     if (nTelas !== null && limiteDoPlano !== null && nTelas > limiteDoPlano) return setErro(`O plano ${planoEscolhido.nome} permite até ${limiteDoPlano} ${limiteDoPlano === 1 ? 'tela' : 'telas'}.`); // o servidor confere de novo
 
+    travaSalvar.current = true;
     setSalvando(true);
     setErro('');
+    // Cliente NOVO com contato que já é de um cliente desta empresa: pergunta antes de salvar (nada é gravado ainda)
+    if (!editandoId && !jaConfirmouContato && contato.trim()) {
+      const v = await chamarApi('/api/clientes/verificar-contato', { metodo: 'POST', corpo: { contato: contato.trim() } });
+      if (v.ok && v.dados.existentes.length > 0) {
+        travaSalvar.current = false;
+        setSalvando(false);
+        return setVinculo({ existentes: v.dados.existentes, escolhido: v.dados.existentes[0].id });
+      }
+    }
     // O servidor normaliza o telefone e calcula o vencimento; aqui só vai o que foi digitado
     const { ok, dados } = await chamarApi(editandoId ? `/api/clientes/${editandoId}` : '/api/clientes', {
       metodo: editandoId ? 'PUT' : 'POST',
@@ -92,12 +103,31 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
         ...(vencimento && { vencimento }),
       },
     });
+    travaSalvar.current = false;
     setSalvando(false);
     if (!ok) return setErro(dados?.erro || 'Não foi possível salvar o cliente.');
     const salvo = clienteDaApi(dados);
     definirClientes((atual) => (editandoId ? atual.map((c) => (c.id === salvo.id ? salvo : c)) : [salvo, ...atual]));
     avisar(editandoId ? 'Cliente atualizado.' : 'Cliente cadastrado.', 'sucesso');
-    if (!editandoId && Array.isArray(dados.possiveisDuplicados) && dados.possiveisDuplicados.length > 0) setDuplicado({ nome: salvo.nome, existentes: dados.possiveisDuplicados });
+    if (!editandoId && !jaConfirmouContato && Array.isArray(dados.possiveisDuplicados) && dados.possiveisDuplicados.length > 0) setDuplicado({ nome: salvo.nome, existentes: dados.possiveisDuplicados });
+    return fecharForm();
+  };
+
+  // Vincula o plano escolhido, como NOVO SERVIÇO, ao cliente que já existe: nenhum cliente novo, serviços anteriores intactos.
+  const vincular = async () => {
+    if (vinculando) return;
+    const alvo = vinculo.existentes.find((e) => e.id === vinculo.escolhido);
+    const plano = produtos.find((p) => p.id === produtoId);
+    const { corpo, erro: erroCorpo } = corpoDeVinculo(plano, hojeLocal(), vencimento);
+    if (erroCorpo) return setVinculo((v) => ({ ...v, erro: erroCorpo }));
+    setVinculando(true);
+    const { ok, dados } = await chamarApi(`/api/clientes/${alvo.id}/contratacoes`, { metodo: 'POST', corpo });
+    setVinculando(false);
+    if (!ok) return setVinculo((v) => ({ ...v, erro: dados?.erro || 'Não foi possível vincular o serviço.' }));
+    const lista = await chamarApi('/api/clientes');
+    if (lista.ok) definirClientes(lista.dados.map(clienteDaApi));
+    avisar(`Serviço ${dados.nomeServico} vinculado ao cliente ${alvo.nome}.`, 'sucesso');
+    setVinculo(null);
     return fecharForm();
   };
 
@@ -110,25 +140,6 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
       avisar('Cliente removido.', 'sucesso');
     } else avisar(dados?.erro || 'Não foi possível remover o cliente.', 'erro');
     setExcluir(null);
-  };
-
-  // O servidor decide a nova data. Vai o vencimento que o usuário está vendo: se já mudou (duplo clique, outra aba),
-  // o servidor não renova de novo e devolve o estado atual (409).
-  const renovar = async (cliente) => {
-    if (renovandoRef.current) return;
-    renovandoRef.current = true;
-    setRenovandoId(cliente.id);
-    const { ok, status, dados } = await chamarApi(`/api/clientes/${cliente.id}/renovar`, { metodo: 'POST', corpo: { vencimentoAtual: cliente.dataVencimento } });
-    renovandoRef.current = false;
-    setRenovandoId(null);
-    const atualizado = ok ? dados : status === 409 ? dados?.cliente : null;
-    if (atualizado) {
-      const novo = clienteDaApi(atualizado);
-      definirClientes((atual) => atual.map((c) => (c.id === novo.id ? novo : c)));
-    }
-    if (ok) avisarNotificacoes();
-    if (ok) avisar(`Cliente renovado até ${formatarData(clienteDaApi(dados).dataVencimento)}.`, 'sucesso');
-    else avisar(dados?.erro || 'Não foi possível renovar o cliente.', 'erro');
   };
 
   const exportarCsv = async () => {
@@ -164,10 +175,9 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
   const colunas = [
     { id: 'nome', rotulo: 'Cliente', valor: (c) => c.nome, render: (c) => <button type="button" onClick={() => setFicha(c)} aria-haspopup="dialog" title="Abrir a ficha do cliente" className="rounded text-left font-medium text-fg hover:text-primary-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{c.nome}</button> },
     { id: 'contato', rotulo: 'WhatsApp / contato', valor: (c) => formatarContato(c.contato), render: (c) => formatarContato(c.contato) || <span className="text-fg-subtle">—</span> },
-    { id: 'plano', rotulo: 'Plano', valor: (c) => planoDe(c)?.nome, render: (c) => planoDe(c)?.nome ?? <span className="text-fg-subtle">Plano removido</span> },
-    { id: 'valor', rotulo: 'Valor', valor: (c) => planoDe(c)?.valor, render: (c) => (planoDe(c) ? formatarReais(Math.round(planoDe(c).valor * 100)) : '—'), alinhar: 'right' },
-    { id: 'servicos', rotulo: 'Serviços', valor: (c) => c.servicosAtivos, render: (c) => c.servicosAtivos, alinhar: 'right' },
-    { id: 'vencimento', rotulo: 'Vencimento', valor: (c) => c.dataVencimentoEfetivo, render: (c) => (c.servicosAtivos === 0 ? <Selo tom="alerta">Sem serviço ativo</Selo> : <div className="flex flex-wrap items-center gap-2"><span>{c.dataVencimentoEfetivo ? formatarData(c.dataVencimentoEfetivo) : '—'}</span><SeloVencimento dias={c.diasEfetivos} /></div>) },
+    { id: 'servicos', rotulo: 'Serviços', valor: (c) => c.servicosAtivos, render: (c) => <button type="button" onClick={() => setServicosDe(c)} aria-label={`Ver os serviços de ${c.nome}: ${rotuloQuantidade(c.servicosAtivos)}`} title="Ver e gerenciar os serviços deste cliente" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Selo tom={c.servicosAtivos === 0 ? 'alerta' : 'primario'}>{rotuloQuantidade(c.servicosAtivos)}</Selo></button> },
+    { id: 'situacao', rotulo: 'Situação', valor: (c) => statusGeral(c), render: (c) => { const st = rotuloStatusCliente(statusGeral(c)); return <Selo tom={st.tom}>{st.texto}</Selo>; } },
+    { id: 'vencimento', rotulo: 'Próximo vencimento', valor: (c) => c.dataVencimentoEfetivo, render: (c) => (c.servicosAtivos === 0 ? <span className="text-fg-subtle">—</span> : <div className="flex flex-wrap items-center gap-2"><span>{c.dataVencimentoEfetivo ? formatarData(c.dataVencimentoEfetivo) : '—'}</span><SeloVencimento dias={c.diasEfetivos} /></div>) },
     { id: 'notificacoes', rotulo: 'Notificações', valor: (c) => (c.notificacoes ? 'Sim' : 'Não'), render: (c) => (c.notificacoes ? <Selo tom="sucesso">Sim</Selo> : <Selo tom="alerta"><BellOff className="mr-1 inline h-3 w-3" aria-hidden="true" />Não</Selo>) },
     { id: 'telas', rotulo: 'Telas', valor: (c) => c.telas ?? 0, render: (c) => c.telas ?? <span className="text-fg-subtle">—</span>, alinhar: 'right', oculta: true },
     { id: 'notas', rotulo: 'Notas', valor: (c) => c.notas, render: (c) => (c.notas ? <span className="block max-w-48 truncate" title={c.notas}>{c.notas}</span> : <span className="text-fg-subtle">—</span>), oculta: true },
@@ -198,7 +208,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
         colunas={colunas} linhas={linhas} chave={(c) => c.id} erro={erroCarga} descricao="Lista de clientes" prefsId="clientes"
         selecionavel={podeEscrever}
         lote={(ids, limpar) => <Botao variante="perigo" onClick={() => setLoteExcluir({ ids, limpar })}><Trash2 className="h-4 w-4" aria-hidden="true" />Excluir selecionados</Botao>}
-        textoBusca={(c) => `${c.nome} ${formatarContato(c.contato)} ${planoDe(c)?.nome ?? ''}`}
+        textoBusca={(c) => `${c.nome} ${formatarContato(c.contato)}`}
         barra={(
           <div role="tablist" aria-label="Filtro de clientes" className="inline-flex rounded-lg border border-line bg-surface p-0.5">
             {FILTROS.map((f) => (
@@ -216,10 +226,9 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
         }}
         acoes={(c) => (
           <>
-            <Botao variante="fantasma" aria-label={`Ver detalhes de ${c.nome}`} title="Detalhes" onClick={() => setDetalhe(c)}><Eye className="h-4 w-4" aria-hidden="true" /></Botao>
+            <Botao variante="fantasma" aria-label={`Ver detalhes de ${c.nome}`} title="Detalhes e serviços do cliente" onClick={() => setFicha(c)}><Eye className="h-4 w-4" aria-hidden="true" /></Botao>
             {podeEscrever && <Botao variante="fantasma" aria-label={`Enviar mensagem para ${c.nome}`} title="Enviar mensagem" onClick={() => setMensagemPara(c)}><MessageSquare className="h-4 w-4" aria-hidden="true" /></Botao>}
             <Botao variante="fantasma" aria-label={`Serviços de ${c.nome}`} title="Serviços" onClick={() => setServicosDe(c)}><Layers className="h-4 w-4" aria-hidden="true" /></Botao>
-            <Botao variante="neutro" carregando={renovandoId === c.id} disabled={renovandoId !== null || c.dataVencimento === null} onClick={() => renovar(c)} title="Renovar o plano do cadastro pelo período dele"><RefreshCw className="h-4 w-4" aria-hidden="true" /><span className="hidden xl:inline">Renovar</span></Botao>
             {podeEscrever && <Botao variante="fantasma" aria-label={`Editar ${c.nome}`} title="Editar" onClick={() => abrirEdicao(c)}><Pencil className="h-4 w-4" aria-hidden="true" /></Botao>}
             {podeEscrever && <Botao variante="fantasma" aria-label={`Remover ${c.nome}`} title="Remover" onClick={() => setExcluir(c)}><Trash2 className="h-4 w-4" aria-hidden="true" /></Botao>}
           </>
@@ -259,22 +268,33 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
 
       {ficha && <FichaCliente cliente={ficha} podeEnviar={podeEscrever} aoFechar={() => setFicha(null)} aoGerenciarServicos={() => { setServicosDe(ficha); setFicha(null); }} />}
 
-      {detalhe && (
-        <Modal titulo="Detalhes do cliente" aoFechar={() => setDetalhe(null)} rodape={<Botao variante="neutro" onClick={() => setDetalhe(null)}>Fechar</Botao>}>
-          <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-            {[
-              ['Cliente', detalhe.nome], ['Contato', formatarContato(detalhe.contato) || '—'], ['Plano', planoDe(detalhe)?.nome ?? 'Plano removido'],
-              ['Valor', planoDe(detalhe) ? formatarReais(Math.round(planoDe(detalhe).valor * 100)) : '—'],
-              ['Vencimento', detalhe.dataVencimento ? formatarData(detalhe.dataVencimento) : 'Sem vencimento'],
-              ['Notificações', detalhe.notificacoes ? 'Ativas' : 'Desligadas'], ['Telas', detalhe.telas ?? '—'], ['Notas', detalhe.notas || '—'],
-              ['Última renovação', detalhe.renovadoEm ? new Date(detalhe.renovadoEm).toLocaleDateString('pt-BR') : 'Nunca renovado'],
-              ['Cadastrado em', detalhe.criadoEm && !Number.isNaN(new Date(detalhe.criadoEm).getTime()) ? new Date(detalhe.criadoEm).toLocaleDateString('pt-BR') : '—'],
-            ].map(([rotulo, valor]) => <div key={rotulo}><dt className="text-fg-subtle">{rotulo}</dt><dd className="mt-0.5 font-medium text-fg">{valor}</dd></div>)}
-          </dl>
+      {mensagemPara && <EnviarMensagem cliente={mensagemPara} aoFechar={() => setMensagemPara(null)} aoEnviado={() => setMensagemPara(null)} />}
+      {vinculo && (
+        <Modal titulo="Este cliente já está cadastrado" aoFechar={() => setVinculo(null)} largura="max-w-md"
+          rodape={(
+            <>
+              <Botao variante="neutro" onClick={() => setVinculo(null)} data-foco-inicial disabled={vinculando}>Cancelar</Botao>
+              <Botao variante="neutro" disabled={vinculando} onClick={() => { setVinculo(null); salvar(null, { jaConfirmouContato: true }); }}>Cadastrar como outro cliente</Botao>
+              <Botao carregando={vinculando} disabled={vinculando} onClick={vincular}>Vincular serviço ao cliente existente</Botao>
+            </>
+          )}>
+          <div className="space-y-3 text-sm text-fg-muted">
+            {vinculo.existentes.length === 1
+              ? <p>O cliente <strong className="text-fg">{vinculo.existentes[0].nome}</strong> já possui cadastro com este contato ({rotuloQuantidade(vinculo.existentes[0].servicos)}). Você deseja vincular este novo serviço ao cadastro existente?</p>
+              : (
+                <fieldset>
+                  <legend className="mb-2">Mais de um cadastro tem este contato. Escolha em qual vincular o novo serviço:</legend>
+                  {vinculo.existentes.map((e) => (
+                    <label key={e.id} className="flex items-center gap-2 py-1 text-fg"><input type="radio" name="vinculo-alvo" checked={vinculo.escolhido === e.id} onChange={() => setVinculo((v) => ({ ...v, escolhido: e.id }))} className="h-4 w-4 accent-[rgb(var(--primary))]" />{e.nome} <span className="text-fg-muted">({rotuloQuantidade(e.servicos)})</span></label>
+                  ))}
+                </fieldset>
+              )}
+            <p>Ao vincular, nenhum cliente novo é criado: o serviço do plano <strong className="text-fg">{produtos.find((p) => p.id === produtoId)?.nome}</strong> é adicionado ao cadastro existente, e os serviços, valores, vencimentos e histórico anteriores continuam como estão.</p>
+            <p>Se for outra pessoa que usa o mesmo número, escolha <em>Cadastrar como outro cliente</em>. Em <em>Cancelar</em> nada é salvo e você volta ao formulário.</p>
+            {vinculo.erro && <Aviso tom="erro">{vinculo.erro}</Aviso>}
+          </div>
         </Modal>
       )}
-
-      {mensagemPara && <EnviarMensagem cliente={mensagemPara} aoFechar={() => setMensagemPara(null)} aoEnviado={() => setMensagemPara(null)} />}
       {duplicado && (
         <Modal titulo="Já existe cliente com este contato" aoFechar={() => setDuplicado(null)} largura="max-w-md"
           rodape={(
@@ -291,7 +311,7 @@ export default function Clientes({ clientes, definirClientes, produtos, erroCarg
       )}
       {importando && <ImportarClientes aoFechar={() => setImportando(false)} aoImportar={depoisDeImportar} />}
       {loteExcluir && <Confirmar titulo="Excluir selecionados" perigo rotuloConfirmar="Excluir" carregando={excluindo} aoCancelar={() => setLoteExcluir(null)} aoConfirmar={removerLote} texto={`Remover ${loteExcluir.ids.length} cliente${loteExcluir.ids.length === 1 ? '' : 's'}? Os dados ficam retidos por 30 dias e depois são anonimizados.`} />}
-      {excluir && <Confirmar titulo="Remover cliente" perigo rotuloConfirmar="Remover" carregando={excluindo} aoCancelar={() => setExcluir(null)} aoConfirmar={remover} texto={`Remover ${excluir.nome}? Os dados ficam retidos por 30 dias e depois são anonimizados, conforme a política de privacidade.`} />}
+      {excluir && <RemoverCliente cliente={excluir} carregando={excluindo} aoCancelar={() => setExcluir(null)} aoConfirmar={remover} />}
     </Pagina>
   );
 }

@@ -17,7 +17,7 @@ async function subir({ producao = false } = {}) {
   async function chamar(metodo, caminho, corpo, cabecalhos = {}) {
     const resp = await fetch(base + caminho, {
       method: metodo,
-      headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }), ...cabecalhos },
+      headers: { 'Content-Type': 'application/json', Origin: ORIGEM, ...(cookie && { Cookie: cookie }), ...cabecalhos },
       body: corpo ? JSON.stringify(corpo) : undefined,
     });
     const setCookie = resp.headers.get('set-cookie');
@@ -169,7 +169,7 @@ test('cookie com percentual malformado ou lixo → 401 (nunca 500) e nenhum erro
         const r = await fetch(base + rota, { headers: { Cookie: cookie } });
         assert.equal(r.status, 401, `${rota} com Cookie: ${cookie.slice(0, 20)}`);
       }
-      const r = await fetch(base + '/api/logout', { method: 'POST', headers: { Cookie: cookie } });
+      const r = await fetch(base + '/api/logout', { method: 'POST', headers: { Origin: ORIGEM, Cookie: cookie } });
       assert.equal(r.status, 204, `logout com Cookie: ${cookie.slice(0, 20)}`); // logout é idempotente e não explode
     }
     assert.equal(erros.length, 0);

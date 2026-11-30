@@ -92,6 +92,10 @@ const POLITICA = {
   'POST /api/cobrancas/:id/link': 'financeiro:ler',
   'POST /api/cobrancas/:id/pagar': 'clientes:renovar',
   'POST /api/clientes/:id/mensagens/agendar': 'mensagens:enviar',
+  'GET /api/clientes/:id/cobranca-agrupada/servicos': 'mensagens:enviar',
+  'POST /api/clientes/:id/cobranca-agrupada/previa': 'mensagens:enviar',
+  'POST /api/clientes/:id/cobranca-agrupada': 'mensagens:enviar',
+  'GET /api/clientes/:id/cobrancas-agrupadas': 'mensagens:enviar',
   'GET /api/mensagens': 'mensagens:enviar',
   'GET /api/estado': 'config:gerenciar',
   'POST /api/mensagens/:id/reprocessar': 'mensagens:enviar',
@@ -122,6 +126,7 @@ const POLITICA = {
   'GET /api/contratacoes/:id/cobrancas': 'financeiro:ler',
   'GET /api/clientes/csv': 'clientes:exportar',
   'POST /api/clientes/importar': 'clientes:escrever',
+  'POST /api/clientes/verificar-contato': 'clientes:escrever',
   'POST /api/clientes/excluir-lote': 'clientes:excluir',
 
   'POST /api/ponte/entrar': 'bilhete', // autenticada pelo bilhete assinado (lib/ponte.js), não por sessão

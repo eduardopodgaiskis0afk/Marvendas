@@ -32,7 +32,7 @@ export async function subir(relogio, opcoes = {}) {
     return async (metodo, caminho, corpo, tipo) => {
       const resp = await fetch(base + caminho, {
         method: metodo,
-        headers: { 'Content-Type': tipo ?? 'application/json', ...(cookie && { Cookie: cookie }) },
+        headers: { 'Content-Type': tipo ?? 'application/json', Origin: ORIGEM, ...(cookie && { Cookie: cookie }) },
         body: corpo === undefined ? undefined : (Buffer.isBuffer(corpo) ? corpo : JSON.stringify(corpo)),
       });
       const set = resp.headers.get('set-cookie');

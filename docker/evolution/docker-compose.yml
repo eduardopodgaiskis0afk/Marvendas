@@ -9,7 +9,9 @@ name: gestor-evolution
 
 services:
   api:
-    image: evoapicloud/evolution-api:latest
+    # Para travar a versão (recomendado), defina EVOLUTION_IMAGE no ./.env com uma tag ou digest já testado
+    # (ex.: EVOLUTION_IMAGE=evoapicloud/evolution-api:<versao>). Sem isso, usa a mais recente.
+    image: ${EVOLUTION_IMAGE:-evoapicloud/evolution-api:latest}
     restart: "no"
     depends_on:
       - redis

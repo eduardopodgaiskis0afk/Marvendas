@@ -19,6 +19,7 @@ import { rotasNotificacoes } from './routes/notificacoes.js';
 import { rotasCobrancas } from './routes/cobrancas.js';
 import { rotasWhatsapp } from './routes/whatsapp.js';
 import { rotasMensagens } from './routes/mensagens.js';
+import { rotasCobrancaAgrupada } from './routes/cobranca-agrupada.js';
 import { rotasAutomacao } from './routes/automacao.js';
 import { rotasConvite } from './routes/convite.js';
 import { rotasCheckout } from './routes/checkout.js';
@@ -264,6 +265,7 @@ export function criarApp({
   app.use('/api/estado', rotasEstado(db, sessoes, { provedores, cofre, bloqueio: (dono) => bloqueioDaConta(plataforma, dono), automaticoDisponivel: bancoEmpresa !== null, relogio }));
   app.use('/api/mensagens', rotasHistoricoMensagens(db, sessoes, { limitadores, relogio }));
   app.use('/api', rotasMensagens(db, sessoes, { provedores, cripto, limitadores, relogio, appUrl }));
+  app.use('/api', rotasCobrancaAgrupada(db, sessoes, { limitadores, relogio }));
   app.use('/api/cobrancas', rotasCobrancas(db, sessoes, { cripto, appUrl, relogio }));
   app.use('/api/notificacoes', rotasNotificacoes(db, sessoes, { relogio }));
   app.use('/api/config', rotasConfig(db, sessoes, { cofre, appUrl, limitadores, automaticoDisponivel: bancoEmpresa !== null }));
