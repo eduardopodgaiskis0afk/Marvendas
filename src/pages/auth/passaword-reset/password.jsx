@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
-import { KeyRound, Mail, MailCheck, ArrowLeft, Loader2 } from 'lucide-react';
+import { Mail, MailCheck, ArrowLeft, Loader2 } from 'lucide-react';
 import Header from '../../../components/Header/Header.jsx';
 import Footer from '../../../components/Footer/Footer.jsx';
 import { chamarApi } from '../../../api.js';
+import logoLm7 from '../../../assets/images/logo.png';
+import '../Login/PaginaLogin.css'; // mesmo visual da tela de login
 
 // O servidor só envia 1 e-mail a cada 2 minutos por conta (anti-bombardeio); a espera da tela acompanha isso
 const ESPERA_REENVIO = 120; // segundos
@@ -60,25 +62,22 @@ export default function PaginaRecuperarSenha() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-bg">
+    <div className="login-lm7 min-h-screen w-full flex flex-col bg-bg">
       <Header
         textoPrefixo="Lembrou a senha? "
         textoAcao="Entrar"
         aoClicarAcao={voltarParaLogin}
       />
 
-      <main className="flex flex-1 items-center justify-center px-6 py-16">
-        <div className="w-full max-w-sm">
-          <div className="relative mx-auto mb-8 flex h-16 w-16 items-center justify-center">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-30 animate-ping motion-reduce:animate-none"></span>
-            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-primary">
-              {enviado ? (
-                <MailCheck className="h-6 w-6 text-primary-fg" />
-              ) : (
-                <KeyRound className="h-6 w-6 text-fg" />
-              )}
-            </span>
-          </div>
+      <main className="flex flex-1 items-center justify-center px-6 py-10 sm:py-16">
+        <div className="login-card w-full max-w-md">
+          {/* Brilhos animados nas bordas do card */}
+          <span className="login-glow login-glow--top" aria-hidden="true"></span>
+          <span className="login-glow login-glow--bottom" aria-hidden="true"></span>
+          <span className="login-glow login-glow--left" aria-hidden="true"></span>
+          <span className="login-glow login-glow--right" aria-hidden="true"></span>
+
+          <img src={logoLm7} alt="LM7" className="mx-auto mb-4 h-auto w-44 sm:w-52" draggable="false" />
 
           {!enviado ? (
             <>
@@ -130,6 +129,9 @@ export default function PaginaRecuperarSenha() {
             </>
           ) : (
             <>
+              <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-cyan-400/15 ring-1 ring-cyan-400/40">
+                <MailCheck className="h-6 w-6 text-cyan-300" />
+              </span>
               <h2 className="font-semibold tracking-tight text-3xl text-fg text-center">Verifique seu e-mail</h2>
               <p className="mt-2 text-fg-muted text-sm text-center">
                 Se existir uma conta com <span className="text-fg">{email.trim()}</span>,
@@ -141,7 +143,7 @@ export default function PaginaRecuperarSenha() {
                   type="button"
                   onClick={enviarLink}
                   disabled={espera > 0 || carregando}
-                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface py-2.5 text-sm font-medium text-fg hover:border-primary focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-cyan-400/50 bg-white/5 py-2.5 text-sm font-medium text-fg hover:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
                 >
                   {carregando ? (
                     <>

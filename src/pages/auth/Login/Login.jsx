@@ -1,7 +1,12 @@
 import { useState } from 'react';
-import { Zap, Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
 import Header from '../../../components/Header/Header.jsx';
 import Footer from '../../../components/Footer/Footer.jsx';
+import logoLm7 from '../../../assets/images/logo.png';
+import animacaoLogin from '../../../assets/images/login-animation.gif';
+import './PaginaLogin.css';
+import PaginaLoginMobile from '../Paginalogin/PaginaLoginMobile.jsx';
+import { useCelular } from '../Paginalogin/useCelular.js';
 
 function validarEmail(valor) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
@@ -14,6 +19,7 @@ export default function PaginaLogin({ onLoginSucesso }) {
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
+  const celular = useCelular(); // tela menor que 640px: versão compacta, com o formulário logo no topo
 
   const lidarComEnvio = async (evento) => {
     evento.preventDefault();
@@ -59,18 +65,36 @@ export default function PaginaLogin({ onLoginSucesso }) {
     }
   };
 
+  if (celular) return <PaginaLoginMobile onLoginSucesso={onLoginSucesso} />;
+
   return (
-    <div className="min-h-screen w-full flex flex-col bg-bg">
+    <div className="login-lm7 min-h-screen w-full flex flex-col bg-bg">
       <Header />
 
-      <main className="flex flex-1 items-center justify-center px-6 py-16">
-        <div className="w-full max-w-sm">
-          <div className="relative mx-auto mb-8 flex h-16 w-16 items-center justify-center">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-30 animate-ping motion-reduce:animate-none"></span>
-            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-primary">
-              <Zap className="h-6 w-6 text-primary-fg" />
-            </span>
-          </div>
+      <main className="flex flex-1 flex-col items-center justify-center gap-10 px-6 py-10 sm:py-16 lg:flex-row lg:justify-between lg:gap-16 lg:px-[6%] mx-auto w-full max-w-[1500px]">
+        {/* Coluna esquerda: GIF (login-animation.gif) + texto */}
+        <section className="w-full max-w-[340px] sm:max-w-[460px] lg:max-w-[560px] text-center lg:text-left">
+          <img
+            src={animacaoLogin}
+            alt="LM7 Gestor"
+            className="login-hero-gif"
+            draggable="false"
+          />
+          <p className="mt-4 lg:mt-10 text-fg text-sm sm:text-base lg:text-lg leading-relaxed">
+            Gerencie melhor, comunique mais rápido. No LM7 GESTOR, você cadastra seus produtos,
+            organiza seus clientes e dispara lembretes e mensagens pelo painel de automações — no
+            piloto automático ou manualmente, com total praticidade.
+          </p>
+        </section>
+
+        <div className="login-card w-full max-w-md lg:shrink-0">
+          {/* Brilhos animados nas bordas do card */}
+          <span className="login-glow login-glow--top" aria-hidden="true"></span>
+          <span className="login-glow login-glow--bottom" aria-hidden="true"></span>
+          <span className="login-glow login-glow--left" aria-hidden="true"></span>
+          <span className="login-glow login-glow--right" aria-hidden="true"></span>
+
+          <img src={logoLm7} alt="LM7" className="mx-auto mb-4 h-auto w-44 sm:w-52" draggable="false" />
 
           <h2 className="font-semibold tracking-tight text-3xl text-fg text-center">Entrar</h2>
           <p className="mt-2 text-fg-muted text-sm text-center">

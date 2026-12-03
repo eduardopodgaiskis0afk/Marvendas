@@ -1,0 +1,151 @@
+/* =========================================================
+   LM7 GESTOR – Página de login
+   Tudo escopado em .login-lm7 / .login-card para não afetar
+   outras páginas do projeto.
+   ========================================================= */
+
+/* ---------- Fundo (sobrepõe o bg-bg só nesta página) ---------- */
+.login-lm7.bg-bg {
+  background:
+    radial-gradient(ellipse 60% 70% at 72% 45%, #04285c 0%, rgba(4, 40, 92, 0) 70%),
+    radial-gradient(ellipse 50% 60% at 18% 45%, #03214d 0%, rgba(3, 33, 77, 0) 70%),
+    #010d26;
+}
+
+/* Header e Footer transparentes (sem faixa branca) só nesta página */
+.login-lm7 header,
+.login-lm7 footer {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+          backdrop-filter: none !important;
+}
+
+/* Cores de texto no tema escuro da referência (apenas nesta página) */
+.login-lm7 .text-fg { color: #ffffff; }
+.login-lm7 .text-fg-muted { color: rgba(205, 220, 240, 0.85); }
+.login-lm7 .text-fg-subtle { color: rgba(190, 210, 235, 0.55); }
+.login-lm7 .text-primary-text { color: #22c6f5; }
+
+/* ---------- Coluna esquerda (GIF + texto) ---------- */
+.login-hero-gif {
+  display: block;
+  width: 100%;
+  height: auto;               /* preserva a proporção original do GIF */
+  /* "screen" faz as áreas escuras do GIF sumirem contra o fundo (sem sobra preta) */
+  mix-blend-mode: screen;
+  /* escurece o fundo do GIF (remove a sombra) sem afetar a logo */
+  filter: contrast(1.7) brightness(0.95) saturate(0.8);
+  /* dissolve as bordas do vídeo/GIF no fundo da página */
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 72%, transparent 100%);
+          mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 72%, transparent 100%);
+}
+
+/* ---------- Card de login ---------- */
+.login-card {
+  position: relative;          /* ancora os brilhos animados */
+  padding: 2.5rem 2rem;
+  border-radius: 2rem;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: linear-gradient(160deg, rgba(14, 72, 142, 0.5), rgba(6, 40, 96, 0.62));
+  -webkit-backdrop-filter: blur(10px);
+          backdrop-filter: blur(10px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 0 40px rgba(0, 140, 255, 0.14);
+  animation: lm7-card-breathe 7s ease-in-out infinite;
+}
+
+.login-card input:not([type="checkbox"]) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(34, 190, 255, 0.75);
+  color: #ffffff;
+}
+
+.login-card button[type="submit"] {
+  background: linear-gradient(180deg, #1fc8ff 0%, #0a8be6 100%);
+  color: #04203f;
+  box-shadow: 0 0 18px rgba(0, 170, 255, 0.35);
+}
+.login-card button[type="submit"]:hover:not(:disabled) { filter: brightness(1.1); }
+
+@keyframes lm7-card-breathe {
+  0%, 100% { box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 0 34px rgba(0,140,255,.10); }
+  50%      { box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 0 56px rgba(0,160,255,.22); }
+}
+
+/* ---------- Brilhos animados nas bordas (áreas rosa) ---------- */
+.login-glow {
+  position: absolute;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center,
+    rgba(150, 232, 255, 0.95) 0%,
+    rgba(34, 170, 255, 0.45) 28%,
+    rgba(34, 170, 255, 0) 70%);
+  filter: blur(0.5px);
+  will-change: transform, opacity;
+}
+/* fio de luz fino no centro do brilho */
+.login-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  background: rgba(220, 247, 255, 0.95);
+  border-radius: 999px;
+  box-shadow: 0 0 8px 1px rgba(120, 220, 255, 0.9);
+}
+
+/* topo e base: deslizam na horizontal */
+.login-glow--top,
+.login-glow--bottom {
+  left: 50%;
+  width: 42%;
+  height: 18px;
+}
+.login-glow--top    { top: -9px; }
+.login-glow--bottom { bottom: -9px; }
+.login-glow--top::after,
+.login-glow--bottom::after { width: 38%; height: 2px; }
+.login-glow--top    { animation: lm7-glow-x 7s ease-in-out infinite alternate; }
+.login-glow--bottom { animation: lm7-glow-x 8s ease-in-out -3s infinite alternate-reverse; }
+
+/* laterais: deslizam na vertical */
+.login-glow--left,
+.login-glow--right {
+  top: 50%;
+  width: 18px;
+  height: 32%;
+}
+.login-glow--left  { left: -9px; }
+.login-glow--right { right: -9px; }
+.login-glow--left::after,
+.login-glow--right::after { width: 2px; height: 38%; }
+.login-glow--left  { animation: lm7-glow-y 8s ease-in-out -1s infinite alternate; }
+.login-glow--right { animation: lm7-glow-y 9s ease-in-out -4s infinite alternate-reverse; }
+
+@keyframes lm7-glow-x {
+  0%   { transform: translateX(-88%); opacity: 0.35; }
+  50%  { transform: translateX(-50%); opacity: 1; }
+  100% { transform: translateX(-12%); opacity: 0.35; }
+}
+@keyframes lm7-glow-y {
+  0%   { transform: translateY(-88%); opacity: 0.35; }
+  50%  { transform: translateY(-50%); opacity: 1; }
+  100% { transform: translateY(-12%); opacity: 0.35; }
+}
+
+/* posição estática (sem movimento) quando o usuário prefere menos animação */
+@media (prefers-reduced-motion: reduce) {
+  .login-card { animation: none; }
+  .login-glow { animation: none !important; opacity: 0.8; }
+  .login-glow--top, .login-glow--bottom { transform: translateX(-50%); }
+  .login-glow--left, .login-glow--right { transform: translateY(-50%); }
+}
+
+/* ---------- Celular ---------- */
+@media (max-width: 480px) {
+  .login-card { padding: 2rem 1.25rem; border-radius: 1.5rem; }
+  .login-glow--top, .login-glow--bottom { width: 55%; }
+}

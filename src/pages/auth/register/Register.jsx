@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Zap, Mail, Lock, User, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Mail, Lock, User, Eye, EyeOff, Loader2 } from 'lucide-react';
 import Header from '../../../components/Header/Header.jsx';
 import Footer from '../../../components/Footer/Footer.jsx';
+import logoLm7 from '../../../assets/images/logo.png';
+import '../Login/PaginaLogin.css'; // mesmo visual da tela de login
 
 function validarEmail(valor) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
@@ -105,7 +107,7 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
     'w-full rounded-lg bg-surface border border-line-strong pl-10 pr-3 py-2.5 text-sm text-fg placeholder-fg-subtle focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-colors';
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-bg">
+    <div className="login-lm7 min-h-screen w-full flex flex-col bg-bg">
       <Header
         textoPrefixo="Já tem conta? "
         textoAcao="Entrar"
@@ -114,14 +116,15 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
         }}
       />
 
-      <main className="flex flex-1 items-center justify-center px-6 py-16">
-        <div className="w-full max-w-sm">
-          <div className="relative mx-auto mb-8 flex h-16 w-16 items-center justify-center">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-30 animate-ping motion-reduce:animate-none"></span>
-            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-primary">
-              <Zap className="h-6 w-6 text-primary-fg" />
-            </span>
-          </div>
+      <main className="flex flex-1 items-center justify-center px-6 py-10 sm:py-16">
+        <div className="login-card w-full max-w-md">
+          {/* Brilhos animados nas bordas do card */}
+          <span className="login-glow login-glow--top" aria-hidden="true"></span>
+          <span className="login-glow login-glow--bottom" aria-hidden="true"></span>
+          <span className="login-glow login-glow--left" aria-hidden="true"></span>
+          <span className="login-glow login-glow--right" aria-hidden="true"></span>
+
+          <img src={logoLm7} alt="LM7" className="mx-auto mb-4 h-auto w-44 sm:w-52" draggable="false" />
 
           <h2 className="font-semibold tracking-tight text-3xl text-fg text-center">Criar conta</h2>
           <p className="mt-2 text-fg-muted text-sm text-center">
@@ -220,7 +223,7 @@ export default function PaginaCadastro({ onCadastroSucesso }) {
                   <span
                     key={i}
                     className={`h-1 flex-1 rounded-full transition-colors ${
-                      i < forca ? CORES_FORCA[forca - 1] : 'bg-surface-2'
+                      i < forca ? CORES_FORCA[forca - 1] : 'bg-white/10'
                     }`}
                   />
                 ))}
