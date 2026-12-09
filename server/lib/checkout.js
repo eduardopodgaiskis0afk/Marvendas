@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { ErroConta } from './contas.js';
 import { criarConvite } from './ativacao.js';
+import { cpfValido } from './bank/misticpay.js';
 
 // Venda automática do SaaS (T17): pedido com SNAPSHOT do plano -> cobrança no banco -> webhook assinado -> convite de ativação.
 // O comprador nunca recebe senha: ganha um convite (link de uso único) e escolhe a própria. Nada aqui revela se um e-mail já tem
@@ -16,7 +17,7 @@ const hojeSP = (agora) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/
 
 export function lerComprador(corpo) {
   if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) throw new ErroConta('Envie os seus dados.');
-  const aceitos = ['planoId', 'nome', 'email', 'whatsapp'];
+  const aceitos = ['planoId', 'nome', 'email', 'whatsapp', 'cpf', 'chave'];
   const x = Object.keys(corpo).find((k) => !aceitos.includes(k));
   if (x) throw new ErroConta(`Campo não aceito: ${x}.`);
   if (!Number.isSafeInteger(corpo.planoId) || corpo.planoId < 1) throw new ErroConta('Escolha um plano.');
@@ -25,34 +26,66 @@ export function lerComprador(corpo) {
   if (email.length > 254 || !EMAIL.test(email)) throw new ErroConta('Informe um e-mail válido.');
   const whatsapp = typeof corpo.whatsapp === 'string' ? corpo.whatsapp.replace(/[\s()+-]/g, '') : '';
   if (!/^\d{10,15}$/.test(whatsapp)) throw new ErroConta('Informe o WhatsApp com DDD, só números (10 a 15 dígitos).');
-  return { planoId: corpo.planoId, nome: corpo.nome.trim(), email, whatsapp };
+  // CPF: o provedor de pagamento exige o documento do pagador. Vai só para o provedor; NÃO é gravado aqui.
+  let cpf = null;
+  if (corpo.cpf !== undefined && corpo.cpf !== null && corpo.cpf !== '') {
+    cpf = cpfValido(corpo.cpf);
+    if (!cpf) throw new ErroConta('Informe um CPF válido.');
+  }
+  // Chave da tentativa (a tela gera uma por compra): o mesmo pedido reenviado não vira uma segunda cobrança.
+  if (corpo.chave !== undefined && (typeof corpo.chave !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(corpo.chave))) throw new ErroConta('Identificador do pedido inválido.');
+  return { planoId: corpo.planoId, nome: corpo.nome.trim(), email, whatsapp, cpf, chave: corpo.chave ?? null };
 }
 
 // O preço, a duração e o limite vêm SEMPRE do servidor (plano ativo e na vitrine), nunca do corpo da requisição.
-export function criarPedido(plataforma, banco, corpo, agora = new Date()) {
+export async function criarPedido(plataforma, banco, corpo, agora = new Date()) {
   const c = lerComprador(corpo);
+  if (banco.exigeCpf && !c.cpf) throw new ErroConta('Informe o CPF de quem vai pagar.');
+  if (c.chave && plataforma.prepare('SELECT 1 FROM pedidos_checkout WHERE idempotencia = ?').get(c.chave)) throw new ErroConta('Este pedido já foi criado. Acompanhe o pagamento na tela ou recarregue a página.', 409);
   const plano = plataforma.prepare('SELECT * FROM planos_sistema WHERE id = ? AND ativo = 1 AND vitrine = 1').get(c.planoId);
   if (!plano) throw new ErroConta('Este plano não está disponível.', 404);
   if (plano.preco_centavos < 1) throw new ErroConta('Este plano não é vendido online. Fale com a gente para contratar.', 409);
   const duracaoDias = plano.duracao_unidade === 'MESES' ? plano.duracao_qtd * 30 : plano.duracao_qtd;
   const token = crypto.randomBytes(24).toString('base64url');
-  const cobranca = banco.criarCobranca({ valorCentavos: plano.preco_centavos });
+  const cobranca = await banco.criarCobranca({ valorCentavos: plano.preco_centavos, pagador: { nome: c.nome, cpf: c.cpf }, descricao: `Assinatura do plano ${plano.nome}`, referencia: `lm7-${crypto.randomBytes(9).toString('hex')}` });
   const expiraEm = new Date(agora.getTime() + PEDIDO_VALIDADE_HORAS * HORA_MS).toISOString();
   const id = Number(plataforma.prepare(
-    `INSERT INTO pedidos_checkout (token_hash, id_externo, plano_id, plano_nome, preco_centavos, duracao_dias, limite_clientes, nome, email, whatsapp, criado_em, expira_em)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(hashDoPedido(token), cobranca.idExterno, plano.id, plano.nome, plano.preco_centavos, duracaoDias, plano.limite_clientes, c.nome, c.email, c.whatsapp, agora.toISOString(), expiraEm).lastInsertRowid);
-  return { id, token, copiaECola: cobranca.copiaECola, valorCentavos: plano.preco_centavos, planoNome: plano.nome, expiraEm };
+    `INSERT INTO pedidos_checkout (token_hash, id_externo, plano_id, plano_nome, preco_centavos, duracao_dias, limite_clientes, nome, email, whatsapp, criado_em, expira_em, idempotencia, estado_provedor)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(hashDoPedido(token), cobranca.idExterno, plano.id, plano.nome, plano.preco_centavos, duracaoDias, plano.limite_clientes, c.nome, c.email, c.whatsapp, agora.toISOString(), expiraEm, c.chave, cobranca.estado ?? null).lastInsertRowid);
+  plataforma.prepare('INSERT INTO audit_log (em, ator, acao, conta_id, detalhe) VALUES (?, ?, ?, NULL, ?)').run(agora.toISOString(), 'sistema', 'pedido_criado', `pedido ${id}: plano ${plano.id}, ${plano.preco_centavos} centavos, ${banco.nome ?? 'banco'}`);
+  return { id, token, copiaECola: cobranca.copiaECola, qrCodeBase64: cobranca.qrCodeBase64 ?? null, valorCentavos: plano.preco_centavos, planoNome: plano.nome, expiraEm };
 }
 
 const FORMATO_TOKEN = /^[A-Za-z0-9_-]{20,60}$/;
 // O que o comprador pode saber do próprio pedido (nada de motivo interno).
 export function statusPublico(plataforma, token, agora = new Date()) {
   if (typeof token !== 'string' || !FORMATO_TOKEN.test(token)) return null;
-  const p = plataforma.prepare('SELECT estado, expira_em, plano_nome FROM pedidos_checkout WHERE token_hash = ?').get(hashDoPedido(token));
+  const p = plataforma.prepare('SELECT estado, expira_em, plano_nome, estado_provedor FROM pedidos_checkout WHERE token_hash = ?').get(hashDoPedido(token));
   if (!p) return null;
-  const estado = p.estado === 'REVISAO_MANUAL' ? 'EM_ANALISE' : p.estado === 'AGUARDANDO' && p.expira_em <= agora.toISOString() ? 'EXPIRADO' : p.estado;
+  const recusado = p.estado === 'AGUARDANDO' && ['FALHA', 'CANCELADO'].includes(p.estado_provedor);
+  const estado = p.estado === 'REVISAO_MANUAL' ? 'EM_ANALISE' : recusado ? 'RECUSADO' : p.estado === 'AGUARDANDO' && p.expira_em <= agora.toISOString() ? 'EXPIRADO' : p.estado;
   return { estado, planoNome: p.plano_nome };
+}
+
+// Confirmação por CONSULTA autenticada ao provedor (para provedores cujo webhook não é assinado, como a MisticPay). Só "COMPLETO"
+// confirma; o valor vem da consulta. O evento tem id fixo por cobrança: webhook e consulta repetidos aplicam UMA vez só.
+// `aplicar(evento)` é a mesma regra do webhook assinado. Consulta no máximo a cada INTERVALO_CONSULTA_MS por pedido.
+export const INTERVALO_CONSULTA_MS = 5_000;
+export async function confirmarPorConsulta(plataforma, banco, idExterno, aplicar, agora = new Date(), { forcar = false } = {}) {
+  if (!banco?.confirmaPorConsulta) return 'sem_consulta';
+  const tabela = plataforma.prepare('SELECT 1 FROM pedidos_checkout WHERE id_externo = ?').get(idExterno) ? 'pedidos_checkout'
+    : plataforma.prepare('SELECT 1 FROM pedidos_renovacao WHERE id_externo = ?').get(idExterno) ? 'pedidos_renovacao' : null;
+  if (!tabela) return 'desconhecido';
+  const p = plataforma.prepare(`SELECT estado${tabela === 'pedidos_checkout' ? ', consultado_em' : ''} FROM ${tabela} WHERE id_externo = ?`).get(idExterno);
+  if (p.estado !== 'AGUARDANDO' && p.estado !== 'EXPIRADO') return 'resolvido';
+  if (!forcar && p.consultado_em && agora.getTime() - Date.parse(p.consultado_em) < INTERVALO_CONSULTA_MS) return 'recente';
+  if (tabela === 'pedidos_checkout') plataforma.prepare('UPDATE pedidos_checkout SET consultado_em = ? WHERE id_externo = ?').run(agora.toISOString(), idExterno);
+  const r = await banco.consultar(idExterno);
+  plataforma.prepare(`UPDATE ${tabela} SET estado_provedor = ? WHERE id_externo = ?`).run(r.estado, idExterno);
+  if (r.estado !== 'COMPLETO' || !Number.isSafeInteger(r.valorCentavos)) return r.estado;
+  aplicar({ eventoId: `confirmado:${idExterno}`, idExterno, valorCentavos: r.valorCentavos });
+  return 'COMPLETO';
 }
 
 // Só para a simulação (teste/desenvolvimento): dados que o "banco" precisa para avisar um pagamento.

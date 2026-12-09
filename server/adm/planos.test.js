@@ -90,11 +90,11 @@ test('vitrine pública: sem login; só planos ATIVOS marcados para a vitrine; pl
     const v = await publico('GET', '/api/vitrine');
     assert.equal(v.status, 200);
     assert.deepEqual(v.corpo.planos.map((p) => p.nome), ['Básico', 'Profissional'], 'só ativos da vitrine, na ordem');
-    for (const p of v.corpo.planos) assert.deepEqual(Object.keys(p).sort(), ['descricao', 'duracaoDias', 'duracaoQtd', 'duracaoUnidade', 'funcionalidades', 'id', 'limiteClientes', 'nome', 'precoCentavos']);
+    for (const p of v.corpo.planos) assert.deepEqual(Object.keys(p).sort(), ['descricao', 'duracaoDias', 'duracaoQtd', 'duracaoUnidade', 'funcionalidades', 'id', 'limiteClientes', 'mensagemAdicional', 'nome', 'precoCentavos', 'rotuloCobranca', 'textoBotao']);
     assert.equal(v.corpo.comoFunciona.length, 5);
     assert.ok(v.corpo.comoFunciona.every((p) => p.titulo && p.texto));
     assert.ok(v.corpo.funcionalidades.length >= 3);
-    assert.equal(v.cabecalhos['cache-control'], 'public, max-age=60');
+    assert.equal(v.cabecalhos['cache-control'], 'no-cache');
     // plano inativo some; reativar volta; tirar da vitrine some
     await adm('PUT', `/api/adm/planos/${pro.id}`, { versao: 1, ativo: false });
     assert.deepEqual((await publico('GET', '/api/vitrine')).corpo.planos.map((p) => p.nome), ['Básico']);
@@ -112,5 +112,57 @@ test('vitrine pública: sem login; só planos ATIVOS marcados para a vitrine; pl
     assert.deepEqual(Object.keys(corpoPublico).sort(), ['comoFunciona', 'funcionalidades', 'planos']);
     assert.ok(!/"(versao|ativo|vitrine|ordem|conta|email|token|contaId|contato)"/.test(JSON.stringify(corpoPublico)));
     void s;
+  } finally { fechar(); }
+});
+
+// Aba "Planos do sistema" controla a vitrine inteira: textos do cartão, no máximo 4 planos e exclusão (lógica, com confirmação na tela).
+const CARTAO = { nome: 'Plus', descricao: 'Ideal para quem cresce', precoCentavos: 3999, duracaoQtd: 1, duracaoUnidade: 'MESES', rotuloCobranca: '/mês', textoBotao: 'Assine o Plus', mensagemAdicional: 'Já tem um plano? Fale com o suporte.', funcionalidades: ['Conversas ilimitadas', 'Mais mensagens'] };
+
+test('vitrine mostra exatamente o que a Super Admin cadastrou: nome, preço, rótulo, botão, descrições e mensagem opcional', async () => {
+  const { adm, publico, fechar } = await ambiente();
+  try {
+    const c = (await adm('POST', '/api/adm/planos', CARTAO)).corpo;
+    assert.deepEqual([c.rotuloCobranca, c.textoBotao, c.mensagemAdicional], ['/mês', 'Assine o Plus', 'Já tem um plano? Fale com o suporte.']);
+    let v = (await publico('GET', '/api/vitrine')).corpo.planos[0];
+    assert.deepEqual([v.nome, v.descricao, v.precoCentavos, v.rotuloCobranca, v.textoBotao, v.mensagemAdicional, v.funcionalidades], ['Plus', 'Ideal para quem cresce', 3999, '/mês', 'Assine o Plus', 'Já tem um plano? Fale com o suporte.', ['Conversas ilimitadas', 'Mais mensagens']]);
+    // edição: nome, preço, descrições (tirar uma, pôr outra, mudar a ordem) e apagar a mensagem opcional
+    const ed = await adm('PUT', `/api/adm/planos/${c.id}`, { versao: c.versao, nome: 'Plus 2', precoCentavos: 4999, funcionalidades: ['Suporte prioritário', 'Conversas ilimitadas'], mensagemAdicional: '' });
+    assert.equal(ed.status, 200);
+    v = (await publico('GET', '/api/vitrine')).corpo.planos[0];
+    assert.deepEqual([v.nome, v.precoCentavos, v.funcionalidades, v.mensagemAdicional], ['Plus 2', 4999, ['Suporte prioritário', 'Conversas ilimitadas'], null]);
+    // validação dos textos novos
+    for (const [k, n] of [['rotuloCobranca', 21], ['textoBotao', 41], ['mensagemAdicional', 201]]) assert.equal((await adm('POST', '/api/adm/planos', { ...CARTAO, nome: `X${k}`, [k]: 'x'.repeat(n) })).status, 400, k);
+  } finally { fechar(); }
+});
+
+test('no máximo 4 planos; excluir libera vaga, some da vitrine e do checkout, e o nome pode ser reusado', async () => {
+  const { s, app, adm, publico, fechar } = await ambiente();
+  try {
+    const criados = [];
+    for (const nome of ['Free', 'Go', 'Plus', 'Pro']) criados.push((await adm('POST', '/api/adm/planos', { ...CARTAO, nome })).corpo);
+    const quinto = await adm('POST', '/api/adm/planos', { ...CARTAO, nome: 'Max' });
+    assert.equal(quinto.status, 409);
+    assert.match(quinto.corpo.erro, /limite.*4/i);
+    assert.equal((await adm('GET', '/api/adm/planos')).corpo.maximo, 4);
+    const go = criados[1];
+    // exclusão exige a versão e não aceita sessão alheia
+    assert.equal((await s.novoCliente()('DELETE', `/api/adm/planos/${go.id}`, { versao: go.versao })).status, 401);
+    assert.equal((await adm('DELETE', `/api/adm/planos/${go.id}`, {})).status, 400);
+    assert.equal((await adm('DELETE', `/api/adm/planos/${go.id}`, { versao: 99 })).status, 409);
+    assert.equal((await adm('DELETE', `/api/adm/planos/${go.id}`, { versao: go.versao })).status, 204);
+    assert.equal((await adm('DELETE', `/api/adm/planos/${go.id}`, { versao: go.versao })).status, 404, 'excluir de novo');
+    assert.deepEqual((await adm('GET', '/api/adm/planos')).corpo.planos.map((p) => p.nome).sort(), ['Free', 'Plus', 'Pro']);
+    assert.ok(!(await publico('GET', '/api/vitrine')).corpo.planos.some((p) => p.nome === 'Go'));
+    assert.equal((await adm('PUT', `/api/adm/planos/${go.id}`, { versao: go.versao + 1, nome: 'Volta' })).status, 404, 'plano excluído não se edita');
+    const compra = await (await app.entrar('x@x.com', 'nada-nada-1'))('POST', '/api/checkout', { planoId: go.id, nome: 'Rita Dias', email: 'rita@loja.com', whatsapp: '11912345678' });
+    assert.notEqual(compra.status, 201, 'checkout recusa plano excluído');
+    // a vaga voltou e o nome está livre
+    assert.equal((await adm('POST', '/api/adm/planos', { ...CARTAO, nome: 'Go' })).status, 201);
+    assert.equal((await adm('POST', '/api/adm/planos', { ...CARTAO, nome: 'Max' })).status, 409, 'de novo no limite');
+    // o histórico continua no banco, e o banco recusa reativar o excluído
+    assert.ok(s.plataforma.prepare('SELECT excluido_em FROM planos_sistema WHERE id = ?').get(go.id).excluido_em);
+    assert.throws(() => s.plataforma.prepare('UPDATE planos_sistema SET ativo = 1 WHERE id = ?').run(go.id), /excluido/);
+    const aud = s.plataforma.prepare("SELECT acao FROM audit_log WHERE acao = 'plano_excluido'").all();
+    assert.equal(aud.length, 1);
   } finally { fechar(); }
 });

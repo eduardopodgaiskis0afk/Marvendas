@@ -10,6 +10,7 @@ export const CHAVES_DE_DADOS = Object.freeze([
   'CHAVE_DADOS', 'CHAVE_DADOS_ANTERIOR',
   'CHAVE_MESTRA', 'CHAVE_MESTRA_ANTERIOR', // nome antigo de CHAVE_DADOS (ainda aceito)
   'CHAVE_COFRE', 'CHAVE_COFRE_ANTERIOR',
+  'MISTICPAY_CLIENT_ID', 'MISTICPAY_CLIENT_SECRET', // credencial do provedor de pagamento: só o api-app usa
 ]);
 export const CHAVES_DO_ADM = Object.freeze(['CHAVE_ADM', 'CHAVE_ADM_ANTERIOR']);
 

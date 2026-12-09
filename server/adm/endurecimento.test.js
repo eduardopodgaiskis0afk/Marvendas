@@ -157,7 +157,7 @@ test('pedido pago guarda o WhatsApp só até o pagamento (depois, zerado); pagam
   const banco = criarBancoFake({ segredo: 'segredo-de-teste-do-webhook-0123456789' });
   const agora = new Date('2026-12-01T15:00:00Z');
   const plano = criarPlano(plataforma, { nome: 'Pro', precoCentavos: 9900, duracaoQtd: 1, duracaoUnidade: 'MESES' }, agora);
-  const p = criarPedido(plataforma, banco, { planoId: plano.id, nome: 'Rita Dias', email: 'rita@loja.com', whatsapp: '11912345678' }, agora);
+  const p = await criarPedido(plataforma, banco, { planoId: plano.id, nome: 'Rita Dias', email: 'rita@loja.com', whatsapp: '11912345678' }, agora);
   const ped = plataforma.prepare('SELECT id_externo, whatsapp FROM pedidos_checkout WHERE id = ?').get(p.id);
   assert.equal(ped.whatsapp, '11912345678');
   const ctx = { emailJaTemConta: () => false, agora };

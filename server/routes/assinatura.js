@@ -3,6 +3,7 @@ import { ErroConta } from '../lib/contas.js';
 import crypto from 'node:crypto';
 import { criarRenovacao, processarRenovacao, historicoDaConta, pedidoDaConta } from '../lib/renovacao.js';
 import { planosDaVitrine } from '../lib/planos-sistema.js';
+import { ErroProvedor, cpfValido } from '../lib/bank/misticpay.js';
 import { exigirPermissao } from '../permissoes.js';
 
 // Renovação pelo próprio comprador (T22): só o admin da conta, só a PRÓPRIA conta (o id vem da sessão, nunca da URL).
@@ -12,8 +13,12 @@ export function rotasAssinatura(plataforma, sessoes, { banco, limitadores, relog
   router.use(sessoes.exigirLogin, exigirPermissao('assinatura:gerenciar'));
   router.use((req, res, next) => (req.usuario.origem === 'ponte' ? res.status(403).json({ erro: 'Esta conta não usa renovação.' }) : next()));
   const disponivel = (_req, res, next) => (banco ? next() : res.status(503).json({ erro: 'A renovação online ainda não está disponível.' }));
-  const tratar = (fn) => (req, res, next) => {
-    try { return fn(req, res); } catch (e) { return e instanceof ErroConta ? res.status(e.status).json({ erro: e.message }) : next(e); }
+  const tratar = (fn) => async (req, res, next) => {
+    try { return await fn(req, res); } catch (e) {
+      if (e instanceof ErroConta) return res.status(e.status).json({ erro: e.message });
+      if (e instanceof ErroProvedor) return res.status(502).json({ erro: e.message });
+      return next(e);
+    }
   };
   const limite = [limitadores.checkout]; // obrigatório: sem limitador a rota nem sobe (nunca fica sem limite por esquecimento)
 
@@ -27,8 +32,10 @@ export function rotasAssinatura(plataforma, sessoes, { banco, limitadores, relog
     });
   });
 
-  router.post('/renovar', disponivel, ...limite, tratar((req, res) => {
-    const r = criarRenovacao(plataforma, banco, req.usuario.contaId, req.body?.planoId, relogio());
+  router.post('/renovar', disponivel, ...limite, tratar(async (req, res) => {
+    // provedor que exige CPF (MisticPay): vai só para o provedor, não é gravado
+    const pagador = { nome: req.usuario.nome, cpf: cpfValido(req.body?.cpf) };
+    const r = await criarRenovacao(plataforma, banco, req.usuario.contaId, req.body?.planoId, relogio(), { pagador });
     return res.status(r.repetido ? 200 : 201).json({ pedido: { id: r.id, planoNome: r.planoNome, valorCentavos: r.valorCentavos, expiraEm: r.expiraEm }, pix: { copiaECola: r.copiaECola, valorCentavos: r.valorCentavos } });
   }));
 

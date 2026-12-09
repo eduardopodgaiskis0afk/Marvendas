@@ -1,80 +1,103 @@
-import { useEffect, useState } from 'react';
-import { Check, Loader2 } from 'lucide-react';
-import Header from '../../components/Header/Header.jsx';
+import { useState } from 'react';
 import Footer from '../../components/Footer/Footer.jsx';
-import { chamarApi } from '../../api.js';
-import { formatarReais } from '../../lib/dinheiro.js';
+import logoLm7 from '../../assets/images/logo.png';
+import '../auth/Login/PaginaLogin.css';   // fundo azul, brilhos e cores do tema
+import './PaginaVitrine.css';
 
-// Vitrine pública: planos ativos, "como funciona" e funcionalidades. Sem login. Tudo vem do servidor (só o que é público).
-const duracao = (p) => `${p.duracaoQtd} ${p.duracaoUnidade === 'MESES' ? (p.duracaoQtd === 1 ? 'mês' : 'meses') : (p.duracaoQtd === 1 ? 'dia' : 'dias')}`;
+const ABAS_PADRAO = [
+  { id: 'individual', rotulo: 'Individual' },
+  { id: 'empresas', rotulo: 'Empresas e grandes organizações' },
+];
 
-export default function Vitrine() {
-  const [dados, setDados] = useState(null);
-  const [erro, setErro] = useState('');
-  useEffect(() => {
-    let vivo = true;
-    chamarApi('/api/vitrine').then(({ ok, dados: d }) => { if (!vivo) return; if (ok) setDados(d); else setErro('Não foi possível carregar os planos agora. Tente novamente em instantes.'); });
-    return () => { vivo = false; };
-  }, []);
-  const ir = (hash) => () => { window.location.hash = hash; };
+/**
+ * Moldura vazia de um plano (vidro + brilhos animados nas bordas).
+ * Use dentro da vitrine e coloque o conteúdo do plano como children.
+ *   <SlotPlano>...seu conteúdo...</SlotPlano>
+ */
+export function SlotPlano({ children, className = '' }) {
+  return (
+    <article className={`vitrine-slot ${className}`}>
+      <span className="login-glow login-glow--top" aria-hidden="true"></span>
+      <span className="login-glow login-glow--bottom" aria-hidden="true"></span>
+      <span className="login-glow login-glow--left" aria-hidden="true"></span>
+      <span className="login-glow login-glow--right" aria-hidden="true"></span>
+      {children}
+    </article>
+  );
+}
+
+/**
+ * Vitrine de planos (só a estrutura: título, abas e a área dos slots).
+ *
+ * children  -> o que aparece na área dos slots. Pode ser:
+ *              • elementos:  <SlotPlano/> <SlotPlano/> ...
+ *              • função:     (abaAtiva) => ( ... )   (conteúdo diferente por aba)
+ * Sem children, a área fica vazia.
+ */
+export default function PaginaVitrine({
+  titulo = 'Preços',
+  subtitulo = 'Confira os preços dos nossos planos individuais, Business e Enterprise.',
+  abas = ABAS_PADRAO,
+  abaInicial,
+  aoMudarAba,
+  children,
+}) {
+  const [abaAtiva, setAbaAtiva] = useState(abaInicial ?? abas[0]?.id);
+
+  const escolherAba = (id) => {
+    setAbaAtiva(id);
+    if (aoMudarAba) aoMudarAba(id);
+  };
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-bg">
-      <Header textoPrefixo="Já tem conta? " textoAcao="Entrar" aoClicarAcao={ir('#login')} />
-      <main className="flex-1 px-6 py-14">
-        <div className="mx-auto max-w-5xl">
-          <h1 className="text-center text-4xl font-semibold tracking-tight text-fg">Cobre seus clientes sem esforço</h1>
-          <p className="mx-auto mt-3 max-w-2xl text-center text-fg-muted">Vencimentos do jeito de cada cliente, avisos automáticos por WhatsApp e o dinheiro direto na sua conta.</p>
+    <div className="login-lm7 vitrine-lm7 min-h-screen w-full flex flex-col bg-bg">
+      {/* Topo: logo à esquerda (volta para o login) */}
+      <header className="w-full px-5 py-4 sm:px-8">
+        <button
+          type="button"
+          onClick={() => { window.location.hash = '#login'; }}
+          className="flex items-center gap-2"
+          aria-label="Ir para o login"
+        >
+          <img src={logoLm7} alt="LM7" className="h-8 w-auto sm:h-9" draggable="false" />
+          <span className="text-xs sm:text-sm font-semibold tracking-[0.2em] text-fg-muted">GESTOR</span>
+        </button>
+      </header>
 
-          {erro && <p className="mt-10 text-center text-sm text-danger" role="alert">{erro}</p>}
-          {!erro && !dados && <p className="mt-10 text-center text-sm text-fg-muted" role="status"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Carregando planos…</p>}
+      <main className="flex flex-1 flex-col items-center px-5 pb-12 pt-4 sm:px-8 sm:pt-8">
+        <h1 className="vitrine-titulo text-4xl sm:text-5xl font-semibold tracking-tight text-center">{titulo}</h1>
+        {subtitulo && <p className="mt-3 max-w-xl text-center text-sm sm:text-base text-fg-muted">{subtitulo}</p>}
 
-          {dados && (
-            <>
-              <section aria-labelledby="titulo-planos" className="mt-12">
-                <h2 id="titulo-planos" className="sr-only">Planos</h2>
-                {dados.planos.length === 0 ? (
-                  <p className="rounded-2xl border border-line bg-surface p-8 text-center text-fg-muted">Os planos serão divulgados em breve. Fale com a gente para contratar.</p>
-                ) : (
-                  <ul className={`grid gap-6 ${dados.planos.length === 1 ? 'max-w-sm mx-auto' : dados.planos.length === 2 ? 'sm:grid-cols-2 max-w-3xl mx-auto' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
-                    {dados.planos.map((p) => (
-                      <li key={p.id} className="flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-cartao">
-                        <h3 className="text-lg font-semibold text-fg">{p.nome}</h3>
-                        {p.descricao && <p className="mt-1 text-sm text-fg-muted">{p.descricao}</p>}
-                        <p className="mt-5 flex items-baseline gap-2"><span className="text-3xl font-semibold tracking-tight text-fg">{p.precoCentavos === 0 ? 'Grátis' : formatarReais(p.precoCentavos)}</span><span className="text-sm text-fg-muted">por {duracao(p)}</span></p>
-                        <ul className="mt-5 space-y-2 text-sm text-fg">
-                          <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{p.limiteClientes === null ? 'Clientes ilimitados' : `Até ${p.limiteClientes} clientes`}</li>
-                          {p.funcionalidades.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{f}</li>)}
-                        </ul>
-                        <button type="button" onClick={ir(`#comprar/${p.id}`)} className="mt-6 w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-fg transition-colors hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">Quero este plano</button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+        {abas.length > 1 && (
+          <div className="vitrine-abas mt-8" role="tablist" aria-label="Tipo de plano">
+            {abas.map((aba) => {
+              const ativa = aba.id === abaAtiva;
+              return (
+                <button
+                  key={aba.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={ativa}
+                  onClick={() => escolherAba(aba.id)}
+                  className={`rounded-xl px-4 py-2 text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-cyan-300 ${
+                    ativa
+                      ? 'bg-gradient-to-b from-cyan-300 to-sky-500 text-slate-900 shadow-[0_0_16px_rgba(0,190,255,0.45)]'
+                      : 'text-fg-muted hover:text-fg'
+                  }`}
+                >
+                  {aba.rotulo}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-              <section aria-labelledby="titulo-como" className="mt-20">
-                <h2 id="titulo-como" className="text-center text-2xl font-semibold tracking-tight text-fg">Como funciona</h2>
-                <ol className="mx-auto mt-8 grid max-w-4xl gap-5 sm:grid-cols-2">
-                  {dados.comoFunciona.map((p, i) => (
-                    <li key={p.titulo} className="flex gap-4 rounded-2xl border border-line bg-surface p-5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary-text">{i + 1}</span>
-                      <div><h3 className="font-medium text-fg">{p.titulo}</h3><p className="mt-1 text-sm text-fg-muted">{p.texto}</p></div>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-
-              <section aria-labelledby="titulo-func" className="mt-20">
-                <h2 id="titulo-func" className="text-center text-2xl font-semibold tracking-tight text-fg">Em todos os planos</h2>
-                <ul className="mx-auto mt-8 grid max-w-3xl gap-3 sm:grid-cols-2">
-                  {dados.funcionalidades.map((f) => <li key={f} className="flex gap-2 text-sm text-fg"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{f}</li>)}
-                </ul>
-              </section>
-            </>
-          )}
-        </div>
+        {/* Área dos slots: 1 coluna no celular, 2 no tablet, 4 no desktop */}
+        <section className="mt-10 grid w-full max-w-6xl gap-5 sm:grid-cols-2 lg:grid-cols-4" aria-label="Planos">
+          {typeof children === 'function' ? children(abaAtiva) : children}
+        </section>
       </main>
+
       <Footer />
     </div>
   );

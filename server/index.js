@@ -13,6 +13,7 @@ import { carregarChaves } from './lib/chaves.js';
 import { criarLogger } from './lib/logger.js';
 import crypto from 'node:crypto';
 import { criarBancoFake } from './lib/bank/fake.js';
+import { criarBancoMisticPay } from './lib/bank/misticpay.js';
 import { criarEmailArquivo, criarEmailNulo, criarEmailSmtp } from './lib/email.js';
 import { protegerContatos } from './lib/protecao-dados.js';
 import { sincronizarContas } from './lib/plataforma.js';
@@ -90,9 +91,16 @@ const ponte = criarPonte({ chave: carregarChavePonte({ producao: PRODUCAO, arqui
 
 // Banco de pagamento: até a integração com a API do banco existir, não há banco real. O banco FALSO (sem dinheiro) só sobe se for
 // pedido explicitamente (BANCO_FAKE=true) e nunca em produção; sem ele a venda/renovação responde 503 (pagamento não configurado).
-const banco = bancoFalsoPermitido()
-  ? criarBancoFake({ segredo: process.env.WEBHOOK_SEGREDO || crypto.randomBytes(24).toString('hex') })
-  : null;
+// Provedor REAL (MisticPay): ligado quando as duas credenciais existem no ambiente (nunca no código nem no front). O webhook só vai
+// para a MisticPay se houver URL pública em https (MISTICPAY_WEBHOOK_URL, ou APP_URL + /api/checkout/webhook); sem ela, a confirmação
+// vem da consulta autenticada que a tela de pagamento dispara enquanto o comprador espera.
+const webhookMisticPay = process.env.MISTICPAY_WEBHOOK_URL || (APP_URL.startsWith('https://') ? `${APP_URL.replace(/\/+$/, '')}/api/checkout/webhook` : null);
+const banco = process.env.MISTICPAY_CLIENT_ID && process.env.MISTICPAY_CLIENT_SECRET
+  ? criarBancoMisticPay({ clientId: process.env.MISTICPAY_CLIENT_ID, clientSecret: process.env.MISTICPAY_CLIENT_SECRET, base: process.env.MISTICPAY_API_URL || undefined, webhookUrl: webhookMisticPay })
+  : bancoFalsoPermitido()
+    ? criarBancoFake({ segredo: process.env.WEBHOOK_SEGREDO || crypto.randomBytes(24).toString('hex') })
+    : null;
+logger.info('pagamento', { provedor: banco?.nome ?? 'nenhum', webhook: Boolean(banco?.nome === 'misticpay' && webhookMisticPay) });
 
 const { app } = criarApp({
   banco,

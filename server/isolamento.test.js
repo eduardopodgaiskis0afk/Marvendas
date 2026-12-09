@@ -107,7 +107,7 @@ test('ROTAS: o Super ADM tem lista FECHADA; nenhuma rota dele existe no app dos 
       'POST /api/adm/conta/2fa/iniciar': 'sessao', 'POST /api/adm/conta/2fa/confirmar': 'sessao', 'POST /api/adm/conta/chaves/regenerar': 'sessao',
       'GET /api/adm/contas': 'sessao', 'POST /api/adm/contas/:id/status': 'sessao', 'POST /api/adm/contas/:id/assinatura': 'sessao', 'GET /api/adm/contas/:id/historico': 'sessao',
       'GET /api/adm/textos-padrao': 'sessao', 'POST /api/adm/textos-padrao/previa': 'sessao', 'PUT /api/adm/textos-padrao/:finalidade': 'sessao', 'DELETE /api/adm/textos-padrao/:finalidade': 'sessao',
-      'GET /api/adm/planos': 'sessao', 'POST /api/adm/planos': 'sessao', 'PUT /api/adm/planos/:id': 'sessao',
+      'GET /api/adm/planos': 'sessao', 'POST /api/adm/planos': 'sessao', 'PUT /api/adm/planos/:id': 'sessao', 'DELETE /api/adm/planos/:id': 'sessao',
       'GET /api/adm/ativacoes': 'sessao', 'POST /api/adm/ativacoes': 'sessao', 'POST /api/adm/ativacoes/:id/reenviar': 'sessao', 'POST /api/adm/ativacoes/:id/cancelar': 'sessao',
       'GET /api/adm/contas/:id/pagamentos': 'sessao', 'POST /api/adm/contas/:id/pagamentos': 'sessao', 'GET /api/adm/contas/:id/trocas-email': 'sessao', 'POST /api/adm/contas/:id/trocar-email': 'sessao', 'POST /api/adm/meu-ambiente': 'sessao',
       'GET /api/adm/integracoes/evolution': 'sessao', 'PUT /api/adm/integracoes/evolution': 'sessao', 'POST /api/adm/integracoes/evolution/verificar': 'sessao', 'DELETE /api/adm/integracoes/evolution': 'sessao',

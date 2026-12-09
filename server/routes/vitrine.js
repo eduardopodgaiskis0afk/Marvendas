@@ -21,7 +21,7 @@ export const FUNCIONALIDADES_GERAIS = Object.freeze([
 export function rotasVitrine(plataforma) {
   const router = express.Router();
   router.get('/', (_req, res) => {
-    res.set('Cache-Control', 'public, max-age=60'); // dado público: pode ficar em cache por 1 min (o plano some em até 1 min)
+    res.set('Cache-Control', 'no-cache'); // dado público, mas sempre conferido: uma alteração do Super ADM aparece na hora
     return res.json({ planos: planosDaVitrine(plataforma), comoFunciona: COMO_FUNCIONA, funcionalidades: FUNCIONALIDADES_GERAIS });
   });
   return router;

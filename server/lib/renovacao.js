@@ -17,7 +17,7 @@ const paraApi = (p) => ({
   criadoEm: p.criado_em, expiraEm: p.expira_em, pagoEm: p.pago_em, venceEmDepois: p.vence_em_depois,
 });
 
-export function criarRenovacao(plataforma, banco, contaId, planoId, agora = new Date()) {
+export async function criarRenovacao(plataforma, banco, contaId, planoId, agora = new Date(), { pagador = null } = {}) {
   if (!Number.isSafeInteger(planoId) || planoId < 1) throw new ErroConta('Escolha um plano.');
   const plano = plataforma.prepare('SELECT * FROM planos_sistema WHERE id = ? AND ativo = 1 AND vitrine = 1').get(planoId);
   if (!plano) throw new ErroConta('Este plano não está disponível.', 404);
@@ -27,7 +27,7 @@ export function criarRenovacao(plataforma, banco, contaId, planoId, agora = new 
   const aberto = plataforma.prepare("SELECT * FROM pedidos_renovacao WHERE conta_id = ? AND estado = 'AGUARDANDO' AND COALESCE(plano_id, 0) = ?").get(contaId, plano.id);
   if (aberto) return { ...paraApi(aberto), copiaECola: aberto.copia_e_cola, repetido: true };
   const dias = plano.duracao_unidade === 'MESES' ? plano.duracao_qtd * 30 : plano.duracao_qtd;
-  const cobranca = banco.criarCobranca({ valorCentavos: plano.preco_centavos });
+  const cobranca = await banco.criarCobranca({ valorCentavos: plano.preco_centavos, pagador, descricao: `Renovação do plano ${plano.nome}`, referencia: `lm7r-${contaId}-${Date.now().toString(36)}` });
   const id = Number(plataforma.prepare(
     `INSERT INTO pedidos_renovacao (conta_id, id_externo, copia_e_cola, plano_id, plano_nome, preco_centavos, duracao_dias, limite_clientes, criado_em, expira_em)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

@@ -7,6 +7,7 @@ import ConviteAtivacao from "./pages/auth/convite/ConviteAtivacao.jsx";
 import CancelarTroca from "./pages/auth/cancelar-troca/CancelarTroca.jsx";
 import Checkout from "./pages/vitrine/Checkout.jsx";
 import Vitrine from "./pages/vitrine/Vitrine.jsx";
+import PlanosVitrine from "./pages/vitrine/PlanosVitrine.jsx";
 import Painel from "./painel/Painel.jsx";
 
 function telaDoHash() {
@@ -111,7 +112,7 @@ export default function App() {
   }
 
   if (telaAtual === "Vitrine") {
-    return <Vitrine />;
+    return <Vitrine><PlanosVitrine /></Vitrine>;
   }
 
   if (telaAtual === "Convite") {

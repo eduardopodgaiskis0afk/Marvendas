@@ -4,7 +4,15 @@ import { ErroConta } from './contas.js';
 // plataforma.db, sem dado de comprador. Edição com compare-and-swap pela versão e auditoria (sem copiar texto livre longo).
 const semControle = (t) => ![...t].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
 const inteiro = (v, a, b) => Number.isSafeInteger(v) && v >= a && v <= b;
-export const CAMPOS_PLANO = Object.freeze(['nome', 'descricao', 'precoCentavos', 'duracaoQtd', 'duracaoUnidade', 'limiteClientes', 'funcionalidades', 'ativo', 'vitrine', 'ordem']);
+export const CAMPOS_PLANO = Object.freeze(['nome', 'descricao', 'precoCentavos', 'duracaoQtd', 'duracaoUnidade', 'limiteClientes', 'funcionalidades', 'ativo', 'vitrine', 'ordem', 'rotuloCobranca', 'textoBotao', 'mensagemAdicional']);
+// No máximo 4 planos cadastrados (os excluídos não contam): é o que cabe na vitrine.
+export const MAX_PLANOS = 4;
+// Textos opcionais exibidos na vitrine: campo → [tamanho máximo, mensagem de erro]. Vazio = null (não aparece).
+const TEXTOS_VITRINE = {
+  rotuloCobranca: [20, 'A identificação da cobrança (como /mês) pode ter até 20 caracteres.'],
+  textoBotao: [40, 'O texto do botão pode ter até 40 caracteres.'],
+  mensagemAdicional: [200, 'A mensagem adicional pode ter até 200 caracteres.'],
+};
 
 // Dias que a duração representa (meses = 30 dias para efeito de contrato; a renovação por calendário é da T22).
 export const duracaoEmDias = (qtd, unidade) => (unidade === 'MESES' ? qtd * 30 : qtd);
@@ -51,6 +59,11 @@ export function validarPlano(corpo, { parcial = false } = {}) {
     if (!Array.isArray(f) || f.length > 8 || !f.every((x) => typeof x === 'string' && x.trim().length >= 1 && x.trim().length <= 80 && semControle(x))) throw new ErroConta('Funcionalidades: até 8 itens de 1 a 80 caracteres.');
     c.funcionalidades = f.map((x) => x.trim());
   }
+  for (const [k, [max, msg]] of Object.entries(TEXTOS_VITRINE)) {
+    if (corpo[k] === undefined) continue;
+    if (corpo[k] !== null && (typeof corpo[k] !== 'string' || corpo[k].trim().length > max || !semControle(corpo[k]))) throw new ErroConta(msg);
+    c[k] = corpo[k] === null || corpo[k].trim() === '' ? null : corpo[k].trim();
+  }
   if (c.duracaoQtd !== undefined && c.duracaoUnidade !== undefined) conferirDuracao(c.duracaoQtd, c.duracaoUnidade);
   for (const k of ['ativo', 'vitrine']) if (corpo[k] !== undefined) { if (typeof corpo[k] !== 'boolean') throw new ErroConta(`${k === 'ativo' ? 'Ativo' : 'Vitrine'} deve ser sim ou não.`); c[k] = corpo[k]; }
   if (corpo.ordem !== undefined) { if (!inteiro(corpo.ordem, 0, 999)) throw new ErroConta('A ordem deve ser de 0 a 999.'); c.ordem = corpo.ordem; }
@@ -61,6 +74,7 @@ const paraApi = (p) => ({
   id: p.id, nome: p.nome, descricao: p.descricao, precoCentavos: p.preco_centavos, duracaoQtd: p.duracao_qtd, duracaoUnidade: p.duracao_unidade,
   duracaoDias: duracaoEmDias(p.duracao_qtd, p.duracao_unidade), limiteClientes: p.limite_clientes, funcionalidades: JSON.parse(p.funcionalidades),
   ativo: p.ativo === 1, vitrine: p.vitrine === 1, ordem: p.ordem, versao: p.versao,
+  rotuloCobranca: p.rotulo_cobranca, textoBotao: p.texto_botao, mensagemAdicional: p.mensagem_adicional,
 });
 
 function auditar(plataforma, agora, acao, detalhe) {
@@ -68,19 +82,23 @@ function auditar(plataforma, agora, acao, detalhe) {
 }
 const unico = (e) => e?.errcode === 2067 || /UNIQUE/i.test(String(e?.message));
 
-export const listarPlanos = (plataforma) => plataforma.prepare('SELECT * FROM planos_sistema ORDER BY ordem, id').all().map(paraApi);
+export const listarPlanos = (plataforma) => plataforma.prepare('SELECT * FROM planos_sistema WHERE excluido_em IS NULL ORDER BY ordem, id').all().map(paraApi);
 
 export function criarPlano(plataforma, corpo, agora = new Date()) {
   const c = validarPlano(corpo);
   const t = agora.toISOString();
+  plataforma.exec('BEGIN IMMEDIATE'); // a contagem e a inserção juntas: duas abas não passam do limite
   try {
+    if (plataforma.prepare('SELECT COUNT(*) AS n FROM planos_sistema WHERE excluido_em IS NULL').get().n >= MAX_PLANOS) throw new ErroConta(`O limite é de ${MAX_PLANOS} planos. Exclua um plano para criar outro.`, 409);
     const id = Number(plataforma.prepare(
-      `INSERT INTO planos_sistema (nome, descricao, preco_centavos, duracao_qtd, duracao_unidade, limite_clientes, funcionalidades, ativo, vitrine, ordem, criado_em, atualizado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(c.nome, c.descricao ?? null, c.precoCentavos, c.duracaoQtd, c.duracaoUnidade, c.limiteClientes ?? null, JSON.stringify(c.funcionalidades ?? []), c.ativo === false ? 0 : 1, c.vitrine === false ? 0 : 1, c.ordem ?? 0, t, t).lastInsertRowid);
+      `INSERT INTO planos_sistema (nome, descricao, preco_centavos, duracao_qtd, duracao_unidade, limite_clientes, funcionalidades, ativo, vitrine, ordem, rotulo_cobranca, texto_botao, mensagem_adicional, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(c.nome, c.descricao ?? null, c.precoCentavos, c.duracaoQtd, c.duracaoUnidade, c.limiteClientes ?? null, JSON.stringify(c.funcionalidades ?? []), c.ativo === false ? 0 : 1, c.vitrine === false ? 0 : 1, c.ordem ?? 0, c.rotuloCobranca ?? null, c.textoBotao ?? null, c.mensagemAdicional ?? null, t, t).lastInsertRowid);
+    plataforma.exec('COMMIT');
     auditar(plataforma, agora, 'plano_criado', `plano ${id}: ${c.nome}`);
     return paraApi(plataforma.prepare('SELECT * FROM planos_sistema WHERE id = ?').get(id));
   } catch (e) {
+    if (plataforma.isTransaction) plataforma.exec('ROLLBACK');
     if (unico(e)) throw new ErroConta('Já existe um plano com este nome.', 409);
     throw e;
   }
@@ -92,11 +110,11 @@ export function editarPlano(plataforma, id, corpo, agora = new Date()) {
   if (!Number.isSafeInteger(corpo.versao) || corpo.versao < 1) throw new ErroConta('Informe a versão do plano que você está vendo.');
   const nomes = Object.keys(c);
   if (nomes.length === 0) throw new ErroConta('Informe o que alterar.');
-  const atual = plataforma.prepare('SELECT * FROM planos_sistema WHERE id = ?').get(id);
+  const atual = plataforma.prepare('SELECT * FROM planos_sistema WHERE id = ? AND excluido_em IS NULL').get(id);
   if (!atual) throw new ErroConta('Plano não encontrado.', 404);
   if (atual.versao !== corpo.versao) { const e = new ErroConta('Este plano foi alterado por outra pessoa. Os dados foram atualizados.', 409); e.atual = paraApi(atual); throw e; }
   conferirDuracao(c.duracaoQtd ?? atual.duracao_qtd, c.duracaoUnidade ?? atual.duracao_unidade); // combina o que mudou com o que já existe
-  const COLUNA = { nome: 'nome', descricao: 'descricao', precoCentavos: 'preco_centavos', duracaoQtd: 'duracao_qtd', duracaoUnidade: 'duracao_unidade', limiteClientes: 'limite_clientes', funcionalidades: 'funcionalidades', ativo: 'ativo', vitrine: 'vitrine', ordem: 'ordem' };
+  const COLUNA = { nome: 'nome', descricao: 'descricao', precoCentavos: 'preco_centavos', duracaoQtd: 'duracao_qtd', duracaoUnidade: 'duracao_unidade', limiteClientes: 'limite_clientes', funcionalidades: 'funcionalidades', ativo: 'ativo', vitrine: 'vitrine', ordem: 'ordem', rotuloCobranca: 'rotulo_cobranca', textoBotao: 'texto_botao', mensagemAdicional: 'mensagem_adicional' };
   const valor = (k) => (k === 'funcionalidades' ? JSON.stringify(c[k]) : typeof c[k] === 'boolean' ? (c[k] ? 1 : 0) : c[k]);
   try {
     const r = plataforma.prepare(`UPDATE planos_sistema SET ${nomes.map((k) => `${COLUNA[k]} = ?`).join(', ')}, versao = versao + 1, atualizado_em = ? WHERE id = ? AND versao = ?`)
@@ -110,10 +128,23 @@ export function editarPlano(plataforma, id, corpo, agora = new Date()) {
   return paraApi(plataforma.prepare('SELECT * FROM planos_sistema WHERE id = ?').get(id));
 }
 
+// Excluir (com a versão que a tela vê): o plano some do painel, da vitrine e do checkout; pedidos antigos continuam apontando
+// para ele (histórico). Exclusão lógica: nunca DELETE.
+export function excluirPlano(plataforma, id, corpo, agora = new Date()) {
+  const versao = corpo?.versao;
+  if (!Number.isSafeInteger(versao) || versao < 1) throw new ErroConta('Informe a versão do plano que você está vendo.');
+  const atual = plataforma.prepare('SELECT * FROM planos_sistema WHERE id = ? AND excluido_em IS NULL').get(id);
+  if (!atual) throw new ErroConta('Plano não encontrado.', 404);
+  const t = agora.toISOString();
+  const r = plataforma.prepare('UPDATE planos_sistema SET excluido_em = ?, ativo = 0, vitrine = 0, versao = versao + 1, atualizado_em = ? WHERE id = ? AND versao = ? AND excluido_em IS NULL').run(t, t, id, versao);
+  if (Number(r.changes) !== 1) { const e = new ErroConta('Este plano foi alterado por outra pessoa. Os dados foram atualizados.', 409); e.atual = paraApi(atual); throw e; }
+  auditar(plataforma, agora, 'plano_excluido', `plano ${id}: ${atual.nome}`);
+}
+
 // O que o PÚBLICO vê: só ativos marcados para a vitrine, em ordem, com campos fechados (sem versão, sem flags internas).
 export function planosDaVitrine(plataforma) {
-  return plataforma.prepare('SELECT * FROM planos_sistema WHERE ativo = 1 AND vitrine = 1 ORDER BY ordem, id').all().map((p) => {
+  return plataforma.prepare('SELECT * FROM planos_sistema WHERE ativo = 1 AND vitrine = 1 AND excluido_em IS NULL ORDER BY ordem, id').all().map((p) => {
     const x = paraApi(p);
-    return { id: x.id, nome: x.nome, descricao: x.descricao, precoCentavos: x.precoCentavos, duracaoQtd: x.duracaoQtd, duracaoUnidade: x.duracaoUnidade, duracaoDias: x.duracaoDias, limiteClientes: x.limiteClientes, funcionalidades: x.funcionalidades };
+    return { id: x.id, nome: x.nome, descricao: x.descricao, precoCentavos: x.precoCentavos, duracaoQtd: x.duracaoQtd, duracaoUnidade: x.duracaoUnidade, duracaoDias: x.duracaoDias, limiteClientes: x.limiteClientes, funcionalidades: x.funcionalidades, rotuloCobranca: x.rotuloCobranca, textoBotao: x.textoBotao, mensagemAdicional: x.mensagemAdicional };
   });
 }
