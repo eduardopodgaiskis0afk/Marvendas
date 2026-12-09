@@ -17,7 +17,7 @@ const POLITICA = {
   'POST /api/login': 'publica',
   'POST /api/logout': 'publica',
   'GET /api/vitrine': 'publica',
-  'POST /api/checkout': 'publica',
+  'POST /api/checkout': 'assinatura:gerenciar', // comprar exige sessão de quem gerencia a assinatura
   'GET /api/checkout/pedido/:token': 'publica',
   'POST /api/checkout/webhook': 'bilhete' /* assinatura do banco, não sessão */,
   'POST /api/convite/verificar': 'publica',

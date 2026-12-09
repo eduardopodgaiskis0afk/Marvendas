@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { subir } from './test-utils.js';
+import { subir, ORIGEM } from './test-utils.js';
 import { abrirBanco } from './db.js';
 import { MIGRACOES } from './bancos.js';
 import { criarBancoFake } from './lib/bank/fake.js';
 import { criarPlano } from './lib/planos-sistema.js';
-import { limparPedidos } from './lib/checkout.js';
+import { criarPedido, limparPedidos } from './lib/checkout.js';
 
 // T17: checkout -> pedido (snapshot) -> webhook assinado -> convite -> conta ATIVA. Idempotência, valor divergente,
 // e-mail existente sem vazamento, expiração e limpeza.
@@ -22,7 +22,11 @@ async function ambiente(opcoes = {}) {
   const relogio = { agora: new Date('2026-12-01T15:00:00Z') };
   const app = await subir(() => relogio.agora, { plataforma, banco, bancoSimulado: true, email, ...opcoes });
   const plano = criarPlano(plataforma, PLANO, relogio.agora);
+  let cookie;
   const chamar = async (m, c, corpo, cab = {}) => {
+    // criar pedido exige sessão: as chamadas de teste entram numa conta (passe `semSessao` para testar o visitante)
+    if (m === 'POST' && c === '/api/checkout' && !cab.semSessao) cab = { ...cab, Origin: ORIGEM, Cookie: (cookie ??= await app.cookieDe('comprador-sessao@loja.com')) };
+    delete cab.semSessao;
     const r = await fetch(`${app.base}${c}`, { method: m, headers: { 'Content-Type': 'application/json', ...cab }, body: corpo === undefined ? undefined : typeof corpo === 'string' ? corpo : JSON.stringify(corpo) });
     const t = await r.text();
     let j; try { j = JSON.parse(t); } catch { j = t; }
@@ -274,7 +278,26 @@ test('erro inesperado ao aplicar o pagamento NÃO consome o evento: a reentrega 
 test('simulação NUNCA existe com producao=true, mesmo com bancoSimulado=true (falha fechada)', async () => {
   const a = await ambiente({ producao: true, bancoSimulado: true, custoBcrypt: 12 });
   try {
-    const { r } = await a.comprar();
-    assert.equal((await a.chamar('POST', `/api/checkout/pedido/${r.corpo.pedido}/simular-pagamento`, {})).status, 404);
+    // em produção o cadastro é fechado (não há como entrar por aqui): o pedido é criado direto pela regra de negócio
+    const pedido = await criarPedido(a.plataforma, a.banco, COMPRADOR(a.plano.id), a.relogio.agora);
+    assert.equal((await a.chamar('POST', `/api/checkout/pedido/${pedido.token}/simular-pagamento`, {})).status, 404);
+  } finally { a.fechar(); }
+});
+
+test('compra exige login: visitante recebe 401 e nenhum pedido/cobrança é criado; com sessão a compra segue', async () => {
+  const a = await ambiente();
+  try {
+    const pedidos = () => a.plataforma.prepare('SELECT COUNT(*) AS n FROM pedidos_checkout').get().n;
+    // sem cookie, cookie inventado e cookie de outra aplicação: todos barrados antes de qualquer cobrança
+    for (const cab of [{ semSessao: true }, { semSessao: true, Origin: ORIGEM, Cookie: 'sid=inventado' }]) {
+      const r = await a.chamar('POST', '/api/checkout', COMPRADOR(a.plano.id), cab);
+      assert.equal(r.status, 401, JSON.stringify(r.corpo));
+    }
+    assert.equal(pedidos(), 0, 'nenhum pedido criado');
+    // o visitante continua podendo CONSULTAR um pedido pelo token e o webhook assinado do banco segue sem sessão
+    assert.equal((await a.chamar('GET', '/api/checkout/pedido/token-inexistente', undefined, { semSessao: true })).status, 404);
+    // logado, a mesma compra passa
+    assert.equal((await a.chamar('POST', '/api/checkout', COMPRADOR(a.plano.id))).status, 201);
+    assert.equal(pedidos(), 1);
   } finally { a.fechar(); }
 });

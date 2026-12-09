@@ -59,7 +59,15 @@ export async function subir(relogio, opcoes = {}) {
     return chamar;
   };
 
-  return { db, plataforma, ponte, app, novoUsuario, entrar, fechar: () => servidor.close(), base };
+  // Cookie de sessão de uma conta nova (para testes que chamam a API com fetch puro e precisam estar logados)
+  const cookieDe = async (email) => {
+    const cab = { 'Content-Type': 'application/json', Origin: ORIGEM };
+    await fetch(base + '/api/cadastro', { method: 'POST', headers: cab, body: JSON.stringify({ nome: 'Ana Silva', email, senha: '12345678' }) });
+    const r = await fetch(base + '/api/login', { method: 'POST', headers: cab, body: JSON.stringify({ email, senha: '12345678' }) });
+    return r.headers.get('set-cookie').split(';')[0];
+  };
+
+  return { db, plataforma, ponte, app, novoUsuario, entrar, cookieDe, fechar: () => servidor.close(), base };
 }
 
 export const novoProduto = async (u, extra = {}) =>

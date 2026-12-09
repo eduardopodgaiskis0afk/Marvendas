@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { subir } from './test-utils.js';
+import { subir, ORIGEM } from './test-utils.js';
 import { abrirBanco } from './db.js';
 import { MIGRACOES } from './bancos.js';
 import { criarPlano } from './lib/planos-sistema.js';
@@ -69,8 +69,10 @@ async function ambiente() {
   const relogio = { agora: new Date('2026-12-01T15:00:00Z') };
   const app = await subir(() => relogio.agora, { plataforma, banco, email: { enviar: async (m) => { enviados.push(m); } } });
   const plano = criarPlano(plataforma, PLANO, relogio.agora);
+  let cookie;
   const chamar = async (m, c, corpo) => {
-    const r = await fetch(`${app.base}${c}`, { method: m, headers: { 'Content-Type': 'application/json' }, body: corpo === undefined ? undefined : JSON.stringify(corpo) });
+    const sessao = m === 'POST' && c === '/api/checkout' ? { Origin: ORIGEM, Cookie: (cookie ??= await app.cookieDe('comprador-sessao@loja.com')) } : {}; // criar pedido exige sessão
+    const r = await fetch(`${app.base}${c}`, { method: m, headers: { 'Content-Type': 'application/json', ...sessao }, body: corpo === undefined ? undefined : JSON.stringify(corpo) });
     const texto = await r.text();
     let j; try { j = JSON.parse(texto); } catch { j = texto; }
     return { status: r.status, corpo: j, texto };

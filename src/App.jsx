@@ -9,6 +9,10 @@ import Checkout from "./pages/vitrine/Checkout.jsx";
 import Vitrine from "./pages/vitrine/Vitrine.jsx";
 import PlanosVitrine from "./pages/vitrine/PlanosVitrine.jsx";
 import Painel from "./painel/Painel.jsx";
+import { guardarIntencao, lerIntencao, planoDoHash } from "./lib/intencao-compra.js";
+
+// Telas que continuam abertas mesmo com sessão: quem está logado também vê os planos e compra por aqui.
+const TELAS_COM_SESSAO = ["Convite", "Vitrine", "Checkout"];
 
 function telaDoHash() {
   const hash = window.location.hash;
@@ -37,8 +41,8 @@ export default function App() {
         if (cancelado) return;
         if (dados) {
           setUsuario(dados);
-          // quem abre um convite de ativação continua nele, mesmo que já haja outra sessão aberta neste navegador
-          setTelaAtual((atual) => (atual === "Convite" ? atual : "Home"));
+          // quem abre um convite de ativação (ou os planos) continua neles, mesmo que já haja sessão aberta neste navegador
+          setTelaAtual((atual) => (TELAS_COM_SESSAO.includes(atual) ? atual : "Home"));
         }
         setVerificandoSessao(false);
       });
@@ -70,23 +74,37 @@ export default function App() {
 
   useEffect(() => {
     const aoMudarHash = () => {
-      setTelaAtual((atual) => (atual === "Home" ? atual : telaDoHash()));
+      setTelaAtual((atual) => {
+        if (atual === "Home") return atual;
+        const tela = telaDoHash();
+        return usuario && tela === "Login" ? "Home" : tela; // já está logado: "entrar" leva ao painel
+      });
     };
     window.addEventListener("hashchange", aoMudarHash);
     return () => window.removeEventListener("hashchange", aoMudarHash);
-  }, []);
+  }, [usuario]);
+
+  // Abriu o endereço de compra sem estar logado: guarda o plano e pede o login (o servidor também recusa a compra sem sessão)
+  const comprandoSemLogin = telaAtual === "Checkout" && !usuario;
+  useEffect(() => {
+    if (comprandoSemLogin) guardarIntencao(planoDoHash(window.location.hash));
+  }, [comprandoSemLogin]);
+
+  // Depois de entrar: se havia um plano escolhido, volta para a página de planos; senão, o painel
+  const aoEntrar = (dadosDoUsuario) => {
+    setUsuario(dadosDoUsuario);
+    if (lerIntencao() !== null) {
+      window.location.hash = "#planos";
+      setTelaAtual("Vitrine");
+    } else {
+      setTelaAtual("Home");
+    }
+  };
 
   if (verificandoSessao) return null; // evita piscar a tela de login antes de saber se há sessão
 
-  if (telaAtual === "Login") {
-    return (
-      <Login
-        onLoginSucesso={(dadosDoUsuario) => {
-          setUsuario(dadosDoUsuario);
-          setTelaAtual("Home");
-        }}
-      />
-    );
+  if (telaAtual === "Login" || comprandoSemLogin) {
+    return <Login onLoginSucesso={aoEntrar} />;
   }
 
   if (telaAtual === "Cadastro") {
@@ -108,11 +126,11 @@ export default function App() {
   }
 
   if (telaAtual === "Checkout") {
-    return <Checkout />;
+    return <Checkout usuario={usuario} />;
   }
 
   if (telaAtual === "Vitrine") {
-    return <Vitrine><PlanosVitrine /></Vitrine>;
+    return <Vitrine><PlanosVitrine logado={Boolean(usuario)} /></Vitrine>;
   }
 
   if (telaAtual === "Convite") {

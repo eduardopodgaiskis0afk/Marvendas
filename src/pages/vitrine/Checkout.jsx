@@ -1,38 +1,35 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, Copy, Loader2 } from 'lucide-react';
 import Header from '../../components/Header/Header.jsx';
 import Footer from '../../components/Footer/Footer.jsx';
 import { chamarApi } from '../../api.js';
+import { formatarData } from '../../lib/datas.js';
 import { formatarReais } from '../../lib/dinheiro.js';
+import { planoDoHash } from '../../lib/intencao-compra.js';
 
-// Compra do plano (T17), sem login: dados -> Pix -> acompanha o pedido -> e-mail com o link para criar a própria senha.
-// O preço NÃO vem daqui: o servidor usa o plano escolhido. Esta tela nunca pede nem mostra senha.
+// Compra do plano por quem está logado: CPF -> Pix -> acompanha o pedido. A compra vai para a conta da própria sessão
+// (POST /api/assinatura/renovar): o servidor confere a sessão e usa o plano escolhido. O preço NÃO vem daqui. Esta tela nunca pede nem mostra senha.
 const CLASSE = 'w-full rounded-lg bg-surface border border-line-strong px-3 py-2.5 text-sm text-fg placeholder-fg-subtle focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
-const novaChave = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID().replace(/-/g, '') : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`);
-const planoDoHash = (hash) => { const m = /^#comprar\/(\d{1,9})$/.exec(hash ?? ''); return m ? Number(m[1]) : null; };
 
-export default function Checkout() {
+export default function Checkout({ usuario }) {
   const planoId = planoDoHash(window.location.hash);
-  const [f, setF] = useState({ nome: '', email: '', whatsapp: '', cpf: '' });
-  const chave = useRef(novaChave()); // uma por tentativa de compra: reenviar o mesmo formulário não gera outra cobrança
+  const [cpf, setCpf] = useState('');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
-  const [pedido, setPedido] = useState(null); // { pedido, pix, planoNome }
+  const [pedido, setPedido] = useState(null); // { pedido: { id, planoNome, ... }, pix: { copiaECola, valorCentavos } }
   const [estado, setEstado] = useState('AGUARDANDO');
+  const [venceEm, setVenceEm] = useState(null);
   const [copiado, setCopiado] = useState(false);
-  const mudar = (k) => (e) => setF((a) => ({ ...a, [k]: e.target.value }));
 
   const enviar = async (e) => {
     e.preventDefault();
     if (enviando) return;
     setEnviando(true);
     setErro('');
-    const r = await chamarApi('/api/checkout', { metodo: 'POST', corpo: { planoId, nome: f.nome, email: f.email, whatsapp: f.whatsapp, cpf: f.cpf.replace(/D/g, ''), chave: chave.current } });
+    const r = await chamarApi('/api/assinatura/renovar', { metodo: 'POST', corpo: { planoId, cpf } }); // clicar de novo devolve a MESMA cobrança em aberto
     setEnviando(false);
-    if (!r.ok) {
-      if (r.status !== 409) chave.current = novaChave(); // nada foi cobrado: a próxima tentativa é outra
-      return setErro(r.dados?.erro || 'Não foi possível gerar o pagamento. Tente novamente.');
-    }
+    if (!r.ok) return setErro(r.dados?.erro || 'Não foi possível gerar o pagamento. Tente novamente.');
+    setEstado('AGUARDANDO');
     return setPedido(r.dados);
   };
 
@@ -40,8 +37,8 @@ export default function Checkout() {
   useEffect(() => {
     if (!pedido || estado !== 'AGUARDANDO') return undefined;
     const t = setInterval(async () => {
-      const r = await chamarApi(`/api/checkout/pedido/${pedido.pedido}`);
-      if (r.ok && r.dados.estado) setEstado(r.dados.estado);
+      const r = await chamarApi(`/api/assinatura/pedidos/${pedido.pedido.id}`);
+      if (r.ok && r.dados.estado) { setEstado(r.dados.estado); setVenceEm(r.dados.venceEmDepois); }
     }, 3000);
     return () => clearInterval(t);
   }, [pedido, estado]);
@@ -52,7 +49,7 @@ export default function Checkout() {
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-bg">
-      <Header textoPrefixo="Já tem conta? " textoAcao="Entrar" aoClicarAcao={() => { window.location.hash = '#login'; }} />
+      <Header textoPrefixo="" textoAcao="Ir para o painel" aoClicarAcao={() => { window.location.hash = '#login'; }} />
       <main className="flex-1 px-6 py-12">
         <div className="mx-auto w-full max-w-md rounded-2xl border border-line bg-surface p-8 shadow-cartao">
           {planoId === null ? (
@@ -63,11 +60,8 @@ export default function Checkout() {
           ) : !pedido ? (
             <form onSubmit={enviar} className="space-y-4" noValidate>
               <h1 className="text-xl font-semibold text-fg">Seus dados</h1>
-              <p className="text-sm text-fg-muted">Depois do pagamento, enviamos um e-mail para você criar a sua senha. Ninguém além de você a conhece.</p>
-              <div><label htmlFor="co-nome" className="mb-1.5 block text-sm text-fg">Nome</label><input id="co-nome" className={CLASSE} value={f.nome} onChange={mudar('nome')} maxLength={100} autoComplete="name" /></div>
-              <div><label htmlFor="co-email" className="mb-1.5 block text-sm text-fg">E-mail</label><input id="co-email" type="email" className={CLASSE} value={f.email} onChange={mudar('email')} maxLength={254} autoComplete="email" /></div>
-              <div><label htmlFor="co-cpf" className="mb-1.5 block text-sm text-fg">CPF de quem vai pagar</label><input id="co-cpf" inputMode="numeric" className={CLASSE} value={f.cpf} onChange={mudar('cpf')} maxLength={14} placeholder="000.000.000-00" /><p className="mt-1 text-xs text-fg-subtle">Exigido pelo provedor do Pix. Enviado só a ele; não fica guardado aqui.</p></div>
-              <div><label htmlFor="co-whats" className="mb-1.5 block text-sm text-fg">WhatsApp (com DDD)</label><input id="co-whats" inputMode="tel" className={CLASSE} value={f.whatsapp} onChange={mudar('whatsapp')} maxLength={20} placeholder="(11) 91234-5678" autoComplete="tel" /></div>
+              <p className="text-sm text-fg-muted">A compra será feita na conta de <strong className="text-fg">{usuario?.email}</strong>.</p>
+              <div><label htmlFor="co-cpf" className="mb-1.5 block text-sm text-fg">CPF de quem vai pagar</label><input id="co-cpf" inputMode="numeric" className={CLASSE} value={cpf} onChange={(e) => setCpf(e.target.value)} maxLength={14} placeholder="000.000.000-00" /><p className="mt-1 text-xs text-fg-subtle">Exigido pelo provedor do Pix. Enviado só a ele; não fica guardado aqui.</p></div>
               {erro && <p className="text-sm text-danger" role="alert">{erro}</p>}
               <button type="submit" disabled={enviando} className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-fg hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-60">
                 {enviando ? <><Loader2 className="h-4 w-4 animate-spin" />Gerando Pix…</> : 'Gerar Pix'}
@@ -77,7 +71,8 @@ export default function Checkout() {
             <div className="text-center" role="status">
               <CheckCircle2 className="mx-auto h-10 w-10 text-success" aria-hidden="true" />
               <h1 className="mt-3 text-xl font-semibold text-fg">Pagamento confirmado!</h1>
-              <p className="mt-2 text-sm text-fg-muted">Enviamos um e-mail com o link para você criar a sua senha. Se não chegar em alguns minutos, olhe o spam.</p>
+              <p className="mt-2 text-sm text-fg-muted">{venceEm ? `Sua assinatura vale até ${formatarData(venceEm)}.` : 'Sua assinatura foi atualizada.'}</p>
+              <button type="button" onClick={() => { window.location.hash = '#login'; }} className="mt-4 text-sm font-medium text-primary-text hover:underline">Ir para o painel</button>
             </div>
           ) : estado === 'EM_ANALISE' ? (
             <div className="text-center" role="status">
@@ -88,17 +83,17 @@ export default function Checkout() {
             <div className="text-center" role="status">
               <h1 className="text-xl font-semibold text-fg">Pagamento não aprovado</h1>
               <p className="mt-2 text-sm text-fg-muted">O provedor informou que este Pix não foi concluído. Nenhum valor foi confirmado.</p>
-              <button type="button" onClick={() => { chave.current = novaChave(); setPedido(null); setEstado('AGUARDANDO'); }} className="mt-4 text-sm font-medium text-primary-text hover:underline">Tentar de novo</button>
+              <button type="button" onClick={() => { setPedido(null); setEstado('AGUARDANDO'); }} className="mt-4 text-sm font-medium text-primary-text hover:underline">Tentar de novo</button>
             </div>
           ) : estado === 'EXPIRADO' ? (
             <div className="text-center" role="status">
               <h1 className="text-xl font-semibold text-fg">Este Pix expirou</h1>
-              <button type="button" onClick={() => { chave.current = novaChave(); setPedido(null); setEstado('AGUARDANDO'); }} className="mt-4 text-sm font-medium text-primary-text hover:underline">Gerar um novo</button>
+              <button type="button" onClick={() => { setPedido(null); setEstado('AGUARDANDO'); }} className="mt-4 text-sm font-medium text-primary-text hover:underline">Gerar um novo</button>
             </div>
           ) : (
             <div className="space-y-4">
               <h1 className="text-xl font-semibold text-fg">Pague com Pix</h1>
-              <p className="text-sm text-fg-muted">{pedido.planoNome}: <strong className="text-fg">{formatarReais(pedido.pix.valorCentavos)}</strong></p>
+              <p className="text-sm text-fg-muted">{pedido.pedido.planoNome}: <strong className="text-fg">{formatarReais(pedido.pix.valorCentavos)}</strong></p>
               {pedido.pix.qrCodeBase64 && <img src={pedido.pix.qrCodeBase64} alt="QR Code do Pix" className="mx-auto h-56 w-56 rounded-lg bg-white p-2" />}
               <textarea readOnly aria-label="Pix copia e cola" rows={4} value={pedido.pix.copiaECola} className={`${CLASSE} font-mono text-xs`} />
               <button type="button" onClick={copiar} className="flex w-full items-center justify-center gap-2 rounded-lg border border-line-strong py-2.5 text-sm font-medium text-fg hover:bg-surface-2">

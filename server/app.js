@@ -282,7 +282,7 @@ export function criarApp({
   }
   app.use('/api/vitrine', rotasVitrine(plataforma));
   app.use('/api/assinatura', rotasAssinatura(plataforma, sessoes, { banco, limitadores, relogio, simulacao: bancoSimulado && !producao }));
-  app.use('/api/checkout', rotasCheckout(db, plataforma, { banco, limitadores, email, appUrl, relogio, logger, agendar, simulacao: bancoSimulado && !producao }));
+  app.use('/api/checkout', rotasCheckout(db, plataforma, sessoes, { banco, limitadores, email, appUrl, relogio, logger, agendar, simulacao: bancoSimulado && !producao }));
   app.use('/api/webhook/whatsapp', rotasWhatsappWebhook(db, cripto, { limitadores, relogio, logger }));
   const pagamentoEmpresa = criarPagamentoEmpresa(db, { adaptador: bancoEmpresa, relogio });
   app.use('/api/p', rotasPaginaPagamento(pagamentoEmpresa, { limitadores }));

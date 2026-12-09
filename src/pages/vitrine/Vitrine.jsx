@@ -60,7 +60,6 @@ export default function PaginaVitrine({
           aria-label="Ir para o login"
         >
           <img src={logoLm7} alt="LM7" className="h-8 w-auto sm:h-9" draggable="false" />
-          <span className="text-xs sm:text-sm font-semibold tracking-[0.2em] text-fg-muted">GESTOR</span>
         </button>
       </header>
 

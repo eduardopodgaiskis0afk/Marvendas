@@ -7,9 +7,11 @@ import { cobrancaDoPedido, confirmarPorConsulta, criarPedido, processarPagamento
 import { ErroProvedor } from '../lib/bank/misticpay.js';
 import { mensagemConvite } from '../lib/email.js';
 import { ASSINATURA_CABECALHO } from '../lib/bank/fake.js';
+import { exigirPermissao } from '../permissoes.js';
 
-// Checkout público (T17). Sem login. O preço vem do plano no servidor; o pagamento só vale pelo webhook ASSINADO do banco.
-export function rotasCheckout(db, plataforma, { banco, limitadores, email, appUrl = 'http://localhost:5173', relogio = () => new Date(), agendar = (t) => setImmediate(t), logger, simulacao = false }) {
+// Checkout (T17). Criar o pedido exige sessão válida e a permissão de gerenciar a assinatura; consultar o pedido (token) e o webhook assinado do banco
+// continuam sem sessão. O preço vem do plano no servidor; o pagamento só vale pelo webhook ASSINADO do banco.
+export function rotasCheckout(db, plataforma, sessoes, { banco, limitadores, email, appUrl = 'http://localhost:5173', relogio = () => new Date(), agendar = (t) => setImmediate(t), logger, simulacao = false }) {
   const router = express.Router();
   const limite = [limitadores.checkout]; // obrigatório: sem limitador a rota nem sobe (nunca fica sem limite por esquecimento)
   const base = appUrl.replace(/\/+$/, '');
@@ -42,7 +44,7 @@ export function rotasCheckout(db, plataforma, { banco, limitadores, email, appUr
     return r.resultado;
   }
 
-  router.post('/', disponivel, ...limite, tratar(async (req, res) => {
+  router.post('/', sessoes.exigirLogin, exigirPermissao('assinatura:gerenciar'), disponivel, ...limite, tratar(async (req, res) => {
     const chave = typeof req.body?.chave === 'string' ? req.body.chave : null;
     if (chave && emVoo.has(chave)) return res.status(409).json({ erro: 'Este pedido já está sendo criado. Aguarde.' });
     if (chave) emVoo.add(chave);
